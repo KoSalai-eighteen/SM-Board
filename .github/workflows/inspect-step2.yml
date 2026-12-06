@@ -10,37 +10,33 @@ jobs:
       - name: Checkout SM-Board
         uses: actions/checkout@v4
 
-      - name: Dump exact hook lines
+      - name: Dump remaining Step 2 hooks
         run: |
           {
-            echo "### 1. SUGGEST.KT (141-290) & CONSTANTS"
-            echo '```kotlin'
-            sed -n '141,290p' app/src/main/java/helium314/keyboard/latin/suggestions/Suggest.kt
-            echo "--- SuggestedWordInfo.kt (61-140) ---"
-            sed -n '61,140p' app/src/main/java/helium314/keyboard/latin/suggestions/SuggestedWordInfo.kt
-            echo "--- Dictionary constants ---"
-            grep -n "DICTIONARY_\|val DICTIONARY" app/src/main/java/helium314/keyboard/latin/dictionary/Dictionary.* | head -n 20 || true
-            echo '```'
-
-            echo "### 2. INPUTLOGIC & APP CONTEXT & NGRAM"
+            echo "### 1. STATUS & MYANMAR INPUT HOOK"
             echo '```java'
-            echo "--- InputLogic.java (2515-2580) ---"
-            sed -n '2515,2580p' app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java
-            echo "--- App.kt ---"
-            cat app/src/main/java/helium314/keyboard/latin/App.kt 2>/dev/null || head -n 40 app/src/main/java/helium314/keyboard/latin/App.java 2>/dev/null || true
-            echo "--- NgramContext methods ---"
-            grep -n "public \|fun " app/src/main/java/helium314/keyboard/latin/NgramContext.* | head -n 25 || true
-            echo "--- MyanmarInputEngine refs ---"
-            grep -rn "MyanmarInputEngine" app/src/main/java/ | head -n 25 || true
+            echo "--- MBoardSuggestionEngine.kt ---"
+            ls -lh app/src/main/java/helium314/keyboard/latin/utils/MBoardSuggestionEngine.kt 2>&1 || true
+            echo "--- InputLogic.java (945-1015) ---"
+            sed -n '945,1015p' app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java || true
+            echo "--- Burmese subtype/locale refs ---"
+            grep -rn '"my"' app/src/main/java/ app/src/main/res/xml/ 2>/dev/null | head -n 15 || true
             echo '```'
 
-            echo "### 3. EMOJI SEARCH & CORRECTIONS"
+            echo "### 2. WORDTOREPLACE & INLINE EMOJI & CONNECTION"
+            echo '```java'
+            echo "--- wordToReplace in InputLogic ---"
+            grep -n -C 8 "wordToReplace" app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java | head -n 60 || true
+            echo "--- searchForEmojiInline ---"
+            grep -n -C 15 "searchForEmojiInline" app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java | head -n 65 || true
+            echo "--- RichInputConnection getTextBeforeCursor ---"
+            grep -n "getTextBeforeCursor" app/src/main/java/helium314/keyboard/latin/RichInputConnection.* | head -n 15 || true
+            echo "--- onCodeInput suggestion update ---"
+            grep -n "performUpdateSuggestionStripSync\|postUpdateSuggestionStrip" app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java | head -n 15 || true
+            echo '```'
+
+            echo "### 3. EMOJI SEARCH ACTIVITY (238-END)"
             echo '```kotlin'
-            echo "--- EmojiSearchActivity.kt (search logic) ---"
-            grep -n -C 8 "search\|filter\|query\|Dictionary" app/src/main/java/helium314/keyboard/keyboard/emoji/EmojiSearchActivity.kt | head -n 90 || true
-            echo "--- corrections.tsv (head 10) ---"
-            head -n 10 app/src/main/assets/mboard/corrections.tsv || true
-            echo "--- additions.txt & exclusions.txt ---"
-            cat app/src/main/assets/mboard/additions.txt app/src/main/assets/mboard/exclusions.txt || true
+            sed -n '238,420p' app/src/main/java/helium314/keyboard/keyboard/emoji/EmojiSearchActivity.kt || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
