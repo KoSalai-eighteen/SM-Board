@@ -244,7 +244,8 @@ object MBoardSuggestionHelper {
       if (info.isEmoji) emojis.add(info.word)
   }
         }
-        if (emojis.isEmpty()) return SuggestedWords.getEmptyInstance()
+        if (emojis.isEmpty()) return SuggestedWords(emptyList(), null, null, false, false, false, InputStyle.NONE, sequenceNumber)
+
 
         val typedWordInfo = SuggestedWordInfo(
   input, "", SuggestedWordInfo.MAX_SCORE, SuggestedWordInfo.KIND_TYPED,
