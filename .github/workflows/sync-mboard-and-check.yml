@@ -1,0 +1,82 @@
+name: Sync MBoard & Read Hooks
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync-and-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Import MBoard Assets & Licenses
+        run: |
+          git clone --depth=1 https://github.com/eimg/mboard.git /tmp/mboard
+          mkdir -p app/src/main/assets/mboard/licenses
+
+          cp /tmp/mboard/Core/Resources/BurmeseWords.txt app/src/main/assets/mboard/
+          cp /tmp/mboard/Core/Resources/EnglishNextWords.tsv app/src/main/assets/mboard/
+          cp /tmp/mboard/Keyboard/Resources/Emoji.tsv app/src/main/assets/mboard/
+          cp /tmp/mboard/Dictionary/corrections.tsv app/src/main/assets/mboard/ || true
+          cp /tmp/mboard/Dictionary/additions.txt app/src/main/assets/mboard/ || true
+          cp /tmp/mboard/Dictionary/exclusions.txt app/src/main/assets/mboard/ || true
+
+          cp /tmp/mboard/LICENSE app/src/main/assets/mboard/licenses/MBoard-LICENSE.txt || true
+          cp /tmp/mboard/THIRD_PARTY_NOTICES.md app/src/main/assets/mboard/licenses/ || true
+          cp /tmp/mboard/Core/Resources/BurmeseWords-LICENSE.txt app/src/main/assets/mboard/licenses/ || true
+          cp /tmp/mboard/Keyboard/Resources/Unicode-LICENSE.txt app/src/main/assets/mboard/licenses/ || true
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/main/assets/mboard
+          if ! git diff --cached --quiet; then
+            git commit -m "Import MBoard Burmese dictionary, emoji data & licenses [skip ci]"
+            git push || echo "PUSH_SKIPPED=true" >> "$GITHUB_ENV"
+          else
+            echo "MBoard assets already imported."
+          fi
+
+      - name: Build Short Summary Box
+        run: |
+          FENCE=$(printf '\x60\x60\x60')
+          {
+            echo "### Copy the box below and paste it in chat"
+            if [ "${PUSH_SKIPPED:-false}" = "true" ]; then
+              echo "> Note: Auto-push was blocked. Enable Read/Write permissions in Settings -> Actions -> General."
+            else
+              echo "> MBoard assets & license files are saved in app/src/main/assets/mboard/"
+            fi
+            echo ""
+            echo "${FENCE}text"
+            echo "=== IMPORTED ASSETS ==="
+            ls -lh app/src/main/assets/mboard || true
+            echo "=== MBOARD FORMAT ==="
+            echo "-- BurmeseWords.txt ($(wc -l < /tmp/mboard/Core/Resources/BurmeseWords.txt) lines) --"
+            head -n 5 /tmp/mboard/Core/Resources/BurmeseWords.txt || true
+            echo "-- EnglishNextWords.tsv --"
+            head -n 5 /tmp/mboard/Core/Resources/EnglishNextWords.tsv || true
+            echo "-- Emoji.tsv --"
+            head -n 5 /tmp/mboard/Keyboard/Resources/Emoji.tsv || true
+            echo "=== APP NAME ==="
+            grep -rnE "english_ime_name|app_name|HeliBoard" app/src/main/res/values/ app/build.gradle* 2>/dev/null | head -n 15 || true
+            echo "=== ASSET DIRS ==="
+            find app/src/main/assets -maxdepth 2 -type d | sort || true
+            ls app/src/main/assets/layouts/ 2>/dev/null | head -n 15 || true
+            echo "=== INPUTLOGIC 160-170, 390-400, 1248-1260 ==="
+            nl -ba app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java | sed -n '160,170p;390,400p;1248,1260p' || true
+            echo "=== INPUTLOGIC 945-988 ==="
+            nl -ba app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java | sed -n '945,988p' || true
+            echo "=== INPUTLOGIC 2490-2525 ==="
+            nl -ba app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java | sed -n '2490,2525p' || true
+            echo "=== KEYBOARDTHEME 1-90 ==="
+            nl -ba app/src/main/java/helium314/keyboard/keyboard/KeyboardTheme.kt | sed -n '1,90p' || true
+            echo "=== COLORS 1-50 ==="
+            nl -ba app/src/main/java/helium314/keyboard/latin/common/Colors.kt | sed -n '1,50p' || true
+            echo "=== MBOARD BURMESECOMPOSITION 1-70 ==="
+            head -n 70 /tmp/mboard/Core/BurmeseComposition.swift || true
+            echo "${FENCE}"
+          } >> "$GITHUB_STEP_SUMMARY"
+          
