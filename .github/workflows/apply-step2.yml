@@ -1,0 +1,714 @@
+name: Apply Step 2 (MBoard Suggestions)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply-step2:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout SM-Board
+        uses: actions/checkout@v4
+
+      - name: Apply Step 2A + 2B + 2C patches
+        run: |
+          python3 - <<'PYEOF'
+          import re
+          import sys
+          from pathlib import Path
+
+          engine_path = Path("app/src/main/java/helium314/keyboard/latin/utils/MBoardSuggestionEngine.kt")
+          if not engine_path.exists():
+              print("ERROR: MBoardSuggestionEngine.kt not found!", file=sys.stderr)
+              sys.exit(1)
+          engine_text = engine_path.read_text(encoding="utf-8")
+          obj_count = engine_text.count("object MBoardSuggestionEngine")
+          if obj_count != 1:
+              print(f"ERROR: Expected 1 'object MBoardSuggestionEngine', found {obj_count}", file=sys.stderr)
+              sys.exit(1)
+          print(f"OK: MBoardSuggestionEngine.kt ({len(engine_text.splitlines())} lines)")
+
+          def patch_once(path_str: str, old: str, new: str, marker: str, label: str):
+              p = Path(path_str)
+              text = p.read_text(encoding="utf-8")
+              if marker in text:
+                  print(f"SKIP (already applied): {label}")
+                  return
+              cnt = text.count(old)
+              if cnt != 1:
+                  print(f"ERROR: Anchor mismatch for [{label}] in {path_str}: found {cnt} matches", file=sys.stderr)
+                  sys.exit(1)
+              p.write_text(text.replace(old, new, 1), encoding="utf-8")
+              print(f"PATCHED: {label}")
+
+          # 1. Create MBoardSuggestionHelper.kt
+          helper_kt = r"""// SPDX-License-Identifier: MIT AND GPL-3.0-only
+          package helium314.keyboard.latin.suggestions
+
+          import android.content.Context
+          import helium314.keyboard.keyboard.Keyboard
+          import helium314.keyboard.latin.InputStyle
+          import helium314.keyboard.latin.NgramContext
+          import helium314.keyboard.latin.SingleDictionaryFacilitator
+          import helium314.keyboard.latin.WordComposer
+          import helium314.keyboard.latin.common.splitOnWhitespace
+          import helium314.keyboard.latin.dictionary.Dictionary
+          import helium314.keyboard.latin.utils.MBoardSuggestionEngine
+          import java.util.Locale
+
+          /**
+           * Bridges [MBoardSuggestionEngine] with HeliBoard's suggestion strip & inline emoji search.
+           */
+          object MBoardSuggestionHelper {
+
+              private const val MAX_TOTAL_SUGGESTIONS = 12
+
+              @JvmStatic
+              fun isBurmeseLetter(c: Char): Boolean {
+                  val code = c.code
+                  if (code in 0x1040..0x104B) return false // digits & punctuation
+                  return (code in 0x1000..0x109F) || (code in 0xAA60..0xAA7F) || (code in 0xA9E0..0xA9FF)
+              }
+
+              @JvmStatic
+              fun containsBurmese(text: CharSequence?): Boolean {
+                  if (text.isNullOrEmpty()) return false
+                  for (i in 0 until text.length) {
+                      if (isBurmeseLetter(text[i])) return true
+                  }
+                  return false
+              }
+
+              @JvmStatic
+              fun shouldBypassNoBigramCheck(keyboard: Keyboard?, textBeforeCursor: CharSequence?): Boolean {
+                  if (textBeforeCursor.isNullOrEmpty()) return false
+                  if (keyboard?.mId?.locale?.language == "my") return true
+                  if (isBurmeseLetter(textBeforeCursor[textBeforeCursor.length - 1])) return true
+                  return MBoardSuggestionEngine.evaluateInlineCalculation(textBeforeCursor) != null
+              }
+
+              @JvmStatic
+              fun augmentSuggestedWords(
+                  context: Context,
+                  base: SuggestedWords,
+                  wordComposer: WordComposer,
+                  keyboard: Keyboard,
+                  textBeforeCursor: CharSequence?,
+                  ngramContext: NgramContext,
+                  hasPhantomSpace: Boolean,
+                  sequenceNumber: Int
+              ): SuggestedWords {
+                  if (textBeforeCursor.isNullOrEmpty()) return base
+
+                  val typedWord = wordComposer.typedWord
+                  val isComposing = wordComposer.isComposingWord
+                  val locale = keyboard.mId.locale
+
+                  val calcItems = ArrayList<SuggestedWordInfo>(2)
+                  val calc = MBoardSuggestionEngine.evaluateInlineCalculation(textBeforeCursor)
+                  if (calc != null) {
+                      val replaceTarget = if (calc.hasTrailingEquals) null else calc.expression
+                      if (calc.myanmarResult != null) {
+                          calcItems.add(
+                              SuggestedWordInfo(
+                                  calc.myanmarResult,
+                                  "",
+                                  SuggestedWordInfo.MAX_SCORE - 1,
+                                  SuggestedWordInfo.KIND_SHORTCUT,
+                                  Dictionary.DICTIONARY_HARDCODED,
+                                  SuggestedWordInfo.NOT_AN_INDEX,
+                                  SuggestedWordInfo.NOT_A_CONFIDENCE
+                              ).apply { wordToReplace = replaceTarget }
+                          )
+                      }
+                      calcItems.add(
+                          SuggestedWordInfo(
+                              calc.result,
+                              "",
+                              SuggestedWordInfo.MAX_SCORE - 2,
+                              SuggestedWordInfo.KIND_SHORTCUT,
+                              Dictionary.DICTIONARY_HARDCODED,
+                              SuggestedWordInfo.NOT_AN_INDEX,
+                              SuggestedWordInfo.NOT_A_CONFIDENCE
+                          ).apply { wordToReplace = replaceTarget }
+                      )
+                  }
+
+                  val wordItems = ArrayList<SuggestedWordInfo>(6)
+                  var isEnglishNext = false
+                  val lastChar = textBeforeCursor[textBeforeCursor.length - 1]
+                  val endsWithSpace = lastChar == ' '
+                  val endsWithMm = isBurmeseLetter(lastChar)
+
+                  if (endsWithMm) {
+                      val matches = MBoardSuggestionEngine.suggestBurmeseForTextBeforeCursor(
+                          context, textBeforeCursor, maxResults = 6
+                      )
+                      for (i in matches.indices) {
+                          val m = matches[i]
+                          val kind = if (m.isCorrection) {
+                              SuggestedWordInfo.KIND_CORRECTION
+                          } else {
+                              SuggestedWordInfo.KIND_COMPLETION
+                          }
+                          val info = SuggestedWordInfo(
+                              m.word,
+                              "",
+                              SuggestedWordInfo.MAX_SCORE - 10 - i,
+                              kind,
+                              Dictionary.DICTIONARY_HARDCODED,
+                              SuggestedWordInfo.NOT_AN_INDEX,
+                              SuggestedWordInfo.NOT_A_CONFIDENCE
+                          )
+                          info.wordToReplace = if (isComposing && typedWord == m.matchedPrefix) null else m.matchedPrefix
+                          wordItems.add(info)
+                      }
+                  } else if (locale.language == "my" && (endsWithSpace || hasPhantomSpace)) {
+                      val lastToken = extractLastTokenBeforeSpaces(textBeforeCursor)
+                      if (lastToken != null) {
+                          val nextMm = MBoardSuggestionEngine.suggestBurmeseNextWords(lastToken, maxResults = 3)
+                          for (i in nextMm.indices) {
+                              wordItems.add(
+                                  SuggestedWordInfo(
+                                      nextMm[i],
+                                      lastToken,
+                                      SuggestedWordInfo.MAX_SCORE - 10 - i,
+                                      SuggestedWordInfo.KIND_PREDICTION,
+                                      Dictionary.DICTIONARY_HARDCODED,
+                                      SuggestedWordInfo.NOT_AN_INDEX,
+                                      SuggestedWordInfo.NOT_A_CONFIDENCE
+                                  )
+                              )
+                          }
+                      }
+                  } else if (locale.language == "en" && !isComposing && typedWord.isEmpty() && (endsWithSpace || hasPhantomSpace)) {
+                      val pair = extractEnglishTailWords(textBeforeCursor, ngramContext)
+                      if (pair != null) {
+                          val (last, prev) = pair
+                          val nextEn = MBoardSuggestionEngine.suggestEnglishNextWords(
+                              context = context,
+                              lastWord = last,
+                              previousWord = prev,
+                              shift = ngramContext.isBeginningOfSentenceContext,
+                              allCaps = wordComposer.isAllUpperCase,
+                              maxResults = 3
+                          )
+                          if (nextEn.isNotEmpty()) {
+                              isEnglishNext = true
+                              for (i in nextEn.indices) {
+                                  wordItems.add(
+                                      SuggestedWordInfo(
+                                          nextEn[i],
+                                          last,
+                                          SuggestedWordInfo.MAX_SCORE - 10 - i,
+                                          SuggestedWordInfo.KIND_PREDICTION,
+                                          Dictionary.DICTIONARY_HARDCODED,
+                                          SuggestedWordInfo.NOT_AN_INDEX,
+                                          SuggestedWordInfo.NOT_A_CONFIDENCE
+                                      )
+                                  )
+                              }
+                          }
+                      }
+                  }
+
+                  if (calcItems.isEmpty() && wordItems.isEmpty()) return base
+
+                  val seen = HashSet<String>(MAX_TOTAL_SUGGESTIONS * 2)
+                  fun keyOf(w: String): String = if (isEnglishNext) w.lowercase(Locale.ROOT) else w
+
+                  val merged = ArrayList<SuggestedWordInfo>(MAX_TOTAL_SUGGESTIONS)
+                  if (isComposing && typedWord.isNotEmpty()) {
+                      val typedInfo = base.typedWordInfo ?: SuggestedWordInfo(
+                          typedWord, "", SuggestedWordInfo.MAX_SCORE, SuggestedWordInfo.KIND_TYPED,
+                          Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE
+                      )
+                      merged.add(typedInfo)
+                      // Allow calc items even if result text equals typedWord (e.g. "0+5" -> "5")
+                      for (item in calcItems) {
+                          if (seen.add("calc:" + item.word)) merged.add(item)
+                      }
+                      seen.add(keyOf(typedWord))
+                      for (item in wordItems) {
+                          if (merged.size >= MAX_TOTAL_SUGGESTIONS) break
+                          if (seen.add(keyOf(item.word))) merged.add(item)
+                      }
+                      for (item in base.suggestedWordInfoList) {
+                          if (merged.size >= MAX_TOTAL_SUGGESTIONS) break
+                          if (item.isKindOf(SuggestedWordInfo.KIND_TYPED)) continue
+                          if (seen.add(keyOf(item.word))) merged.add(item)
+                      }
+                      return SuggestedWords(
+                          merged,
+                          base.rawSuggestions,
+                          typedInfo,
+                          base.typedWordValid,
+                          false,
+                          false,
+                          InputStyle.TYPING,
+                          sequenceNumber
+                      )
+                  } else {
+                      for (item in calcItems) {
+                          if (seen.add(keyOf(item.word))) merged.add(item)
+                      }
+                      for (item in wordItems) {
+                          if (merged.size >= MAX_TOTAL_SUGGESTIONS) break
+                          if (seen.add(keyOf(item.word))) merged.add(item)
+                      }
+                      for (item in base.suggestedWordInfoList) {
+                          if (merged.size >= MAX_TOTAL_SUGGESTIONS) break
+                          if (item.isKindOf(SuggestedWordInfo.KIND_TYPED)) continue
+                          if (seen.add(keyOf(item.word))) merged.add(item)
+                      }
+                      return SuggestedWords(
+                          merged,
+                          base.rawSuggestions,
+                          null,
+                          false,
+                          false,
+                          false,
+                          InputStyle.PREDICTION,
+                          sequenceNumber
+                      )
+                  }
+              }
+
+              @JvmStatic
+              fun buildInlineEmojiSuggestions(
+                  context: Context,
+                  input: String,
+                  nativeFacilitator: SingleDictionaryFacilitator?,
+                  sequenceNumber: Int
+              ): SuggestedWords {
+                  val emojis = LinkedHashSet<String>()
+                  emojis.addAll(MBoardSuggestionEngine.searchEmojis(context, input, maxResults = 30))
+                  if (nativeFacilitator != null) {
+                      nativeFacilitator.getSuggestions(input.splitOnWhitespace()).forEach { info ->
+                          if (info.isEmoji) emojis.add(info.word)
+                      }
+                  }
+                  if (emojis.isEmpty()) return SuggestedWords.getEmptyInstance()
+
+                  val typedWordInfo = SuggestedWordInfo(
+                      input, "", SuggestedWordInfo.MAX_SCORE, SuggestedWordInfo.KIND_TYPED,
+                      Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE
+                  )
+                  val list = ArrayList<SuggestedWordInfo>(emojis.size + 1)
+                  list.add(typedWordInfo)
+                  var idx = 0
+                  for (emoji in emojis) {
+                      val raw = SuggestedWordInfo(
+                          emoji,
+                          "",
+                          SuggestedWordInfo.MAX_SCORE - 10 - idx,
+                          SuggestedWordInfo.KIND_SHORTCUT,
+                          Dictionary.DICTIONARY_HARDCODED,
+                          SuggestedWordInfo.NOT_AN_INDEX,
+                          SuggestedWordInfo.NOT_A_CONFIDENCE
+                      )
+                      list.add(Suggest.useDefaultEmojiSkinTone(raw))
+                      idx++
+                  }
+                  return SuggestedWords(list, null, typedWordInfo, false, false, false, InputStyle.TYPING, sequenceNumber)
+              }
+
+              private fun extractLastTokenBeforeSpaces(text: CharSequence): String? {
+                  var end = text.length
+                  while (end > 0 && text[end - 1] == ' ') end--
+                  if (end == 0) return null
+                  var start = end
+                  while (start > 0 && !text[start - 1].isWhitespace()) start--
+                  return if (start < end) text.subSequence(start, end).toString() else null
+              }
+
+              private fun extractEnglishTailWords(
+                  text: CharSequence,
+                  ngramContext: NgramContext
+              ): Pair<String, String?>? {
+                  val trimmedEnd = text.trimEnd { it == ' ' }
+                  if (trimmedEnd.isNotEmpty()) {
+                      val lineStart = maxOf(trimmedEnd.lastIndexOf('\n'), trimmedEnd.lastIndexOf('\r')) + 1
+                      val line = trimmedEnd.subSequence(lineStart, trimmedEnd.length).toString()
+                      val words = line.split(' ').filter { it.isNotEmpty() }
+                      if (words.isNotEmpty()) {
+                          val last = words.last()
+                          val prev = if (words.size >= 2) words[words.size - 2] else null
+                          return last to prev
+                      }
+                  }
+                  val n1 = ngramContext.getNthPrevWord(1)?.toString()?.takeIf { it.isNotBlank() } ?: return null
+                  val n2 = ngramContext.getNthPrevWord(2)?.toString()?.takeIf { it.isNotBlank() }
+                  return n1 to n2
+              }
+          }
+          """
+          # Dedent 10 leading spaces from triple-quoted literal
+          helper_lines = [line[10:] if line.startswith("          ") else line for line in helper_kt.splitlines()]
+          helper_path = Path("app/src/main/java/helium314/keyboard/latin/suggestions/MBoardSuggestionHelper.kt")
+          helper_path.write_text("\n".join(helper_lines).lstrip("\n") + "\n", encoding="utf-8")
+          print(f"WROTE: {helper_path}")
+
+          # 2. Patch App.kt (background preload)
+          app_kt = "app/src/main/java/helium314/keyboard/latin/App.kt"
+          patch_once(
+              app_kt,
+              "import helium314.keyboard.latin.utils.Log",
+              "import helium314.keyboard.latin.utils.Log\nimport helium314.keyboard.latin.utils.MBoardSuggestionEngine",
+              "import helium314.keyboard.latin.utils.MBoardSuggestionEngine",
+              "App.kt import"
+          )
+          patch_once(
+              app_kt,
+              "            SupportedEmojis.load(this@App)",
+              "            SupportedEmojis.load(this@App)\n            MBoardSuggestionEngine.preloadAsync(this@App)",
+              "MBoardSuggestionEngine.preloadAsync",
+              "App.kt preloadAsync"
+          )
+
+          # 3. Patch DictionaryInfoUtils.kt (expose en & my emoji search even without binary .dict)
+          dict_utils_path = Path("app/src/main/java/helium314/keyboard/latin/dictionary/DictionaryInfoUtils.kt")
+          dict_utils_text = dict_utils_path.read_text(encoding="utf-8")
+          if "getLocalesWithEmojiDictsNative" in dict_utils_text:
+              print("SKIP (already applied): DictionaryInfoUtils.kt")
+          else:
+              pat = re.compile(r'^([ \t]*)fun getLocalesWithEmojiDicts\(context: Context\): List<Locale>', re.MULTILINE)
+              matches = list(pat.finditer(dict_utils_text))
+              if len(matches) != 1:
+                  print(f"ERROR: DictionaryInfoUtils.kt getLocalesWithEmojiDicts matches={len(matches)}", file=sys.stderr)
+                  sys.exit(1)
+              ind = matches[0].group(1)
+              replacement = (
+                  f"{ind}fun getLocalesWithEmojiDicts(context: Context): List<Locale> {{\n"
+                  f"{ind}    val result = getLocalesWithEmojiDictsNative(context).toMutableList()\n"
+                  f"{ind}    if (result.none {{ it.language == \"en\" }}) result.add(Locale.ENGLISH)\n"
+                  f"{ind}    if (result.none {{ it.language == \"my\" }}) result.add(Locale.forLanguageTag(\"my\"))\n"
+                  f"{ind}    return result\n"
+                  f"{ind}}}\n\n"
+                  f"{ind}private fun getLocalesWithEmojiDictsNative(context: Context): List<Locale>"
+              )
+              dict_utils_path.write_text(pat.sub(replacement, dict_utils_text, count=1), encoding="utf-8")
+              print("PATCHED: DictionaryInfoUtils.kt")
+
+          # 4. Patch EmojiSearchActivity.kt (bilingual Emoji.tsv search without cancelling when no .dict)
+          emoji_act = "app/src/main/java/helium314/keyboard/keyboard/emoji/EmojiSearchActivity.kt"
+          patch_once(
+              emoji_act,
+              "import helium314.keyboard.latin.utils.Log",
+              "import helium314.keyboard.latin.utils.Log\nimport helium314.keyboard.latin.utils.MBoardSuggestionEngine",
+              "import helium314.keyboard.latin.utils.MBoardSuggestionEngine",
+              "EmojiSearchActivity.kt import"
+          )
+          old_emoji_search = """    private fun search(text: String) {
+                  initDictionaryFacilitator(this)
+                  if (dictionaryFacilitator == null) {
+                      cancel()
+                      return
+                  }
+
+                  if (firstSearchDone && text == searchText) {
+                      return
+                  }
+
+                  if (KeyboardSwitcher.getInstance().keyboard == null) {
+                      /** Avoid crash in [SingleDictionaryFacilitator.getSuggestions] */
+                      return
+                  }
+
+                  val keyboard = emojiPageKeyboardView.keyboard as DynamicGridKeyboard
+                  keyboard.removeAllKeys()
+                  firstKey = null
+                  pressedKey = null
+                  dictionaryFacilitator!!.getSuggestions(text.splitOnWhitespace()).filter { it.isEmoji }.forEach {
+                      val emoji = getEmojiDefaultVersion(it.word)
+                      val popupSpec = getEmojiPopupSpec(emoji)
+                      val keyParams = Key.KeyParams(emoji, emoji.getCode(), if (popupSpec != null) EMOJI_HINT_LABEL else null, popupSpec,
+                          Key.LABEL_FLAGS_FONT_NORMAL, keyboardParams)
+                      keyParams.mAbsoluteWidth = keyWidth
+                      keyParams.mAbsoluteHeight = keyHeight
+                      val key = keyParams.createKey()
+                      keyboard.addKeyLast(key)
+                      if (firstKey == null) firstKey = key
+                  }
+                  emojiPageKeyboardView.invalidate()"""
+          old_emoji_search = "\n".join(
+              line[10:] if line.startswith("                  ") else line for line in old_emoji_search.splitlines()
+          )
+          new_emoji_search = """    private fun search(text: String) {
+                  initDictionaryFacilitator(this)
+
+                  if (firstSearchDone && text == searchText) {
+                      return
+                  }
+
+                  val keyboard = emojiPageKeyboardView.keyboard as DynamicGridKeyboard
+                  keyboard.removeAllKeys()
+                  firstKey = null
+                  pressedKey = null
+                  val emojiResults = LinkedHashSet<String>()
+                  if (text.isNotBlank()) {
+                      emojiResults.addAll(MBoardSuggestionEngine.searchEmojis(this, text, 80))
+                  }
+                  val facilitator = dictionaryFacilitator
+                  if (facilitator != null && KeyboardSwitcher.getInstance().keyboard != null) {
+                      facilitator.getSuggestions(text.splitOnWhitespace()).filter { it.isEmoji }.forEach {
+                          emojiResults.add(it.word)
+                      }
+                  }
+                  emojiResults.forEach { rawEmoji ->
+                      val emoji = getEmojiDefaultVersion(rawEmoji)
+                      val popupSpec = getEmojiPopupSpec(emoji)
+                      val keyParams = Key.KeyParams(emoji, emoji.getCode(), if (popupSpec != null) EMOJI_HINT_LABEL else null, popupSpec,
+                          Key.LABEL_FLAGS_FONT_NORMAL, keyboardParams)
+                      keyParams.mAbsoluteWidth = keyWidth
+                      keyParams.mAbsoluteHeight = keyHeight
+                      val key = keyParams.createKey()
+                      keyboard.addKeyLast(key)
+                      if (firstKey == null) firstKey = key
+                  }
+                  emojiPageKeyboardView.invalidate()"""
+          new_emoji_search = "\n".join(
+              line[10:] if line.startswith("                  ") else line for line in new_emoji_search.splitlines()
+          )
+          patch_once(
+              emoji_act,
+              old_emoji_search,
+              new_emoji_search,
+              "MBoardSuggestionEngine.searchEmojis(this, text, 80)",
+              "EmojiSearchActivity.kt search()"
+          )
+
+          # 5. Patch InputLogic.java
+          input_logic = "app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java"
+          patch_once(
+              input_logic,
+              "import helium314.keyboard.latin.utils.MyanmarInputEngine;",
+              "import helium314.keyboard.latin.suggestions.MBoardSuggestionHelper;\nimport helium314.keyboard.latin.utils.MyanmarInputEngine;",
+              "import helium314.keyboard.latin.suggestions.MBoardSuggestionHelper;",
+              "InputLogic.java import"
+          )
+
+          # 5a. Refresh suggestion strip after MyanmarInputEngine edits
+          patch_once(
+              input_logic,
+              "                    if (edit.getDeleteBeforeCursor() > 0) {\n"
+              "                        mConnection.deleteTextBeforeCursor(edit.getDeleteBeforeCursor());\n"
+              "                    }\n"
+              "                    mConnection.commitText(edit.getReplacement(), 1);\n"
+              "                    mConnection.endBatchEdit();\n"
+              "                    inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);\n"
+              "                    return;",
+              "                    if (edit.getDeleteBeforeCursor() > 0) {\n"
+              "                        mConnection.deleteTextBeforeCursor(edit.getDeleteBeforeCursor());\n"
+              "                    }\n"
+              "                    mConnection.commitText(edit.getReplacement(), 1);\n"
+              "                    mConnection.endBatchEdit();\n"
+              "                    inputTransaction.setDidAffectContents();\n"
+              "                    handler.postUpdateSuggestionStrip(InputStyle.TYPING);\n"
+              "                    inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);\n"
+              "                    return;",
+              "mConnection.commitText(edit.getReplacement(), 1);\n                    mConnection.endBatchEdit();\n                    inputTransaction.setDidAffectContents();",
+              "InputLogic.java MyanmarInputEngine strip refresh"
+          )
+
+          # 5b. Allow Burmese & inline calc lookups even if mBigramPredictionEnabled is off
+          patch_once(
+              input_logic,
+              "        if (!mWordComposer.isComposingWord() && !settingsValues.mBigramPredictionEnabled) {\n"
+              "            mSuggestionStripViewAccessor.setNeutralSuggestionStrip();\n"
+              "            return;\n"
+              "        }",
+              "        if (!mWordComposer.isComposingWord() && !settingsValues.mBigramPredictionEnabled\n"
+              "                && !MBoardSuggestionHelper.shouldBypassNoBigramCheck(\n"
+              "                        KeyboardSwitcher.getInstance().getKeyboard(),\n"
+              "                        mConnection.getTextBeforeCursor(64, 0))) {\n"
+              "            mSuggestionStripViewAccessor.setNeutralSuggestionStrip();\n"
+              "            return;\n"
+              "        }",
+              "MBoardSuggestionHelper.shouldBypassNoBigramCheck",
+              "InputLogic.java performUpdateSuggestionStripSync bypass"
+          )
+
+          # 5c. Skip phantom space before/after Burmese or wordToReplace suggestions
+          patch_once(
+              input_logic,
+              "                // when a commit was reverted and user chose a different suggestion, we don't want\n"
+              "                // to insert a space before the picked word\n"
+              "                && !mJustRevertedACommit) {",
+              "                // when a commit was reverted and user chose a different suggestion, we don't want\n"
+              "                // to insert a space before the picked word\n"
+              "                && !mJustRevertedACommit\n"
+              "                && suggestionInfo.getWordToReplace() == null\n"
+              "                && !MBoardSuggestionHelper.containsBurmese(suggestion)) {",
+              "suggestionInfo.getWordToReplace() == null\n                && !MBoardSuggestionHelper.containsBurmese(suggestion)",
+              "InputLogic.java skip phantom space before pick"
+          )
+          patch_once(
+              input_logic,
+              "        // Space state must be updated before calling updateShiftState\n"
+              "        if (settingsValues.mAutospaceAfterSuggestion)\n"
+              "            mSpaceState = SpaceState.PHANTOM;\n"
+              "        inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);\n"
+              "        setInlineEmojiSearchAction(false);",
+              "        // Space state must be updated before calling updateShiftState\n"
+              "        if (settingsValues.mAutospaceAfterSuggestion\n"
+              "                && !MBoardSuggestionHelper.containsBurmese(suggestion))\n"
+              "            mSpaceState = SpaceState.PHANTOM;\n"
+              "        inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);\n"
+              "        setInlineEmojiSearchAction(false);",
+              "settingsValues.mAutospaceAfterSuggestion\n                && !MBoardSuggestionHelper.containsBurmese(suggestion)",
+              "InputLogic.java skip phantom space after Burmese pick"
+          )
+
+          # 5d. Safe wordToReplace handling (avoids HeliBoard replaceTextAtCursor composing bug)
+          patch_once(
+              input_logic,
+              "        if (chosenWordInfo != null && chosenWordInfo.getWordToReplace() != null) {\n"
+              "            // we want to replace more than just the composing span\n"
+              "            mConnection.replaceTextAtCursor(chosenWordInfo.getWordToReplace(), chosenWordWithSuggestions, 1);\n"
+              "        } else\n"
+              "            mConnection.commitText(chosenWordWithSuggestions, 1);",
+              "        if (chosenWordInfo != null && chosenWordInfo.getWordToReplace() != null) {\n"
+              "            // we want to replace more than just the composing span\n"
+              "            final String toReplace = chosenWordInfo.getWordToReplace();\n"
+              "            mConnection.finishComposingText();\n"
+              "            final CharSequence before = mConnection.getTextBeforeCursor(toReplace.length(), 0);\n"
+              "            if (android.text.TextUtils.equals(before, toReplace)) {\n"
+              "                mConnection.deleteTextBeforeCursor(toReplace.length());\n"
+              "                mConnection.commitText(chosenWordWithSuggestions, 1);\n"
+              "            } else {\n"
+              "                mConnection.replaceTextAtCursor(toReplace, chosenWordWithSuggestions, 1);\n"
+              "            }\n"
+              "        } else\n"
+              "            mConnection.commitText(chosenWordWithSuggestions, 1);",
+              "final String toReplace = chosenWordInfo.getWordToReplace();",
+              "InputLogic.java safe wordToReplace"
+          )
+
+          # 5e. Augment getSuggestedWords with MBoard suggestions & inline calculator
+          patch_once(
+              input_logic,
+              "        try {\n"
+              "            SuggestedWords suggestedWords = mSuggest.getSuggestedWords(\n"
+              "                    mWordComposer.copy(),\n"
+              "                    textAtCursor,\n"
+              "                    getNgramContextFromNthPreviousWordForSuggestion(\n"
+              "                        settingsValues.mSpacingAndPunctuations,\n"
+              "                        // Get the word on which we should search the bigrams. If we are composing\n"
+              "                        // a word, it's whatever is *before* the half-committed word in the buffer,\n"
+              "                        // hence 2; if we aren't, we should just skip whitespace if any, so 1.\n"
+              "                        mWordComposer.isComposingWord() ? 2 : 1),\n"
+              "                    keyboard,\n"
+              "                    settingsValues.mSettingsValuesForSuggestion,\n"
+              "                    settingsValues.mAutoCorrectEnabled,\n"
+              "                    inputStyle, sequenceNumber);\n"
+              "            callback.onGetSuggestedWords(suggestedWords);",
+              "        try {\n"
+              "            final WordComposer composerCopy = mWordComposer.copy();\n"
+              "            final NgramContext ngramContext = getNgramContextFromNthPreviousWordForSuggestion(\n"
+              "                    settingsValues.mSpacingAndPunctuations,\n"
+              "                    // Get the word on which we should search the bigrams. If we are composing\n"
+              "                    // a word, it's whatever is *before* the half-committed word in the buffer,\n"
+              "                    // hence 2; if we aren't, we should just skip whitespace if any, so 1.\n"
+              "                    composerCopy.isComposingWord() ? 2 : 1);\n"
+              "            SuggestedWords suggestedWords = mSuggest.getSuggestedWords(\n"
+              "                    composerCopy,\n"
+              "                    textAtCursor,\n"
+              "                    ngramContext,\n"
+              "                    keyboard,\n"
+              "                    settingsValues.mSettingsValuesForSuggestion,\n"
+              "                    settingsValues.mAutoCorrectEnabled,\n"
+              "                    inputStyle, sequenceNumber);\n"
+              "            if (inputStyle != InputStyle.UPDATE_BATCH && inputStyle != InputStyle.TAIL_BATCH) {\n"
+              "                final CharSequence beforeCursor = mConnection.getTextBeforeCursor(64, 0);\n"
+              "                suggestedWords = MBoardSuggestionHelper.augmentSuggestedWords(\n"
+              "                        mLatinIME,\n"
+              "                        suggestedWords,\n"
+              "                        composerCopy,\n"
+              "                        keyboard,\n"
+              "                        beforeCursor,\n"
+              "                        ngramContext,\n"
+              "                        mSpaceState == SpaceState.PHANTOM,\n"
+              "                        sequenceNumber);\n"
+              "            }\n"
+              "            callback.onGetSuggestedWords(suggestedWords);",
+              "MBoardSuggestionHelper.augmentSuggestedWords",
+              "InputLogic.java augmentSuggestedWords"
+          )
+
+          # 5f. Inline emoji search (:smile / :ပြုံး) backed by Emoji.tsv
+          patch_once(
+              input_logic,
+              "        var suggestions = mEmojiDictionaryFacilitator.getSuggestions(StringUtilsKt.splitOnWhitespace(input));\n"
+              "        if (suggestions.isEmpty()) {\n"
+              "            callback.onGetSuggestedWords(SuggestedWords.getEmptyInstance());\n"
+              "            return;\n"
+              "        }\n"
+              "\n"
+              "        var typedWordInfo = new SuggestedWordInfo(input, \"\", SuggestedWordInfo.MAX_SCORE, SuggestedWordInfo.KIND_TYPED,\n"
+              "                                 Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE, null);\n"
+              "        var suggestedWordInfos = new ArrayList<SuggestedWordInfo>(suggestions.size() + 1);\n"
+              "        suggestedWordInfos.add(typedWordInfo);\n"
+              "        for (var suggestion: suggestions) {\n"
+              "            if (suggestion.isEmoji()) {\n"
+              "                Suggest.addDebugInfo(suggestion, input);\n"
+              "                suggestedWordInfos.add(Suggest.useDefaultEmojiSkinTone(suggestion));\n"
+              "            }\n"
+              "        }\n"
+              "        callback.onGetSuggestedWords(new SuggestedWords(suggestedWordInfos, suggestions.getRawSuggestions(), typedWordInfo,\n"
+              "                                     false, false, false, InputStyle.TYPING, sequenceNumber));",
+              "        callback.onGetSuggestedWords(MBoardSuggestionHelper.buildInlineEmojiSuggestions(\n"
+              "                mLatinIME, input, mEmojiDictionaryFacilitator, sequenceNumber));",
+              "MBoardSuggestionHelper.buildInlineEmojiSuggestions",
+              "InputLogic.java searchForEmojiInline"
+          )
+          patch_once(
+              input_logic,
+              "    private String getInlineEmojiSearchString() {\n"
+              "        if (mEmojiDictionaryFacilitator == null) {\n"
+              "            return null;\n"
+              "        }\n"
+              "\n"
+              "        return getInlineEmojiSearchString(mConnection.getTextBeforeCursor(50, 0));\n"
+              "    }",
+              "    private String getInlineEmojiSearchString() {\n"
+              "        return getInlineEmojiSearchString(mConnection.getTextBeforeCursor(50, 0));\n"
+              "    }",
+              "private String getInlineEmojiSearchString() {\n        return getInlineEmojiSearchString(mConnection.getTextBeforeCursor(50, 0));",
+              "InputLogic.java getInlineEmojiSearchString"
+          )
+          patch_once(
+              input_logic,
+              "        if (mEmojiDictionaryFacilitator == null || isInlineEmojiSearchAction()) {",
+              "        if (isInlineEmojiSearchAction()) { // MBoard Emoji.tsv always available",
+              "MBoard Emoji.tsv always available",
+              "InputLogic.java enable inline emoji without binary dict"
+          )
+          print("ALL STEP 2 PATCHES APPLIED SUCCESSFULLY.")
+          PYEOF
+
+      - name: Commit and push Step 2 changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          {
+            echo "### STEP 2 PATCH SUMMARY"
+            echo '```'
+            git status --short
+            echo "--- DIFF STAT ---"
+            git diff --cached --stat
+            echo "--- BUNDLED DICTIONARIES ---"
+            find app/src/main/assets -maxdepth 3 -name "*.dict" -exec ls -lh {} + 2>/dev/null || echo "(none)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+          else
+            git commit -m "SM-Board Step 2: MBoard suggestions, inline calculator & bilingual emoji search [skip ci]"
+            git push
+          fi
