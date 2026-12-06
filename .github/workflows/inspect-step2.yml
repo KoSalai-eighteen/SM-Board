@@ -1,4 +1,4 @@
-name: Inspect Step 2 (MBoard & HeliBoard)
+name: Inspect Step 3 (Layouts & Bottom Bar)
 
 on:
   workflow_dispatch:
@@ -10,48 +10,40 @@ jobs:
       - name: Checkout SM-Board
         uses: actions/checkout@v4
 
-      - name: Dump pick, trigger & emoji hooks
+      - name: Inspect exact Step 3 code hooks
         run: |
           {
-            echo "### 1. SUGGESTION TRIGGER & ENGINE CHECK"
+            echo "### 1. SWIPE ACTION, TOOLBAR DEFAULTS & MY ROW 4"
             echo '```kotlin'
-            echo "--- MBoardSuggestionEngine head/tail ---"
-            head -n 5 app/src/main/java/helium314/keyboard/latin/utils/MBoardSuggestionEngine.kt || true
-            echo "..."
-            tail -n 5 app/src/main/java/helium314/keyboard/latin/utils/MBoardSuggestionEngine.kt || true
-            echo "--- InputLogic.java onCodeInput (245-275) ---"
-            sed -n '245,275p' app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java || true
-            echo "--- InputLogic.java performUpdateSuggestionStripSync (1733-1792) ---"
-            sed -n '1733,1792p' app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java || true
-            echo "--- needsToLookupSuggestions ---"
-            grep -n -C 5 "needsToLookupSuggestions" app/src/main/java/helium314/keyboard/latin/settings/SettingsValues.* 2>/dev/null | head -n 30 || true
-            echo "--- SuggestedWords.kt (1-45) ---"
-            sed -n '1,45p' app/src/main/java/helium314/keyboard/latin/suggestions/SuggestedWords.kt || true
+            echo "--- SwipeAction enum ---"
+            grep -n -A 18 "enum .*SwipeAction" app/src/main/java/helium314/keyboard/keyboard/KeyboardActionListener.* 2>/dev/null || true
+            echo "--- KeyboardActionListenerImpl.kt (195-230) ---"
+            sed -n '195,230p' app/src/main/java/helium314/keyboard/keyboard/KeyboardActionListenerImpl.kt 2>/dev/null || true
+            echo "--- ToolbarUtils.kt (76-185) ---"
+            sed -n '76,185p' app/src/main/java/helium314/keyboard/latin/utils/ToolbarUtils.kt 2>/dev/null || true
+            echo "--- myanmar_gboard.json (tail 35) ---"
+            tail -n 35 app/src/main/assets/layouts/main/myanmar_gboard.json 2>/dev/null || true
             echo '```'
 
-            echo "### 2. PICK SUGGESTION & WORDTOREPLACE"
-            echo '```java'
-            echo "--- WordToReplace (case-insensitive) ---"
-            grep -rni -C 4 "wordToReplace" app/src/main/java/ | head -n 50 || true
-            echo "--- onPickSuggestionManually ---"
-            PICK_LINE=$(grep -n "onPickSuggestionManually(" app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java | head -n 1 | cut -d: -f1)
-            if [ -n "$PICK_LINE" ]; then
-              sed -n "${PICK_LINE},$((PICK_LINE + 75))p" app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java || true
+            echo "### 2. KEYBOARDSWITCHER ONCREATEINPUTVIEW & THEME"
+            echo '```kotlin'
+            LINE=$(grep -n "fun onCreateInputView" app/src/main/java/helium314/keyboard/keyboard/KeyboardSwitcher.kt | head -n 1 | cut -d: -f1)
+            if [ -n "$LINE" ]; then
+              sed -n "${LINE},$((LINE + 95))p" app/src/main/java/helium314/keyboard/keyboard/KeyboardSwitcher.kt
             fi
-            echo "--- RichInputConnection replace (325-355) ---"
-            sed -n '325,355p' app/src/main/java/helium314/keyboard/latin/RichInputConnection.* 2>/dev/null || true
+            echo "--- updateKeyboardTheme / setTheme ---"
+            grep -n -C 5 "fun updateKeyboardTheme\|mainKeyboardFrame\|keyboardViewWrapper\|setColorFilter\|applyColors" app/src/main/java/helium314/keyboard/keyboard/KeyboardSwitcher.kt | head -n 55 || true
             echo '```'
 
-            echo "### 3. INLINE EMOJI & SEARCH BUTTON"
+            echo "### 3. INPUTVIEW, INSETS, PICKER & COLORS"
             echo '```java'
-            echo "--- searchForEmojiInline body ---"
-            INLINE_LINE=$(grep -n "private .*searchForEmojiInline\|void searchForEmojiInline" app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java | head -n 1 | cut -d: -f1)
-            if [ -n "$INLINE_LINE" ]; then
-              sed -n "${INLINE_LINE},$((INLINE_LINE + 45))p" app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java || true
-            fi
-            echo "--- Emoji search refs ---"
-            grep -rn "EmojiSearchActivity\|getLocalesWithEmojiDicts\|createEmojiDictFacilitator\|isInlineEmojiSearch" app/src/main/java/ | head -n 45 || true
-            echo "--- EmojiPalettesView search ---"
-            grep -ni -C 4 "search" app/src/main/java/helium314/keyboard/keyboard/emoji/EmojiPalettesView.java | head -n 40 || true
+            echo "--- InputView.java (91-175) ---"
+            sed -n '91,175p' app/src/main/java/helium314/keyboard/latin/InputView.java 2>/dev/null || true
+            echo "--- LatinIME input method picker & insets ---"
+            grep -n -C 5 "showInputMethodPicker\|onComputeInsets" app/src/main/java/helium314/keyboard/latin/LatinIME.java | head -n 45 || true
+            echo "--- ColorType enum ---"
+            cat app/src/main/java/helium314/keyboard/latin/common/ColorType.kt 2>/dev/null || grep -n "BACKGROUND\|ICON\|TEXT" app/src/main/java/helium314/keyboard/latin/common/ColorType.* 2>/dev/null | head -n 35 || true
+            echo "--- Settings.java keys ---"
+            grep -n "PREF_SHOW_EMOJI_KEY\|PREF_SHOW_LANGUAGE_SWITCH_KEY\|PREF_SHOW_NUMBER_ROW\|PREF_TOOLBAR_MODE" app/src/main/java/helium314/keyboard/latin/settings/Settings.java 2>/dev/null | head -n 20 || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
