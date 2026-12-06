@@ -9,53 +9,64 @@ jobs:
     steps:
       - name: Checkout SM-Board
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 40
 
-      - name: Inspect layouts, bottom bar, spacebar swipe & toolbar
+      - name: Inspect exact Step 3 anchors
         run: |
+          python3 - <<'PYEOF' > /tmp/my_rows.txt
+          import json
+          with open("app/src/main/assets/layouts/main/myanmar_gboard.json", encoding="utf-8") as f:
+              data = json.load(f)
+          print(f"Total rows: {len(data)}")
+          for i, row in enumerate(data):
+              labels = []
+              for k in row:
+                  if isinstance(k, str):
+                      labels.append(k)
+                  elif isinstance(k, dict):
+                      if "label" in k:
+                          labels.append(k["label"])
+                      elif isinstance(k.get("lower"), dict):
+                          labels.append(k["lower"].get("label", "?"))
+                      else:
+                          labels.append(k.get("$", "obj"))
+              print(f"Row {i+1} ({len(row)} keys): {' '.join(labels)}")
+          PYEOF
+
           {
-            echo "### 1. SM-BOARD COMMITS & MYANMAR LAYOUTS"
+            echo "### 1. LAYOUTS & METHOD.XML"
             echo '```'
-            echo "--- RECENT COMMITS ---"
-            git log -n 8 --oneline
-            echo "--- COMMIT d4d45ab STAT ---"
-            git show --stat --oneline d4d45ab 2>/dev/null || echo "(d4d45ab not in history)"
-            echo "--- MYANMAR & FUNCTIONAL LAYOUT FILES ---"
-            find app/src/main/assets/layouts -type f \( -iname "my*" -o -iname "*myanmar*" -o -iname "*burm*" -o -iname "*gboard*" -o -iname "*bottom*" -o -iname "*functional*" \) | sort
-            while IFS= read -r f; do
-              echo "--- FILE: $f ---"
-              head -n 100 "$f"
-            done < <(find app/src/main/assets/layouts -type f \( -iname "my*" -o -iname "*myanmar*" -o -iname "*burm*" \) | sort | head -n 6)
+            echo "--- myanmar_gboard.json row summary ---"
+            cat /tmp/my_rows.txt
+            echo "--- functional_keys.json ---"
+            cat app/src/main/assets/layouts/functional/functional_keys.json 2>/dev/null || true
+            echo "--- method.xml (around my) ---"
+            grep -n -C 8 'imeSubtypeLocale="my"' app/src/main/res/xml/method.xml || true
             echo '```'
 
-            echo "### 2. INPUT VIEW, XML LAYOUTS & ICONS"
+            echo "### 2. BOTTOM BAR HOOKS & ICONS"
             echo '```'
-            echo "--- RES/LAYOUT MATCHING ---"
-            ls app/src/main/res/layout/ | grep -iE "input|keyboard|main|bottom|strip|suggest" || true
-            echo "--- input_view.xml ---"
-            cat app/src/main/res/layout/input_view.xml 2>/dev/null || true
-            echo "--- main_keyboard_frame.xml ---"
-            cat app/src/main/res/layout/main_keyboard_frame.xml 2>/dev/null || true
-            echo "--- InputView / KeyboardSwitcher / Toolbar files ---"
-            find app/src/main/java -type f \( -iname "InputView.*" -o -iname "KeyboardSwitcher.*" -o -iname "*Toolbar*" \) | sort
-            echo "--- DRAWABLE ICONS ---"
-            ls app/src/main/res/drawable/ | grep -iE "globe|lang|mic|voice|hide|down|chevron|keyboard" | head -n 45 || true
+            echo "--- KeyboardSwitcher.kt (frame & colors) ---"
+            grep -n -C 10 "main_keyboard_frame\|keyboard_view_wrapper\|float_handle\|setBackground" app/src/main/java/helium314/keyboard/keyboard/KeyboardSwitcher.kt | head -n 95 || true
+            echo "--- InputView.java (1-90) ---"
+            sed -n '1,90p' app/src/main/java/helium314/keyboard/latin/InputView.java || true
+            echo "--- LatinIME voice/lang methods (1200-1260) ---"
+            sed -n '1200,1260p' app/src/main/java/helium314/keyboard/latin/LatinIME.java || true
+            echo "--- Voice & language drawables ---"
+            ls app/src/main/res/drawable/ | grep -iE "voice|mic|lang|globe|emoji" | head -n 40 || true
+            echo "--- KeyboardIconsSet icon keys ---"
+            grep -n -iE "VOICE|LANGUAGE|EMOJI|GLOBE" app/src/main/java/helium314/keyboard/keyboard/internal/KeyboardIconsSet.* 2>/dev/null | head -n 25 || true
             echo '```'
 
-            echo "### 3. SPACEBAR SWIPE, TOOLBAR & VOICE/LANG HOOKS"
+            echo "### 3. SPACE SWIPE, TOOLBAR & DEFAULTS"
             echo '```'
-            echo "--- Defaults.kt relevant keys ---"
-            grep -n -iE "SPACE_SWIPE|BOTTOM_ROW|LANGUAGE_SWITCH|EMOJI_KEY|NUMBER_ROW|TOOLBAR|HINT|THEME" app/src/main/java/helium314/keyboard/latin/settings/Defaults.kt 2>/dev/null | head -n 70 || true
-            echo "--- Settings.kt relevant prefs ---"
-            grep -n -iE "SPACE_SWIPE|BOTTOM_ROW|LANGUAGE_SWITCH|TOOLBAR_KEYS|TOOLBAR_MODE|PINNED_TOOLBAR" app/src/main/java/helium314/keyboard/latin/settings/Settings.kt 2>/dev/null | head -n 45 || true
-            echo "--- ToolbarUtils default keys ---"
-            TB_FILE=$(find app/src/main/java -type f -iname "ToolbarUtils.*" | head -n 1)
-            if [ -n "$TB_FILE" ]; then
-              echo "FILE: $TB_FILE"
-              head -n 75 "$TB_FILE"
-            fi
-            echo "--- LatinIME voice / lang / hide ---"
-            grep -n -E "VOICE_INPUT|LANGUAGE_SWITCH|requestHideSelf|switchToNextSubtype|startVoice" app/src/main/java/helium314/keyboard/latin/LatinIME.* 2>/dev/null | head -n 35 || true
+            echo "--- Space swipe / trackpad refs ---"
+            grep -rn -iE "space.*swipe|swipe.*space|trackpad|SPACE_HORIZONTAL" app/src/main/java/helium314/keyboard/latin/settings/ 2>/dev/null | head -n 45 || true
+            grep -rn -iE "mSpaceSwipe|switchToNextSubtype" app/src/main/java/helium314/keyboard/ | head -n 30 || true
+            echo "--- ToolbarUtils.kt (tail 110) ---"
+            tail -n 110 app/src/main/java/helium314/keyboard/latin/utils/ToolbarUtils.kt || true
+            echo "--- Defaults.kt (55-145) ---"
+            sed -n '55,145p' app/src/main/java/helium314/keyboard/latin/settings/Defaults.kt || true
+            echo "--- KeyboardTheme.kt (IOS themes) ---"
+            grep -n -C 6 "THEME_IOS" app/src/main/java/helium314/keyboard/keyboard/KeyboardTheme.kt 2>/dev/null | head -n 35 || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
