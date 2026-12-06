@@ -6,6 +6,8 @@
 
 package helium314.keyboard.latin.inputlogic;
 
+import helium314.keyboard.latin.utils.MyanmarInputEngine;
+
 import static helium314.keyboard.latin.common.SuggestionSpanUtilsKt.getTextWithSuggestionSpan;
 
 import android.graphics.Color;
@@ -85,6 +87,7 @@ import java.util.concurrent.TimeUnit;
  * This class manages the input logic.
  */
 public final class InputLogic {
+    private final MyanmarInputEngine mMyanmarEngine = new MyanmarInputEngine();
     private static final String TAG = InputLogic.class.getSimpleName();
     private static final char INLINE_EMOJI_SEARCH_MARKER = ':';
     private static final int[] EMPTY_CODE_POINTS = new int[0];
@@ -161,6 +164,7 @@ public final class InputLogic {
      */
     public void startInput(String combiningSpec, SettingsValues settingsValues) {
         mConnection.onStartInput();
+        mMyanmarEngine.reset();
         if (!mWordComposer.getTypedWord().isEmpty()) {
             // For messaging apps that offer send button, the IME does not get the opportunity
             // to capture the last word. This block should capture those uncommitted words.
@@ -396,6 +400,7 @@ public final class InputLogic {
             // note that arrow keys are not considered, because for them isBelatedExpectedUpdate returns false
             return expectCursorMove;
         }
+        mMyanmarEngine.reset();
 
         // if all text is gone, we treat it like onStartInput
         if (GestureDataGatheringKt.useBackgroundGathering && newSelStart == 0 && newSelEnd == 0 && !mConnection.hasTextAfterCursor())
@@ -951,6 +956,29 @@ public final class InputLogic {
         final int codePoint = event.getCodePoint();
         mSpaceState = SpaceState.NONE;
         final SettingsValues sv = inputTransaction.getSettingsValues();
+        if (!mConnection.hasSelection() && MyanmarInputEngine.isMyanmarChar(codePoint)) {
+            final CharSequence before = mConnection.getTextBeforeCursor(6, 0);
+            if (before != null) {
+                final MyanmarInputEngine.EditResult edit = mMyanmarEngine.process(
+                        before, (char) codePoint, android.os.SystemClock.uptimeMillis());
+                if (edit != null) {
+                    mConnection.beginBatchEdit();
+                    if (mWordComposer.isComposingWord()) {
+                        mConnection.finishComposingText();
+                        mWordComposer.reset();
+                    }
+                    if (edit.getDeleteBeforeCursor() > 0) {
+                        mConnection.deleteTextBeforeCursor(edit.getDeleteBeforeCursor());
+                    }
+                    mConnection.commitText(edit.getReplacement(), 1);
+                    mConnection.endBatchEdit();
+                    inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
+                    return;
+                }
+            }
+        } else {
+            mMyanmarEngine.reset();
+        }
 
         // wrap / unwrap selected text in codepoint pairs
         if (!mWordComposer.isComposingWord() && mConnection.hasSelection()) { // we should never be composing when something is selected
@@ -1249,6 +1277,7 @@ public final class InputLogic {
      */
     private void handleBackspaceEvent(Event event, InputTransaction inputTransaction, boolean deleteWord) {
         mSpaceState = SpaceState.NONE;
+        mMyanmarEngine.reset();
         mDeleteCount++;
         SettingsValues sv = inputTransaction.getSettingsValues();
 
