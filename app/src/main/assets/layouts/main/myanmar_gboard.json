@@ -1,0 +1,597 @@
+[
+  [
+    {
+      "$": "case_selector",
+      "lower": {
+        "label": "ဆ",
+        "popup": {
+          "relevant": [
+            {
+              "label": "ဈ"
+            },
+            {
+              "label": "၁"
+            }
+          ]
+        }
+      },
+      "upper": {
+        "label": "ဈ"
+      }
+    },
+    {
+      "$": "case_selector",
+      "lower": {
+        "label": "တ",
+        "popup": {
+          "relevant": [
+            {
+              "label": "ဝ"
+            },
+            {
+              "label": "၂"
+            }
+          ]
+        }
+      },
+      "upper": {
+        "label": "ဝ"
+      }
+    },
+    {
+      "$": "case_selector",
+      "lower": {
+        "label": "န",
+        "popup": {
+          "relevant": [
+            {
+              "label": "ဣ"
+            },
+            {
+              "label": "၃"
+            }
+          ]
+        }
+      },
+      "upper": {
+        "label": "ဣ"
+      }
+    },
+    {
+      "$": "case_selector",
+      "lower": {
+        "label": "မ",
+        "popup": {
+          "relevant": [
+            {
+              "label": "၎"
+            },
+            {
+              "$": "multi_text_key",
+              "label": "၎င်း",
+              "codePoints": [
+                4174,
+                4100,
+                4154,
+                4152
+              ]
+            },
+            {
+              "label": "၄"
+            }
+          ]
+        }
+      },
+      "upper": {
+        "label": "၎"
+      }
+    },
+    {
+      "$": "case_selector",
+      "lower": {
+        "label": "အ",
+        "popup": {
+          "relevant": [
+            {
+              "label": "ဤ"
+            },
+            {
+              "label": "၅"
+            }
+          ]
+        }
+      },
+      "upper": {
+        "label": "ဤ"
+      }
+    },
+    {
+      "$": "case_selector",
+      "lower": {
+        "label": "ပ",
+        "popup": {
+          "relevant": [
+            {
+              "label": "၌"
+            },
+            {
+              "label": "၆"
+            }
+          ]
+        }
+      },
+      "upper": {
+        "label": "၌"
+      }
+    },
+    {
+      "$": "case_selector",
+      "lower": {
+        "label": "က",
+        "popup": {
+          "relevant": [
+            {
+              "label": "ဥ"
+            },
+            {
+              "label": "၇"
+            }
+          ]
+        }
+      },
+      "upper": {
+        "label": "ဥ"
+      }
+    },
+    {
+      "$": "case_selector",
+      "lower": {
+        "label": "င",
+        "popup": {
+          "relevant": [
+            {
+              "label": "၍"
+            },
+            {
+              "label": "၈"
+            }
+          ]
+        }
+      },
+      "upper": {
+        "label": "၍"
+      }
+    },
+    {
+      "$": "case_selector",
+      "lower": {
+        "label": "သ",
+        "popup": {
+          "relevant": [
+            {
+              "label": "ဿ"
+            },
+            {
+              "label": "၉"
+            }
+          ]
+        }
+      },
+      "upper": {
+        "label": "ဿ"
+      }
+    },
+    {
+      "$": "case_selector",
+      "lower": {
+        "label": "စ",
+        "popup": {
+          "relevant": [
+            {
+              "label": "ဏ"
+            },
+            {
+              "label": "၀"
+            }
+          ]
+        }
+      },
+      "upper": {
+        "label": "ဏ"
+      }
+    },
+    {
+      "$": "case_selector",
+      "lower": {
+        "label": "ဟ",
+        "popup": {
+          "relevant": [
+            {
+              "label": "ဧ"
+            },
+            {
+              "label": "ဩ"
+            },
+            {
+              "label": "ဪ"
+            }
+          ]
+        }
+      },
+      "upper": {
+        "label": "ဧ"
+      }
+    }
+  ],
+  [
+    {
+      "$": "case_selector",
+      "lower": {
+        "label": "ေ",
+        "popup": {
+          "relevant": [
+            {
+              "label": "ဗ"
+            }
+          ]
+        }
+      },
+      "upper": {
+        "label": "ဗ"
+      }
+    },
+    {
+      "$": "case_selector",
+      "lower": {
+        "label": "ျ",
+        "popup": {
+          "relevant": [
+            {
+              "label": "ှ"
+            }
+          ]
+        }
+      },
+      "upper": {
+        "label": "ှ"
+      }
+    },
+    {
+      "$": "case_selector",
+      "lower": {
+        "label": "ိ",
+        "popup": {
+          "relevant": [
+            {
+              "label": "ီ"
+            }
+          ]
+        }
+      },
+      "upper": {
+        "label": "ီ"
+      }
+    },
+    {
+      "$": "case_selector",
+      "lower": {
+        "label": "်",
+        "popup": {
+          "relevant": [
+            {
+              "label": "္"
+            },
+            {
+              "$": "multi_text_key",
+              "label": "င်္",
+              "codePoints": [
+                4100,
+                4154,
+                4153
+              ]
+            }
+          ]
+        }
+      },
+      "upper": {
+        "label": "္"
+      }
+    },
+    {
+      "$": "case_selector",
+      "lower": {
+        "label": "ါ",
+        "popup": {
+          "relevant": [
+            {
+              "label": "ွ"
+            },
+            {
+              "label": "ာ"
+            }
+          ]
+        }
+      },
+      "upper": {
+        "label": "ွ"
+      }
+    },
+    {
+      "$": "case_selector",
+      "lower": {
+        "label": "့",
+        "popup": {
+          "relevant": [
+            {
+              "label": "ံ"
+            }
+          ]
+        }
+      },
+      "upper": {
+        "label": "ံ"
+      }
+    },
+    {
+      "$": "case_selector",
+      "lower": {
+        "label": "ြ",
+        "popup": {
+          "relevant": [
+            {
+              "label": "ဲ"
+            }
+          ]
+        }
+      },
+      "upper": {
+        "label": "ဲ"
+      }
+    },
+    {
+      "$": "case_selector",
+      "lower": {
+        "label": "ု",
+        "popup": {
+          "relevant": [
+            {
+              "label": "ဒ"
+            },
+            {
+              "label": "ဍ"
+            }
+          ]
+        }
+      },
+      "upper": {
+        "label": "ဒ"
+      }
+    },
+    {
+      "$": "case_selector",
+      "lower": {
+        "label": "ူ",
+        "popup": {
+          "relevant": [
+            {
+              "label": "ဓ"
+            },
+            {
+              "label": "ဎ"
+            }
+          ]
+        }
+      },
+      "upper": {
+        "label": "ဓ"
+      }
+    },
+    {
+      "$": "case_selector",
+      "lower": {
+        "label": "း",
+        "popup": {
+          "relevant": [
+            {
+              "label": "ဂ"
+            }
+          ]
+        }
+      },
+      "upper": {
+        "label": "ဂ"
+      }
+    }
+  ],
+  [
+    {
+      "$": "case_selector",
+      "lower": {
+        "label": "ဖ",
+        "popup": {
+          "relevant": [
+            {
+              "label": "ဇ"
+            },
+            {
+              "label": "ဍ"
+            }
+          ]
+        }
+      },
+      "upper": {
+        "label": "ဇ"
+      }
+    },
+    {
+      "$": "case_selector",
+      "lower": {
+        "label": "ထ",
+        "popup": {
+          "relevant": [
+            {
+              "label": "ဌ"
+            },
+            {
+              "label": "ဋ"
+            }
+          ]
+        }
+      },
+      "upper": {
+        "label": "ဌ"
+      }
+    },
+    {
+      "$": "case_selector",
+      "lower": {
+        "label": "ခ",
+        "popup": {
+          "relevant": [
+            {
+              "label": "ဃ"
+            },
+            {
+              "label": "ဎ"
+            }
+          ]
+        }
+      },
+      "upper": {
+        "label": "ဃ"
+      }
+    },
+    {
+      "$": "case_selector",
+      "lower": {
+        "label": "လ",
+        "popup": {
+          "relevant": [
+            {
+              "label": "ဠ"
+            }
+          ]
+        }
+      },
+      "upper": {
+        "label": "ဠ"
+      }
+    },
+    {
+      "$": "case_selector",
+      "lower": {
+        "label": "ဘ",
+        "popup": {
+          "relevant": [
+            {
+              "label": "ယ"
+            }
+          ]
+        }
+      },
+      "upper": {
+        "label": "ယ"
+      }
+    },
+    {
+      "$": "case_selector",
+      "lower": {
+        "label": "ည",
+        "popup": {
+          "relevant": [
+            {
+              "label": "ဉ"
+            }
+          ]
+        }
+      },
+      "upper": {
+        "label": "ဉ"
+      }
+    },
+    {
+      "$": "case_selector",
+      "lower": {
+        "label": "ာ",
+        "popup": {
+          "relevant": [
+            {
+              "label": "ဦ"
+            },
+            {
+              "label": "ါ"
+            }
+          ]
+        }
+      },
+      "upper": {
+        "label": "ဦ"
+      }
+    },
+    {
+      "$": "case_selector",
+      "lower": {
+        "label": "ရ",
+        "popup": {
+          "relevant": [
+            {
+              "label": "၏"
+            },
+            {
+              "label": "ဩ"
+            },
+            {
+              "label": "ဪ"
+            }
+          ]
+        }
+      },
+      "upper": {
+        "label": "၏"
+      }
+    }
+  ],
+  [
+    {
+      "label": "၊",
+      "popup": {
+        "relevant": [
+          {
+            "label": ","
+          },
+          {
+            "label": "?"
+          },
+          {
+            "label": "!"
+          }
+        ]
+      }
+    },
+    {
+      "label": "။",
+      "popup": {
+        "relevant": [
+          {
+            "label": "."
+          },
+          {
+            "label": ","
+          },
+          {
+            "label": "?"
+          },
+          {
+            "label": "!"
+          },
+          {
+            "label": ":"
+          },
+          {
+            "label": ";"
+          }
+        ]
+      }
+    }
+  ]
+]

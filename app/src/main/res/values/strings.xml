@@ -759,6 +759,10 @@ New dictionary:
     <string name="theme_name_sand" tools:keep="@string/theme_name_sand">Sand</string>
     <!-- Theme name for violette theme -->
     <string name="theme_name_violette" tools:keep="@string/theme_name_violette">Violette</string>
+    <string name="theme_name_ios_light" translatable="false">iOS Light</string>
+    <string name="theme_name_ios_dark" translatable="false">iOS Dark</string>
+    <string name="theme_name_ios_glass_light" translatable="false">iOS Glass Light</string>
+    <string name="theme_name_ios_glass_dark" translatable="false">iOS Glass Dark</string>
     <!-- Theme name for user-defined theme -->
     <string name="theme_name_user" tools:keep="@string/theme_name_user">User-Defined</string>
     <!-- Theme name for user-defined theme night mode theme -->

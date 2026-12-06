@@ -400,7 +400,7 @@ public final class InputLogic {
             // note that arrow keys are not considered, because for them isBelatedExpectedUpdate returns false
             return expectCursorMove;
         }
-        mMyanmarEngine.reset();
+        if (newSelStart != newSelEnd || newSelStart < oldSelStart || newSelStart > oldSelStart + 2) mMyanmarEngine.reset();
 
         // if all text is gone, we treat it like onStartInput
         if (GestureDataGatheringKt.useBackgroundGathering && newSelStart == 0 && newSelEnd == 0 && !mConnection.hasTextAfterCursor())

@@ -1107,6 +1107,15 @@
     />
     <subtype android:icon="@drawable/ic_ime_switcher"
         android:label="@string/subtype_generic"
+        android:subtypeId="0x1f001001"
+        android:imeSubtypeLocale="my"
+        android:languageTag="my"
+        android:imeSubtypeMode="keyboard"
+        android:imeSubtypeExtraValue="KeyboardLayoutSet=MAIN:myanmar_gboard,NoShiftProximityCorrection,EmojiCapable"
+        android:isAsciiCapable="false"
+    />
+    <subtype android:icon="@drawable/ic_ime_switcher"
+        android:label="@string/subtype_generic"
         android:subtypeId="0x67e4505d"
         android:imeSubtypeLocale="tok"
         android:languageTag="tok"

@@ -11,12 +11,12 @@ class MyanmarInputEngine @JvmOverloads constructor(
     data class Config @JvmOverloads constructor(
         val reorderVowelE: Boolean = true,
         val reorderMedialRa: Boolean = true,
-        val visualFirstVowelE: Boolean = false,
+        val visualFirstVowelE: Boolean = true,
         val visualFirstMedialRa: Boolean = false,
         val sortMedials: Boolean = true,
         val normalizeVowels: Boolean = true,
         val autoSelectAa: Boolean = true,
-        val enableDoubleTapAlternate: Boolean = false,
+        val enableDoubleTapAlternate: Boolean = true,
         val doubleTapWindowMs: Long = 320L
     )
 
