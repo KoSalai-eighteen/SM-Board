@@ -9,27 +9,47 @@ jobs:
     steps:
       - name: Checkout SM-Board
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 20
 
       - name: Clone MBoard source
         run: git clone --depth 1 https://github.com/eimg/mboard.git /tmp/mboard
 
-      - name: Summarize MBoard & HeliBoard structure
+      - name: Inspect custom files, MBoard data & Suggest hooks
         run: |
           {
-            echo "### 1. MBOARD FILES"
+            echo "### 1. EXISTING SM-BOARD CUSTOM FILES"
             echo '```'
-            find /tmp/mboard -maxdepth 4 -not -path '*/.*' -exec ls -lh {} +
+            echo "--- GIT LOG (LAST 15) ---"
+            git log -n 15 --oneline
+            echo "--- ASSETS/MBOARD ---"
+            ls -lh app/src/main/assets/mboard 2>/dev/null || echo "(none)"
+            echo "--- CUSTOM JAVA/KT FILES ---"
+            find app/src/main/java -type f \( -iname "*mboard*" -o -iname "*smboard*" -o -iname "*myanmar*" -o -iname "*burmese*" -o -iname "*arith*" -o -iname "*calc*" -o -iname "*nextword*" \) | sort
+            echo "--- EXISTING MBOARD REFS IN CODE ---"
+            grep -rn "mboard\|BurmeseWords\|EnglishNextWords\|Emoji\.tsv" app/src/main/java/ | head -n 25 || true
             echo '```'
 
-            echo "### 2. HELIBOARD SUGGESTION & EMOJI FILES"
+            echo "### 2. MBOARD DATA FORMAT & NEXTWORDS"
             echo '```'
-            find app/src/main -type f \( -iname "*Suggest*" -o -iname "*Facilitator*" -o -iname "*Emoji*" \) | sort
+            wc -l /tmp/mboard/Core/Resources/BurmeseWords.txt /tmp/mboard/Core/Resources/EnglishNextWords.tsv /tmp/mboard/Keyboard/Resources/Emoji.tsv
+            echo "--- BurmeseWords.txt (head 5) ---"
+            head -n 5 /tmp/mboard/Core/Resources/BurmeseWords.txt
+            echo "--- EnglishNextWords.tsv (head 5) ---"
+            head -n 5 /tmp/mboard/Core/Resources/EnglishNextWords.tsv
+            echo "--- Emoji.tsv (head 5) ---"
+            head -n 5 /tmp/mboard/Keyboard/Resources/Emoji.tsv
+            echo "--- NextWords.swift (full) ---"
+            cat /tmp/mboard/Core/NextWords.swift
             echo '```'
 
-            echo "### 3. SUGGEST.KT & EMOJI SEARCH HEADERS"
+            echo "### 3. SUGGESTION & EMOJI HOOKS"
             echo '```kotlin'
-            head -n 80 app/src/main/java/helium314/keyboard/latin/Suggest.kt 2>/dev/null || true
-            echo "---"
-            head -n 80 app/src/main/java/helium314/keyboard/keyboard/emoji/EmojiSearchActivity.kt 2>/dev/null || true
+            echo "--- Suggest.kt (lines 1-140) ---"
+            sed -n '1,140p' app/src/main/java/helium314/keyboard/latin/suggestions/Suggest.kt 2>/dev/null || true
+            echo "--- SuggestedWordInfo.kt (lines 1-60) ---"
+            sed -n '1,60p' app/src/main/java/helium314/keyboard/latin/suggestions/SuggestedWordInfo.kt 2>/dev/null || true
+            echo "--- InputLogic suggest calls ---"
+            grep -rn "getSuggestedWords" app/src/main/java/helium314/keyboard/latin/ | head -n 20 || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
