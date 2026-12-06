@@ -1,0 +1,432 @@
+name: Apply Part 2 & Build SM-Board
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  patch-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ensure MBoard Assets Exist
+        run: |
+          if [ ! -f app/src/main/assets/mboard/BurmeseWords.txt ]; then
+            git clone --depth=1 https://github.com/eimg/mboard.git /tmp/mboard
+            mkdir -p app/src/main/assets/mboard/licenses
+            cp /tmp/mboard/Core/Resources/BurmeseWords.txt app/src/main/assets/mboard/
+            cp /tmp/mboard/Core/Resources/EnglishNextWords.tsv app/src/main/assets/mboard/
+            cp /tmp/mboard/Keyboard/Resources/Emoji.tsv app/src/main/assets/mboard/
+            cp /tmp/mboard/Dictionary/corrections.tsv app/src/main/assets/mboard/ || true
+            cp /tmp/mboard/Dictionary/additions.txt app/src/main/assets/mboard/ || true
+            cp /tmp/mboard/Dictionary/exclusions.txt app/src/main/assets/mboard/ || true
+            cp /tmp/mboard/LICENSE app/src/main/assets/mboard/licenses/MBoard-LICENSE.txt || true
+            cp /tmp/mboard/THIRD_PARTY_NOTICES.md app/src/main/assets/mboard/licenses/ || true
+            cp /tmp/mboard/Core/Resources/BurmeseWords-LICENSE.txt app/src/main/assets/mboard/licenses/ || true
+            cp /tmp/mboard/Keyboard/Resources/Unicode-LICENSE.txt app/src/main/assets/mboard/licenses/ || true
+          fi
+
+      - name: Create MBoardDataHelper.kt
+        run: |
+          cat <<'KTEOF' > app/src/main/java/helium314/keyboard/latin/utils/MBoardDataHelper.kt
+          package helium314.keyboard.latin.utils
+
+          import android.content.Context
+          import java.io.BufferedReader
+          import java.io.InputStreamReader
+          import java.nio.charset.StandardCharsets
+          import java.util.Locale
+          import java.util.concurrent.Executors
+          import java.util.concurrent.atomic.AtomicBoolean
+
+          /**
+           * Offline data helper backed by eimg/mboard assets:
+           * - BurmeseWords.txt (ICU 78.1 word list; see assets/mboard/licenses/BurmeseWords-LICENSE.txt)
+           * - EnglishNextWords.tsv (Tatoeba CC0 1.0)
+           * - Emoji.tsv (Unicode 17.0 / CLDR 48; see assets/mboard/licenses/Unicode-LICENSE.txt)
+           */
+          object MBoardDataHelper {
+
+              data class BurmeseSuggestion(
+                  val word: String,
+                  val matchedPrefixLength: Int
+              )
+
+              private data class EmojiEntry(
+                  val emoji: String,
+                  val nameLower: String,
+                  val keywordsLower: List<String>,
+                  val score: Float
+              )
+
+              private val WHITESPACE_REGEX = Regex("\\s+")
+              private val loadStarted = AtomicBoolean(false)
+              private val executor = Executors.newSingleThreadExecutor()
+
+              @Volatile
+              private var burmeseWords: Array<String> = emptyArray()
+
+              @Volatile
+              private var englishNextMap: Map<String, List<String>> = emptyMap()
+
+              @Volatile
+              private var emojiEntries: List<EmojiEntry> = emptyList()
+
+              @Volatile
+              var isReady: Boolean = false
+                  private set
+
+              @JvmStatic
+              fun preloadAsync(context: Context) {
+                  if (!loadStarted.compareAndSet(false, true)) return
+                  val appCtx = context.applicationContext
+                  executor.execute {
+                      loadAll(appCtx)
+                  }
+              }
+
+              private fun loadAll(context: Context) {
+                  val assets = context.assets
+
+                  // 1) Burmese wordlist (+ additions - exclusions)
+                  runCatching {
+                      val excluded = HashSet<String>()
+                      runCatching {
+                          assets.open("mboard/exclusions.txt").use { stream ->
+                              BufferedReader(InputStreamReader(stream, StandardCharsets.UTF_8)).forEachLine { line ->
+                                  val w = line.trim()
+                                  if (w.isNotEmpty() && !w.startsWith("#")) excluded.add(w)
+                              }
+                          }
+                      }
+
+                      val words = LinkedHashSet<String>(42000)
+                      assets.open("mboard/BurmeseWords.txt").use { stream ->
+                          BufferedReader(InputStreamReader(stream, StandardCharsets.UTF_8)).forEachLine { line ->
+                              val w = line.trim()
+                              if (w.isNotEmpty() && w !in excluded) words.add(w)
+                          }
+                      }
+
+                      runCatching {
+                          assets.open("mboard/additions.txt").use { stream ->
+                              BufferedReader(InputStreamReader(stream, StandardCharsets.UTF_8)).forEachLine { line ->
+                                  val w = line.trim()
+                                  if (w.isNotEmpty() && !w.startsWith("#") && w !in excluded) words.add(w)
+                              }
+                          }
+                      }
+
+                      val arr = words.toTypedArray()
+                      arr.sort()
+                      burmeseWords = arr
+                  }
+
+                  // 2) English next-word predictions
+                  runCatching {
+                      val map = HashMap<String, List<String>>(4096)
+                      assets.open("mboard/EnglishNextWords.tsv").use { stream ->
+                          BufferedReader(InputStreamReader(stream, StandardCharsets.UTF_8)).forEachLine { line ->
+                              if (line.isEmpty() || line.startsWith("#")) return@forEachLine
+                              val parts = line.split('\t')
+                              if (parts.size >= 2) {
+                                  val key = parts[0].trim().lowercase(Locale.ROOT)
+                                  val nexts = parts.subList(1, parts.size).map { it.trim() }.filter { it.isNotEmpty() }
+                                  if (key.isNotEmpty() && nexts.isNotEmpty()) map[key] = nexts
+                              }
+                          }
+                      }
+                      englishNextMap = map
+                  }
+
+                  // 3) Bilingual (English + Burmese) emoji catalog
+                  runCatching {
+                      val list = ArrayList<EmojiEntry>(4000)
+                      assets.open("mboard/Emoji.tsv").use { stream ->
+                          BufferedReader(InputStreamReader(stream, StandardCharsets.UTF_8)).forEachLine { line ->
+                              if (line.isEmpty() || line.startsWith("#")) return@forEachLine
+                              val parts = line.split('\t')
+                              if (parts.size >= 4) {
+                                  val emoji = parts[1].trim()
+                                  val name = parts[2].trim().lowercase(Locale.ROOT)
+                                  val keywords = parts[3].split('|').map { it.trim().lowercase(Locale.ROOT) }.filter { it.isNotEmpty() }
+                                  val score = parts.getOrNull(4)?.trim()?.toFloatOrNull() ?: 0.5f
+                                  if (emoji.isNotEmpty()) list.add(EmojiEntry(emoji, name, keywords, score))
+                              }
+                          }
+                      }
+                      emojiEntries = list
+                  }
+
+                  isReady = true
+              }
+
+              /** Completes a Burmese word even inside an unspaced sentence. */
+              @JvmStatic
+              fun suggestBurmese(textBeforeCursor: CharSequence, limit: Int = 5): List<BurmeseSuggestion> {
+                  val sorted = burmeseWords
+                  if (sorted.isEmpty() || textBeforeCursor.isEmpty() || limit <= 0) return emptyList()
+
+                  var start = textBeforeCursor.length
+                  while (start > 0 && isMyanmarWordChar(textBeforeCursor[start - 1])) start--
+                  val run = textBeforeCursor.subSequence(start, textBeforeCursor.length).toString()
+                  if (run.isEmpty()) return emptyList()
+
+                  val seen = LinkedHashSet<String>()
+                  val results = ArrayList<BurmeseSuggestion>(limit)
+                  val maxLen = minOf(run.length, 16)
+
+                  for (suffixLen in maxLen downTo 1) {
+                      val s = run.length - suffixLen
+                      if (!isMyanmarWordStart(run[s])) continue
+                      val prefix = run.substring(s)
+                      var idx = sorted.binarySearch(prefix)
+                      if (idx < 0) idx = -(idx + 1)
+
+                      val batch = ArrayList<String>(24)
+                      var scanned = 0
+                      while (idx < sorted.size && scanned < 60) {
+                          val candidate = sorted[idx]
+                          if (!candidate.startsWith(prefix)) break
+                          if (candidate.length > prefix.length && candidate !in seen) {
+                              batch.add(candidate)
+                          }
+                          idx++
+                          scanned++
+                      }
+
+                      if (batch.isNotEmpty()) {
+                          batch.sortBy { it.length }
+                          for (w in batch) {
+                              if (seen.add(w)) {
+                                  results.add(BurmeseSuggestion(w, suffixLen))
+                                  if (results.size >= limit) return results
+                              }
+                          }
+                      }
+                  }
+                  return results
+              }
+
+              @JvmStatic
+              fun suggestEnglishNext(textBeforeCursor: CharSequence, limit: Int = 3): List<String> {
+                  val map = englishNextMap
+                  if (map.isEmpty() || textBeforeCursor.isEmpty() || limit <= 0) return emptyList()
+                  val raw = textBeforeCursor.toString()
+                  if (!raw.last().isWhitespace()) return emptyList()
+                  val trimmed = raw.trimEnd()
+                  if (trimmed.isEmpty()) return emptyList()
+
+                  val parts = trimmed.split(WHITESPACE_REGEX)
+                  val last1 = parts.last().lowercase(Locale.ROOT).trim { !it.isLetter() && it != '\'' }
+                  if (last1.isEmpty()) return emptyList()
+
+                  val out = LinkedHashSet<String>()
+                  if (parts.size >= 2) {
+                      val prev1 = parts[parts.size - 2].lowercase(Locale.ROOT).trim { !it.isLetter() && it != '\'' }
+                      if (prev1.isNotEmpty()) map["$prev1 $last1"]?.let { out.addAll(it) }
+                  }
+                  map[last1]?.let { out.addAll(it) }
+                  return out.take(limit)
+              }
+
+              @JvmStatic
+              fun searchEmoji(query: String, limit: Int = 12): List<String> {
+                  val entries = emojiEntries
+                  val q = query.trim().lowercase(Locale.ROOT)
+                  if (entries.isEmpty() || q.isEmpty() || limit <= 0) return emptyList()
+
+                  val ranked = ArrayList<Pair<Int, EmojiEntry>>()
+                  for (entry in entries) {
+                      val tier = when {
+                          entry.nameLower == q || entry.keywordsLower.any { it == q } -> 0
+                          entry.nameLower.startsWith(q) || entry.keywordsLower.any { it.startsWith(q) } -> 1
+                          entry.nameLower.contains(q) || entry.keywordsLower.any { it.contains(q) } -> 2
+                          else -> continue
+                      }
+                      ranked.add(tier to entry)
+                  }
+                  ranked.sortWith(compareBy<Pair<Int, EmojiEntry>> { it.first }.thenByDescending { it.second.score })
+                  return ranked.take(limit).map { it.second.emoji }
+              }
+
+              private fun isMyanmarWordChar(c: Char): Boolean {
+                  val code = c.code
+                  return code in 0x1000..0x104F && code !in 0x1040..0x104B
+              }
+
+              private fun isMyanmarWordStart(c: Char): Boolean {
+                  val code = c.code
+                  return code in 0x1000..0x102A || code == 0x103F || code in 0x104C..0x104F
+              }
+          }
+          KTEOF
+
+      - name: Patch App Name & InputLogic.java
+        run: |
+          python3 - <<'PYEOF'
+          import re
+          from pathlib import Path
+
+          def replace_once(text: str, old: str, new: str, label: str) -> str:
+              if old not in text:
+                  raise RuntimeError(f"Anchor not found for {label}")
+              return text.replace(old, new, 1)
+
+          # 1) App name -> SM-Board
+          dnt = Path("app/src/main/res/values/donottranslate.xml")
+          s = dnt.read_text(encoding="utf-8")
+          s = s.replace(
+              '<string name="english_ime_name" translatable="false">HeliBoard</string>',
+              '<string name="english_ime_name" translatable="false">SM-Board</string>'
+          )
+          dnt.write_text(s, encoding="utf-8")
+
+          st = Path("app/src/main/res/values/strings.xml")
+          s = st.read_text(encoding="utf-8")
+          s = s.replace(">HeliBoard Spell Checker<", ">SM-Board Spell Checker<")
+          s = s.replace(">HeliBoard Settings<", ">SM-Board Settings<")
+          s = s.replace(">HeliBoard Spell Checker Settings<", ">SM-Board Spell Checker Settings<")
+          st.write_text(s, encoding="utf-8")
+
+          bg = Path("app/build.gradle.kts")
+          s = bg.read_text(encoding="utf-8")
+          s = s.replace(
+              'output.outputFileName = "HeliBoard_${defaultConfig.versionName}-${variant.buildType}.apk"',
+              'output.outputFileName = "SM-Board_${defaultConfig.versionName}-${variant.buildType}.apk"'
+          )
+          bg.write_text(s, encoding="utf-8")
+
+          # 2) Patch InputLogic.java (idempotent)
+          il = Path("app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java")
+          src = il.read_text(encoding="utf-8")
+
+          if "mMyanmarEngine" not in src:
+              src = replace_once(
+                  src,
+                  "package helium314.keyboard.latin.inputlogic;",
+                  "package helium314.keyboard.latin.inputlogic;\n\nimport helium314.keyboard.latin.utils.MyanmarInputEngine;",
+                  "import"
+              )
+
+              src, n = re.subn(
+                  r"(public\s+(?:final\s+)?class\s+InputLogic\b[^{]*\{)",
+                  r"\1\n    private final MyanmarInputEngine mMyanmarEngine = new MyanmarInputEngine();",
+                  src,
+                  count=1
+              )
+              if n != 1:
+                  raise RuntimeError("Class header anchor not found in InputLogic.java")
+
+              src = replace_once(
+                  src,
+                  "        mConnection.onStartInput();",
+                  "        mConnection.onStartInput();\n        mMyanmarEngine.reset();",
+                  "startInput"
+              )
+
+              src = replace_once(
+                  src,
+                  "            return expectCursorMove;\n        }",
+                  "            return expectCursorMove;\n        }\n        mMyanmarEngine.reset();",
+                  "onUpdateSelection"
+              )
+
+              src = replace_once(
+                  src,
+                  "    private void handleBackspaceEvent(Event event, InputTransaction inputTransaction, boolean deleteWord) {\n        mSpaceState = SpaceState.NONE;",
+                  "    private void handleBackspaceEvent(Event event, InputTransaction inputTransaction, boolean deleteWord) {\n        mSpaceState = SpaceState.NONE;\n        mMyanmarEngine.reset();",
+                  "handleBackspaceEvent"
+              )
+
+              hook = """        final int codePoint = event.getCodePoint();
+                  mSpaceState = SpaceState.NONE;
+                  final SettingsValues sv = inputTransaction.getSettingsValues();
+
+                  // SM-Board: Myanmar smart reordering & MBoard auto ာ/ါ
+                  if (!mConnection.hasSelection() && MyanmarInputEngine.Companion.isMyanmarChar(codePoint)) {
+                      final CharSequence before = mConnection.getTextBeforeCursor(6, 0);
+                      if (before != null) {
+                          final MyanmarInputEngine.EditResult edit = mMyanmarEngine.process(
+                                  before, (char) codePoint, android.os.SystemClock.uptimeMillis());
+                          if (edit != null) {
+                              mConnection.beginBatchEdit();
+                              if (mWordComposer.isComposingWord()) {
+                                  mConnection.finishComposingText();
+                                  mWordComposer.reset();
+                              }
+                              if (edit.getDeleteBeforeCursor() > 0) {
+                                  mConnection.deleteTextBeforeCursor(edit.getDeleteBeforeCursor());
+                              }
+                              mConnection.commitText(edit.getReplacement(), 1);
+                              mConnection.endBatchEdit();
+                              inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
+                              return;
+                          }
+                      }
+                  } else {
+                      mMyanmarEngine.reset();
+                  }"""
+
+              src = replace_once(
+                  src,
+                  "        final int codePoint = event.getCodePoint();\n        mSpaceState = SpaceState.NONE;\n        final SettingsValues sv = inputTransaction.getSettingsValues();",
+                  hook,
+                  "handleNonSpecialCharacterEvent"
+              )
+
+              il.write_text(src, encoding="utf-8")
+              print("Patched InputLogic.java successfully.")
+          else:
+              print("InputLogic.java already patched.")
+          PYEOF
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Test & Build SM-Board APK
+        id: gradle_build
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest --tests "*.MyanmarInputEngineTest" assembleDebug 2>&1 | tee /tmp/build.log
+
+      - name: Commit & Push Changes (Only if Build Passed)
+        if: steps.gradle_build.outcome == 'success'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/main/assets/mboard \
+                  app/src/main/java/helium314/keyboard/latin/utils/MBoardDataHelper.kt \
+                  app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java \
+                  app/src/main/res/values/donottranslate.xml \
+                  app/src/main/res/values/strings.xml \
+                  app/build.gradle.kts
+          if ! git diff --cached --quiet; then
+            git commit -m "SM-Board Part 2: Wire MyanmarInputEngine, add MBoardDataHelper & rename app [skip ci]"
+            git push || echo "PUSH_SKIPPED=true" >> "$GITHUB_ENV"
+          else
+            echo "No new changes to commit."
+          fi
+
+      - name: Upload SM-Board APK
+        if: steps.gradle_build.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: SM-Board-part2-apk
+          path: app/build/outputs/apk/debug/*.apk
+
+      - name: Write Short Summary for Part 3
+        if: always()
+        run: |
+        
