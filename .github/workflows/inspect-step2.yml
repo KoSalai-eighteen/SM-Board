@@ -10,33 +10,48 @@ jobs:
       - name: Checkout SM-Board
         uses: actions/checkout@v4
 
-      - name: Dump remaining Step 2 hooks
+      - name: Dump pick, trigger & emoji hooks
         run: |
           {
-            echo "### 1. STATUS & MYANMAR INPUT HOOK"
-            echo '```java'
-            echo "--- MBoardSuggestionEngine.kt ---"
-            ls -lh app/src/main/java/helium314/keyboard/latin/utils/MBoardSuggestionEngine.kt 2>&1 || true
-            echo "--- InputLogic.java (945-1015) ---"
-            sed -n '945,1015p' app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java || true
-            echo "--- Burmese subtype/locale refs ---"
-            grep -rn '"my"' app/src/main/java/ app/src/main/res/xml/ 2>/dev/null | head -n 15 || true
-            echo '```'
-
-            echo "### 2. WORDTOREPLACE & INLINE EMOJI & CONNECTION"
-            echo '```java'
-            echo "--- wordToReplace in InputLogic ---"
-            grep -n -C 8 "wordToReplace" app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java | head -n 60 || true
-            echo "--- searchForEmojiInline ---"
-            grep -n -C 15 "searchForEmojiInline" app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java | head -n 65 || true
-            echo "--- RichInputConnection getTextBeforeCursor ---"
-            grep -n "getTextBeforeCursor" app/src/main/java/helium314/keyboard/latin/RichInputConnection.* | head -n 15 || true
-            echo "--- onCodeInput suggestion update ---"
-            grep -n "performUpdateSuggestionStripSync\|postUpdateSuggestionStrip" app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java | head -n 15 || true
-            echo '```'
-
-            echo "### 3. EMOJI SEARCH ACTIVITY (238-END)"
+            echo "### 1. SUGGESTION TRIGGER & ENGINE CHECK"
             echo '```kotlin'
-            sed -n '238,420p' app/src/main/java/helium314/keyboard/keyboard/emoji/EmojiSearchActivity.kt || true
+            echo "--- MBoardSuggestionEngine head/tail ---"
+            head -n 5 app/src/main/java/helium314/keyboard/latin/utils/MBoardSuggestionEngine.kt || true
+            echo "..."
+            tail -n 5 app/src/main/java/helium314/keyboard/latin/utils/MBoardSuggestionEngine.kt || true
+            echo "--- InputLogic.java onCodeInput (245-275) ---"
+            sed -n '245,275p' app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java || true
+            echo "--- InputLogic.java performUpdateSuggestionStripSync (1733-1792) ---"
+            sed -n '1733,1792p' app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java || true
+            echo "--- needsToLookupSuggestions ---"
+            grep -n -C 5 "needsToLookupSuggestions" app/src/main/java/helium314/keyboard/latin/settings/SettingsValues.* 2>/dev/null | head -n 30 || true
+            echo "--- SuggestedWords.kt (1-45) ---"
+            sed -n '1,45p' app/src/main/java/helium314/keyboard/latin/suggestions/SuggestedWords.kt || true
+            echo '```'
+
+            echo "### 2. PICK SUGGESTION & WORDTOREPLACE"
+            echo '```java'
+            echo "--- WordToReplace (case-insensitive) ---"
+            grep -rni -C 4 "wordToReplace" app/src/main/java/ | head -n 50 || true
+            echo "--- onPickSuggestionManually ---"
+            PICK_LINE=$(grep -n "onPickSuggestionManually(" app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java | head -n 1 | cut -d: -f1)
+            if [ -n "$PICK_LINE" ]; then
+              sed -n "${PICK_LINE},$((PICK_LINE + 75))p" app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java || true
+            fi
+            echo "--- RichInputConnection replace (325-355) ---"
+            sed -n '325,355p' app/src/main/java/helium314/keyboard/latin/RichInputConnection.* 2>/dev/null || true
+            echo '```'
+
+            echo "### 3. INLINE EMOJI & SEARCH BUTTON"
+            echo '```java'
+            echo "--- searchForEmojiInline body ---"
+            INLINE_LINE=$(grep -n "private .*searchForEmojiInline\|void searchForEmojiInline" app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java | head -n 1 | cut -d: -f1)
+            if [ -n "$INLINE_LINE" ]; then
+              sed -n "${INLINE_LINE},$((INLINE_LINE + 45))p" app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java || true
+            fi
+            echo "--- Emoji search refs ---"
+            grep -rn "EmojiSearchActivity\|getLocalesWithEmojiDicts\|createEmojiDictFacilitator\|isInlineEmojiSearch" app/src/main/java/ | head -n 45 || true
+            echo "--- EmojiPalettesView search ---"
+            grep -ni -C 4 "search" app/src/main/java/helium314/keyboard/keyboard/emoji/EmojiPalettesView.java | head -n 40 || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
