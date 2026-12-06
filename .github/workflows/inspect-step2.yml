@@ -9,47 +9,38 @@ jobs:
     steps:
       - name: Checkout SM-Board
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 20
 
-      - name: Clone MBoard source
-        run: git clone --depth 1 https://github.com/eimg/mboard.git /tmp/mboard
-
-      - name: Inspect custom files, MBoard data & Suggest hooks
+      - name: Dump exact hook lines
         run: |
           {
-            echo "### 1. EXISTING SM-BOARD CUSTOM FILES"
-            echo '```'
-            echo "--- GIT LOG (LAST 15) ---"
-            git log -n 15 --oneline
-            echo "--- ASSETS/MBOARD ---"
-            ls -lh app/src/main/assets/mboard 2>/dev/null || echo "(none)"
-            echo "--- CUSTOM JAVA/KT FILES ---"
-            find app/src/main/java -type f \( -iname "*mboard*" -o -iname "*smboard*" -o -iname "*myanmar*" -o -iname "*burmese*" -o -iname "*arith*" -o -iname "*calc*" -o -iname "*nextword*" \) | sort
-            echo "--- EXISTING MBOARD REFS IN CODE ---"
-            grep -rn "mboard\|BurmeseWords\|EnglishNextWords\|Emoji\.tsv" app/src/main/java/ | head -n 25 || true
-            echo '```'
-
-            echo "### 2. MBOARD DATA FORMAT & NEXTWORDS"
-            echo '```'
-            wc -l /tmp/mboard/Core/Resources/BurmeseWords.txt /tmp/mboard/Core/Resources/EnglishNextWords.tsv /tmp/mboard/Keyboard/Resources/Emoji.tsv
-            echo "--- BurmeseWords.txt (head 5) ---"
-            head -n 5 /tmp/mboard/Core/Resources/BurmeseWords.txt
-            echo "--- EnglishNextWords.tsv (head 5) ---"
-            head -n 5 /tmp/mboard/Core/Resources/EnglishNextWords.tsv
-            echo "--- Emoji.tsv (head 5) ---"
-            head -n 5 /tmp/mboard/Keyboard/Resources/Emoji.tsv
-            echo "--- NextWords.swift (full) ---"
-            cat /tmp/mboard/Core/NextWords.swift
-            echo '```'
-
-            echo "### 3. SUGGESTION & EMOJI HOOKS"
+            echo "### 1. SUGGEST.KT (141-290) & CONSTANTS"
             echo '```kotlin'
-            echo "--- Suggest.kt (lines 1-140) ---"
-            sed -n '1,140p' app/src/main/java/helium314/keyboard/latin/suggestions/Suggest.kt 2>/dev/null || true
-            echo "--- SuggestedWordInfo.kt (lines 1-60) ---"
-            sed -n '1,60p' app/src/main/java/helium314/keyboard/latin/suggestions/SuggestedWordInfo.kt 2>/dev/null || true
-            echo "--- InputLogic suggest calls ---"
-            grep -rn "getSuggestedWords" app/src/main/java/helium314/keyboard/latin/ | head -n 20 || true
+            sed -n '141,290p' app/src/main/java/helium314/keyboard/latin/suggestions/Suggest.kt
+            echo "--- SuggestedWordInfo.kt (61-140) ---"
+            sed -n '61,140p' app/src/main/java/helium314/keyboard/latin/suggestions/SuggestedWordInfo.kt
+            echo "--- Dictionary constants ---"
+            grep -n "DICTIONARY_\|val DICTIONARY" app/src/main/java/helium314/keyboard/latin/dictionary/Dictionary.* | head -n 20 || true
+            echo '```'
+
+            echo "### 2. INPUTLOGIC & APP CONTEXT & NGRAM"
+            echo '```java'
+            echo "--- InputLogic.java (2515-2580) ---"
+            sed -n '2515,2580p' app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java
+            echo "--- App.kt ---"
+            cat app/src/main/java/helium314/keyboard/latin/App.kt 2>/dev/null || head -n 40 app/src/main/java/helium314/keyboard/latin/App.java 2>/dev/null || true
+            echo "--- NgramContext methods ---"
+            grep -n "public \|fun " app/src/main/java/helium314/keyboard/latin/NgramContext.* | head -n 25 || true
+            echo "--- MyanmarInputEngine refs ---"
+            grep -rn "MyanmarInputEngine" app/src/main/java/ | head -n 25 || true
+            echo '```'
+
+            echo "### 3. EMOJI SEARCH & CORRECTIONS"
+            echo '```kotlin'
+            echo "--- EmojiSearchActivity.kt (search logic) ---"
+            grep -n -C 8 "search\|filter\|query\|Dictionary" app/src/main/java/helium314/keyboard/keyboard/emoji/EmojiSearchActivity.kt | head -n 90 || true
+            echo "--- corrections.tsv (head 10) ---"
+            head -n 10 app/src/main/assets/mboard/corrections.tsv || true
+            echo "--- additions.txt & exclusions.txt ---"
+            cat app/src/main/assets/mboard/additions.txt app/src/main/assets/mboard/exclusions.txt || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
