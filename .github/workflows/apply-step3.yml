@@ -1,0 +1,392 @@
+name: Apply Step 3 (iPhone Bar & Layouts)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply-step3:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout SM-Board
+        uses: actions/checkout@v4
+
+      - name: Apply Step 3 patches
+        run: |
+          python3 - <<'PYEOF'
+          import json
+          import sys
+          import textwrap
+          from pathlib import Path
+
+          def patch_once(path_str: str, old: str, new: str, marker: str, label: str):
+              p = Path(path_str)
+              if not p.exists():
+                  print(f"ERROR: File not found: {path_str}", file=sys.stderr)
+                  sys.exit(1)
+              text = p.read_text(encoding="utf-8")
+              if marker in text:
+                  print(f"SKIP (already applied): {label}")
+                  return
+              cnt = text.count(old)
+              if cnt != 1:
+                  print(f"ERROR: Anchor mismatch for [{label}] in {path_str}: found {cnt} matches", file=sys.stderr)
+                  sys.exit(1)
+              p.write_text(text.replace(old, new, 1), encoding="utf-8")
+              print(f"PATCHED: {label}")
+
+          def ensure_import(path_str: str, import_line: str):
+              p = Path(path_str)
+              text = p.read_text(encoding="utf-8")
+              if import_line in text:
+                  return
+              lines = text.splitlines(keepends=True)
+              insert_idx = 0
+              for i, line in enumerate(lines):
+                  if line.startswith("package "):
+                      insert_idx = i + 1
+                      break
+              lines.insert(insert_idx, import_line + "\n")
+              p.write_text("".join(lines), encoding="utf-8")
+              print(f"IMPORT ADDED ({Path(path_str).name}): {import_line}")
+
+          # ------------------------------------------------------------------
+          # 1. Check MultiTextKeyData popup support & generate myanmar_gboard_4row.json
+          # ------------------------------------------------------------------
+          multi_key_files = list(Path("app/src/main/java").rglob("MultiTextKeyData*"))
+          multi_supports_popup = False
+          multi_info = "(not found)"
+          if multi_key_files:
+              mt_text = multi_key_files[0].read_text(encoding="utf-8")
+              multi_supports_popup = "popup" in mt_text
+              multi_info = f"{multi_key_files[0]} (popup={multi_supports_popup})"
+          print(f"INFO: MultiTextKeyData -> {multi_info}")
+
+          def make_key(text: str, popups=None):
+              if len(text) == 1:
+                  obj = {"label": text}
+                  if popups:
+                      obj["popup"] = {"relevant": [{"label": x} for x in popups]}
+                  return obj
+              obj = {
+                  "$": "multi_text_key",
+                  "label": text,
+                  "codePoints": [ord(c) for c in text],
+              }
+              if popups and multi_supports_popup:
+                  obj["popup"] = {"relevant": [{"label": x} for x in popups]}
+              return obj
+
+          def make_pair(lower_txt: str, upper_txt: str, lower_popups=None, upper_popups=None):
+              return {
+                  "$": "case_selector",
+                  "lower": make_key(lower_txt, lower_popups),
+                  "upper": make_key(upper_txt, upper_popups),
+              }
+
+          # Explicit Unicode escapes so combining marks stay 100% intact
+          row1_base = [
+              "\u1008",         # ဈ
+              "\u101D",         # ဝ
+              "\u100B",         # ဋ
+              "\u102F\u1036",   # ုံ
+              "\u1031\u102C",   # ော
+              "\u102A",         # ဪ
+              "\u101B",         # ရ
+              "\u1002",         # ဂ
+              "\u101F",         # ဟ
+              "\u104F",         # ၏
+          ]
+          row1_shift = [
+              "\u1041", "\u1042", "\u1043", "\u1044", "\u1045",
+              "\u1046", "\u1047", "\u1048", "\u1049", "\u1040",
+          ]
+          row1_digits = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]
+
+          row2_base = [
+              "\u1006", "\u1010", "\u1014", "\u1019", "\u1021",
+              "\u1015", "\u1000", "\u1004", "\u101E", "\u1005",
+          ]
+          row2_shift = [
+              "\u100D",                         # ဍ
+              "\u100F\u1039\u100D",             # ဏ္ဍ
+              "\u1023",                         # ဣ
+              "\u104E\u1004\u103A\u1038",       # ၎င်း
+              "\u1024",                         # ဤ
+              "\u104C",                         # ၌
+              "\u1025",                         # ဥ
+              "\u104D",                         # ၍
+              "\u103F",                         # ဿ
+              "\u100F",                         # ဏ
+          ]
+
+          row3_base = [
+              "\u1031", "\u103B", "\u102D", "\u103A", "\u102B",
+              "\u1037", "\u103C", "\u102F", "\u1030", "\u1038",
+          ]
+          row3_shift = [
+              "\u1017",                         # ဗ
+              "\u103E",                         # ှ
+              "\u102E",                         # ီ
+              "\u1039",                         # ္
+              "\u103D",                         # ွ
+              "\u1036",                         # ံ
+              "\u1032",                         # ဲ
+              "\u1012",                         # ဒ
+              "\u1013",                         # ဓ
+              "\u100F\u1039\u100C",             # ဏ္ဌ
+          ]
+
+          row4_base = [
+              "\u1016", "\u1011", "\u1001", "\u101C",
+              "\u1018", "\u100A", "\u102C", "\u101A",
+          ]
+          row4_shift = [
+              "\u1007", "\u100C", "\u1003", "\u1020",
+              "\u100E", "\u1009", "\u1026", "\u1027",
+          ]
+
+          mm3_path = Path("app/src/main/assets/layouts/main/myanmar_gboard.json")
+          mm3_data = json.loads(mm3_path.read_text(encoding="utf-8"))
+          bottom_punct_row = mm3_data[-1]
+
+          layout_4row = [
+              [make_pair(row1_base[i], row1_shift[i], [row1_digits[i], row1_shift[i]], [row1_digits[i]]) for i in range(10)],
+              [make_pair(row2_base[i], row2_shift[i]) for i in range(10)],
+              [make_pair(row3_base[i], row3_shift[i]) for i in range(10)],
+              [make_pair(row4_base[i], row4_shift[i]) for i in range(8)],
+              bottom_punct_row,
+          ]
+          mm4_path = Path("app/src/main/assets/layouts/main/myanmar_gboard_4row.json")
+          mm4_path.write_text(json.dumps(layout_4row, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          print(f"WROTE: {mm4_path} ({len(layout_4row)} rows)")
+
+          # ------------------------------------------------------------------
+          # 2. Create SMBoardBottomBarHelper.kt
+          # ------------------------------------------------------------------
+          helper_kt = textwrap.dedent("""\
+              // SPDX-License-Identifier: GPL-3.0-only
+              package helium314.keyboard.keyboard
+
+              import android.content.Context
+              import android.content.res.ColorStateList
+              import android.content.res.Configuration
+              import android.view.View
+              import android.widget.ImageButton
+              import androidx.core.view.isVisible
+              import helium314.keyboard.event.HapticEvent
+              import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode
+              import helium314.keyboard.latin.AudioAndHapticFeedbackManager
+              import helium314.keyboard.latin.LatinIME
+              import helium314.keyboard.latin.common.ColorType
+              import helium314.keyboard.latin.settings.Defaults
+              import helium314.keyboard.latin.settings.Settings
+              import helium314.keyboard.latin.utils.prefs
+
+              /**
+               * Manages the iPhone-style bottom bar (Globe on left, Mic on right) below the keyboard.
+               */
+              object SMBoardBottomBarHelper {
+
+                  fun setup(
+                      context: Context,
+                      latinIME: LatinIME,
+                      bottomBar: View,
+                      globeBtn: ImageButton,
+                      micBtn: ImageButton
+                  ) {
+                      val isLandscape = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+                      val barHeightDp = if (isLandscape) 36 else 44
+                      val targetPx = (barHeightDp * context.resources.displayMetrics.density).toInt()
+                      bottomBar.layoutParams?.let { lp ->
+                          if (lp.height != targetPx) {
+                              lp.height = targetPx
+                              bottomBar.layoutParams = lp
+                          }
+                      }
+
+                      val iconColor = Settings.getValues().mColors.get(ColorType.KEY_TEXT)
+                      val tint = ColorStateList.valueOf(iconColor)
+                      globeBtn.imageTintList = tint
+                      globeBtn.alpha = 0.85f
+                      micBtn.imageTintList = tint
+                      micBtn.alpha = 0.85f
+
+                      globeBtn.setOnClickListener { v ->
+                          AudioAndHapticFeedbackManager.getInstance()
+                              .performHapticAndAudioFeedback(KeyCode.NOT_SPECIFIED, v, HapticEvent.KEY_PRESS)
+                          latinIME.switchToNextSubtype()
+                      }
+                      globeBtn.setOnLongClickListener { v ->
+                          AudioAndHapticFeedbackManager.getInstance()
+                              .performHapticAndAudioFeedback(KeyCode.NOT_SPECIFIED, v, HapticEvent.KEY_LONG_PRESS)
+                          latinIME.mKeyboardActionListener
+                              .onCustomRequest(KeyboardActionListener.CustomAction.SHOW_INPUT_METHOD_PICKER)
+                          true
+                      }
+                      micBtn.setOnClickListener { v ->
+                          AudioAndHapticFeedbackManager.getInstance()
+                              .performHapticAndAudioFeedback(KeyCode.NOT_SPECIFIED, v, HapticEvent.KEY_PRESS)
+                          latinIME.mKeyboardActionListener.onCodeInput(KeyCode.VOICE_INPUT, -1, -1, false)
+                      }
+
+                      updateVisibility(context, latinIME, bottomBar, Settings.getValues().mIsFloatingKeyboard)
+                  }
+
+                  fun updateVisibility(
+                      context: Context,
+                      latinIME: LatinIME,
+                      bottomBar: View,
+                      isFloating: Boolean
+                  ) {
+                      val enabled = context.prefs()
+                          .getBoolean(Settings.PREF_IPHONE_BOTTOM_BAR, Defaults.PREF_IPHONE_BOTTOM_BAR)
+                      bottomBar.isVisible = enabled && !isFloating && !latinIME.isEmojiSearch
+                  }
+              }
+          """)
+          helper_path = Path("app/src/main/java/helium314/keyboard/keyboard/SMBoardBottomBarHelper.kt")
+          helper_path.write_text(helper_kt, encoding="utf-8")
+          print(f"WROTE: {helper_path}")
+
+          # ------------------------------------------------------------------
+          # 3. Patch strings.xml
+          # ------------------------------------------------------------------
+          patch_once(
+              "app/src/main/res/values/strings.xml",
+              "    <!-- new strings should go above the section for gesture data gathering -->\n</resources>",
+              "    <!-- SM-Board Step 3 strings -->\n"
+              "    <string name=\"smboard_iphone_bottom_bar\">iPhone bottom bar</string>\n"
+              "    <string name=\"smboard_iphone_bottom_bar_summary\">Show Globe (switch language) and Mic (voice typing) bar below the keyboard</string>\n"
+              "    <string name=\"smboard_iphone_globe_desc\">Switch language</string>\n"
+              "    <string name=\"smboard_iphone_mic_desc\">Voice typing</string>\n"
+              "    <string name=\"smboard_myanmar_4row\">Myanmar 4-row layout</string>\n"
+              "    <string name=\"smboard_myanmar_4row_summary\">Use 4-row Burmese letter layout with Myanmar digits on Shift</string>\n\n"
+              "    <!-- new strings should go above the section for gesture data gathering -->\n</resources>",
+              "name=\"smboard_iphone_bottom_bar\"",
+              "strings.xml SM-Board Step 3 strings"
+          )
+
+          # ------------------------------------------------------------------
+          # 4. Patch main_keyboard_frame.xml (add iPhone bottom bar)
+          # ------------------------------------------------------------------
+          bottom_bar_xml = textwrap.dedent("""\
+                  </helium314.keyboard.latin.KeyboardWrapperView>
+                  <LinearLayout
+                      android:id="@+id/iphone_bottom_bar"
+                      android:layout_width="match_parent"
+                      android:layout_height="44dp"
+                      android:orientation="horizontal"
+                      android:gravity="center_vertical"
+                      android:paddingStart="16dp"
+                      android:paddingEnd="16dp"
+                      android:layoutDirection="ltr"
+                      android:visibility="gone">
+                      <ImageButton
+                          android:id="@+id/btn_iphone_globe"
+                          android:layout_width="44dp"
+                          android:layout_height="match_parent"
+                          android:background="?android:attr/selectableItemBackgroundBorderless"
+                          android:contentDescription="@string/smboard_iphone_globe_desc"
+                          android:padding="10dp"
+                          android:scaleType="fitCenter"
+                          android:src="@drawable/sym_keyboard_language_switch_lxx" />
+                      <Space
+                          android:layout_width="0dp"
+                          android:layout_height="1dp"
+                          android:layout_weight="1" />
+                      <ImageButton
+                          android:id="@+id/btn_iphone_mic"
+                          android:layout_width="44dp"
+                          android:layout_height="match_parent"
+                          android:background="?android:attr/selectableItemBackgroundBorderless"
+                          android:contentDescription="@string/smboard_iphone_mic_desc"
+                          android:padding="10dp"
+                          android:scaleType="fitCenter"
+                          android:src="@drawable/sym_keyboard_voice_rounded" />
+                  </LinearLayout>
+                  <LinearLayout
+                      android:id="@+id/float_handle_container\"""")
+          patch_once(
+              "app/src/main/res/layout/main_keyboard_frame.xml",
+              "    </helium314.keyboard.latin.KeyboardWrapperView>\n"
+              "    <LinearLayout\n"
+              "        android:id=\"@+id/float_handle_container\"",
+              bottom_bar_xml,
+              "android:id=\"@+id/iphone_bottom_bar\"",
+              "main_keyboard_frame.xml iphone_bottom_bar"
+          )
+
+          # ------------------------------------------------------------------
+          # 5. Patch Settings.java & Defaults.kt
+          # ------------------------------------------------------------------
+          patch_once(
+              "app/src/main/java/helium314/keyboard/latin/settings/Settings.java",
+              "    public static final String PREF_SHOW_EMOJI_KEY = \"show_emoji_key\";",
+              "    public static final String PREF_SHOW_EMOJI_KEY = \"show_emoji_key\";\n"
+              "    public static final String PREF_IPHONE_BOTTOM_BAR = \"smboard_iphone_bottom_bar\";\n"
+              "    public static final String PREF_MYANMAR_4ROW = \"smboard_myanmar_4row\";",
+              "PREF_IPHONE_BOTTOM_BAR",
+              "Settings.java Step 3 prefs"
+          )
+          patch_once(
+              "app/src/main/java/helium314/keyboard/latin/settings/Defaults.kt",
+              "    const val PREF_SHOW_EMOJI_KEY = false",
+              "    const val PREF_SHOW_EMOJI_KEY = true\n"
+              "    const val PREF_IPHONE_BOTTOM_BAR = true\n"
+              "    const val PREF_MYANMAR_4ROW = false",
+              "PREF_IPHONE_BOTTOM_BAR",
+              "Defaults.kt emoji/bottombar/4row"
+          )
+          patch_once(
+              "app/src/main/java/helium314/keyboard/latin/settings/Defaults.kt",
+              "    val PREF_SPACE_HORIZONTAL_SWIPE = KeyboardActionListener.SwipeAction.MOVE_CURSOR.name",
+              "    val PREF_SPACE_HORIZONTAL_SWIPE = KeyboardActionListener.SwipeAction.SWITCH_LANGUAGE.name",
+              "SwipeAction.SWITCH_LANGUAGE.name",
+              "Defaults.kt space horizontal swipe -> SWITCH_LANGUAGE"
+          )
+
+          # ------------------------------------------------------------------
+          # 6. Patch ToolbarUtils.kt & functional_keys.json
+          # ------------------------------------------------------------------
+          patch_once(
+              "app/src/main/java/helium314/keyboard/latin/utils/ToolbarUtils.kt",
+              "    val default = listOf(SETTINGS, VOICE, CLIPBOARD, UNDO, REDO, SELECT_WORD, COPY, PASTE, LEFT, RIGHT)",
+              "    val default = listOf(CLIPBOARD, EMOJI, UNDO, REDO, COPY, PASTE, SELECT_WORD, SETTINGS, VOICE, NUMPAD, ONE_HANDED)",
+              "listOf(CLIPBOARD, EMOJI, UNDO, REDO, COPY, PASTE, SELECT_WORD, SETTINGS, VOICE, NUMPAD, ONE_HANDED)",
+              "ToolbarUtils.kt defaultToolbarPref"
+          )
+          patch_once(
+              "app/src/main/assets/layouts/functional/functional_keys.json",
+              "    { \"label\": \"action\", \"width\": 0.15, \"labelFlags\": 1073741824 }",
+              "    { \"label\": \"action\", \"width\": 0.18, \"labelFlags\": 1073741824 }",
+              "\"label\": \"action\", \"width\": 0.18",
+              "functional_keys.json action key width"
+          )
+
+          # ------------------------------------------------------------------
+          # 7. Patch LayoutUtils.kt & KeyboardParser.kt (3-Row <-> 4-Row toggle)
+          # ------------------------------------------------------------------
+          layout_utils = "app/src/main/java/helium314/keyboard/latin/utils/LayoutUtils.kt"
+          ensure_import(layout_utils, "import helium314.keyboard.latin.settings.Defaults")
+          ensure_import(layout_utils, "import helium314.keyboard.latin.settings.Settings")
+          patch_once(
+              layout_utils,
+              "    fun getContent(layoutType: LayoutType, layoutName: String, context: Context): String {\n"
+              "        val layouts = context.assets.list(layoutType.folder)!!\n"
+              "        layouts.firstOrNull { it.startsWith(\"$layoutName.\") }",
+              "    fun getContent(layoutType: LayoutType, layoutName: String, context: Context): String {\n"
+              "        val effectiveName = if (layoutType == LayoutType.MAIN\n"
+              "            && layoutName == \"myanmar_gboard\"\n"
+              "            && context.prefs().getBoolean(Settings.PREF_MYANMAR_4ROW, Defaults.PREF_MYANMAR_4ROW)\n"
+              "        ) \"myanmar_gboard_4row\" else layoutName\n"
+              "        val layouts = context.assets.list(layoutType.folder)!!\n"
+              "        layouts.firstOrNull { it.startsWith(\"$effectiveName.\") }",
+              "\"myanmar_gboard_4row\"",
+              "LayoutUtils.kt 4-row switch"
+          )
+          patch_once(
+              "app/src/main/java/helium314/keyboard/keyboard/internal/keyboard_parser/KeyboardParser.kt",
+              "        \"lao\", \"thai\", \"myanmar_gboard\", \"korean_sebeolsik_390\", \"korean_sebeolsik_final\" -> pa
