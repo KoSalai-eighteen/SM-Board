@@ -1,0 +1,35 @@
+name: Inspect Step 2 (MBoard & HeliBoard)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout SM-Board
+        uses: actions/checkout@v4
+
+      - name: Clone MBoard source
+        run: git clone --depth 1 https://github.com/eimg/mboard.git /tmp/mboard
+
+      - name: Summarize MBoard & HeliBoard structure
+        run: |
+          {
+            echo "### 1. MBOARD FILES"
+            echo '```'
+            find /tmp/mboard -maxdepth 4 -not -path '*/.*' -exec ls -lh {} +
+            echo '```'
+
+            echo "### 2. HELIBOARD SUGGESTION & EMOJI FILES"
+            echo '```'
+            find app/src/main -type f \( -iname "*Suggest*" -o -iname "*Facilitator*" -o -iname "*Emoji*" \) | sort
+            echo '```'
+
+            echo "### 3. SUGGEST.KT & EMOJI SEARCH HEADERS"
+            echo '```kotlin'
+            head -n 80 app/src/main/java/helium314/keyboard/latin/Suggest.kt 2>/dev/null || true
+            echo "---"
+            head -n 80 app/src/main/java/helium314/keyboard/keyboard/emoji/EmojiSearchActivity.kt 2>/dev/null || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
