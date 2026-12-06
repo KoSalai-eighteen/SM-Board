@@ -9,41 +9,47 @@ jobs:
     steps:
       - name: Checkout SM-Board
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 40
 
-      - name: Inspect exact Step 3 code hooks
+      - name: Inspect insets, layout loader, colors & settings screen
         run: |
           {
-            echo "### 1. SWIPE ACTION, TOOLBAR DEFAULTS & MY ROW 4"
+            echo "### 1. INSETS, VOICE & COLOR TYPES"
             echo '```kotlin'
-            echo "--- SwipeAction enum ---"
-            grep -n -A 18 "enum .*SwipeAction" app/src/main/java/helium314/keyboard/keyboard/KeyboardActionListener.* 2>/dev/null || true
-            echo "--- KeyboardActionListenerImpl.kt (195-230) ---"
-            sed -n '195,230p' app/src/main/java/helium314/keyboard/keyboard/KeyboardActionListenerImpl.kt 2>/dev/null || true
-            echo "--- ToolbarUtils.kt (76-185) ---"
-            sed -n '76,185p' app/src/main/java/helium314/keyboard/latin/utils/ToolbarUtils.kt 2>/dev/null || true
-            echo "--- myanmar_gboard.json (tail 35) ---"
-            tail -n 35 app/src/main/assets/layouts/main/myanmar_gboard.json 2>/dev/null || true
-            echo '```'
-
-            echo "### 2. KEYBOARDSWITCHER ONCREATEINPUTVIEW & THEME"
-            echo '```kotlin'
-            LINE=$(grep -n "fun onCreateInputView" app/src/main/java/helium314/keyboard/keyboard/KeyboardSwitcher.kt | head -n 1 | cut -d: -f1)
+            echo "--- KeyboardSwitcher.kt updateInsets ---"
+            LINE=$(grep -n "fun updateInsets" app/src/main/java/helium314/keyboard/keyboard/KeyboardSwitcher.kt | head -n 1 | cut -d: -f1)
             if [ -n "$LINE" ]; then
-              sed -n "${LINE},$((LINE + 95))p" app/src/main/java/helium314/keyboard/keyboard/KeyboardSwitcher.kt
+              sed -n "${LINE},$((LINE + 45))p" app/src/main/java/helium314/keyboard/keyboard/KeyboardSwitcher.kt
             fi
-            echo "--- updateKeyboardTheme / setTheme ---"
-            grep -n -C 5 "fun updateKeyboardTheme\|mainKeyboardFrame\|keyboardViewWrapper\|setColorFilter\|applyColors" app/src/main/java/helium314/keyboard/keyboard/KeyboardSwitcher.kt | head -n 55 || true
+            echo "--- ColorType definition ---"
+            grep -rn -A 35 "enum class ColorType" app/src/main/java/helium314/keyboard/ | head -n 45 || true
+            echo "--- KeyboardActionListenerImpl VOICE & CUSTOM ---"
+            grep -n -C 5 "SHOW_INPUT_METHOD_PICKER\|VOICE_INPUT" app/src/main/java/helium314/keyboard/keyboard/KeyboardActionListenerImpl.kt 2>/dev/null | head -n 35 || true
+            echo "--- KeyCode.VOICE_INPUT & LANGUAGE_SWITCH ---"
+            grep -n "VOICE_INPUT\|LANGUAGE_SWITCH" app/src/main/java/helium314/keyboard/keyboard/internal/keyboard_parser/floris/KeyCode.kt 2>/dev/null | head -n 15 || true
             echo '```'
 
-            echo "### 3. INPUTVIEW, INSETS, PICKER & COLORS"
-            echo '```java'
-            echo "--- InputView.java (91-175) ---"
-            sed -n '91,175p' app/src/main/java/helium314/keyboard/latin/InputView.java 2>/dev/null || true
-            echo "--- LatinIME input method picker & insets ---"
-            grep -n -C 5 "showInputMethodPicker\|onComputeInsets" app/src/main/java/helium314/keyboard/latin/LatinIME.java | head -n 45 || true
-            echo "--- ColorType enum ---"
-            cat app/src/main/java/helium314/keyboard/latin/common/ColorType.kt 2>/dev/null || grep -n "BACKGROUND\|ICON\|TEXT" app/src/main/java/helium314/keyboard/latin/common/ColorType.* 2>/dev/null | head -n 35 || true
-            echo "--- Settings.java keys ---"
-            grep -n "PREF_SHOW_EMOJI_KEY\|PREF_SHOW_LANGUAGE_SWITCH_KEY\|PREF_SHOW_NUMBER_ROW\|PREF_TOOLBAR_MODE" app/src/main/java/helium314/keyboard/latin/settings/Settings.java 2>/dev/null | head -n 20 || true
+            echo "### 2. LAYOUT LOADER & MYANMAR_GBOARD"
+            echo '```kotlin'
+            echo "--- KeyboardParser.kt diff in d4d45ab ---"
+            git show d4d45ab -- app/src/main/java/helium314/keyboard/keyboard/internal/keyboard_parser/KeyboardParser.kt 2>/dev/null | head -n 35 || true
+            echo "--- LayoutUtils.getContent / main layout loader ---"
+            grep -rn -C 6 "getContent(" app/src/main/java/helium314/keyboard/latin/utils/LayoutUtils* 2>/dev/null | head -n 55 || true
+            echo "--- KeyboardLayoutSet main layout ---"
+            grep -rn -C 6 "LayoutType.MAIN" app/src/main/java/helium314/keyboard/keyboard/KeyboardLayoutSet.kt 2>/dev/null | head -n 45 || true
+            echo "--- functional_keys refs ---"
+            grep -rn "functional_keys" app/src/main/java/helium314/keyboard/ | head -n 15 || true
+            echo '```'
+
+            echo "### 3. SETTINGS SCREEN FOR TOGGLES"
+            echo '```kotlin'
+            echo "--- Settings screens ---"
+            ls app/src/main/java/helium314/keyboard/settings/screens/ 2>/dev/null || true
+            echo "--- PREF_SHOW_EMOJI_KEY & PREF_SHOW_NUMBER_ROW in settings ---"
+            grep -rn -C 4 "PREF_SHOW_EMOJI_KEY\|PREF_SHOW_NUMBER_ROW" app/src/main/java/helium314/keyboard/settings/ | head -n 55 || true
+            echo "--- strings.xml (last 20 lines) ---"
+            tail -n 20 app/src/main/res/values/strings.xml || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          
