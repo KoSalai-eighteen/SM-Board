@@ -12,6 +12,7 @@ import helium314.keyboard.latin.settings.Settings
 import helium314.keyboard.latin.utils.FoldableUtils
 import helium314.keyboard.latin.utils.LayoutUtilsCustom
 import helium314.keyboard.latin.utils.Log
+import helium314.keyboard.latin.utils.MBoardSuggestionEngine
 import helium314.keyboard.latin.utils.SubtypeSettings
 import helium314.keyboard.latin.utils.prefs
 import helium314.keyboard.latin.utils.upgradeToolbarPrefs
@@ -47,6 +48,7 @@ class App : Application() {
 
         scope.launch { // do some uncritical work in background for faster startup
             SupportedEmojis.load(this@App)
+            MBoardSuggestionEngine.preloadAsync(this@App)
             ExpandableDictionaryUtils.initUpToDateDicts(this@App)
             LayoutUtilsCustom.removeMissingLayouts(this@App)
             val packageInfo = packageManager.getPackageInfo(packageName, 0)

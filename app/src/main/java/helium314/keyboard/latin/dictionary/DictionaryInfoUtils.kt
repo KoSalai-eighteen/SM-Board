@@ -106,7 +106,14 @@ object DictionaryInfoUtils {
     }
 
     @JvmStatic
-    fun getLocalesWithEmojiDicts(context: Context): List<Locale> =
+    fun getLocalesWithEmojiDicts(context: Context): List<Locale> {
+        val result = getLocalesWithEmojiDictsNative(context).toMutableList()
+        if (result.none { it.language == "en" }) result.add(Locale.ENGLISH)
+        if (result.none { it.language == "my" }) result.add(Locale.forLanguageTag("my"))
+        return result
+    }
+
+    private fun getLocalesWithEmojiDictsNative(context: Context): List<Locale> =
         SubtypeSettings.getEnabledSubtypes(true)
             .map { it.locale() }.filter { getCachedDictForLocaleAndType(it, Dictionary.TYPE_EMOJI, context) != null }
 

@@ -103,6 +103,7 @@ import helium314.keyboard.latin.dictionary.DictionaryInfoUtils
 import helium314.keyboard.latin.settings.Settings
 import helium314.keyboard.latin.utils.CloseIcon
 import helium314.keyboard.latin.utils.Log
+import helium314.keyboard.latin.utils.MBoardSuggestionEngine
 import helium314.keyboard.latin.utils.ResourceUtils
 import helium314.keyboard.latin.utils.SearchIcon
 import helium314.keyboard.latin.utils.prefs
@@ -337,17 +338,8 @@ class EmojiSearchActivity : ComponentActivity() {
 
     private fun search(text: String) {
         initDictionaryFacilitator(this)
-        if (dictionaryFacilitator == null) {
-            cancel()
-            return
-        }
 
         if (firstSearchDone && text == searchText) {
-            return
-        }
-
-        if (KeyboardSwitcher.getInstance().keyboard == null) {
-            /** Avoid crash in [SingleDictionaryFacilitator.getSuggestions] */
             return
         }
 
@@ -355,8 +347,18 @@ class EmojiSearchActivity : ComponentActivity() {
         keyboard.removeAllKeys()
         firstKey = null
         pressedKey = null
-        dictionaryFacilitator!!.getSuggestions(text.splitOnWhitespace()).filter { it.isEmoji }.forEach {
-            val emoji = getEmojiDefaultVersion(it.word)
+        val emojiResults = LinkedHashSet<String>()
+        if (text.isNotBlank()) {
+            emojiResults.addAll(MBoardSuggestionEngine.searchEmojis(this, text, 80))
+        }
+        val facilitator = dictionaryFacilitator
+        if (facilitator != null && KeyboardSwitcher.getInstance().keyboard != null) {
+            facilitator.getSuggestions(text.splitOnWhitespace()).filter { it.isEmoji }.forEach {
+                emojiResults.add(it.word)
+            }
+        }
+        emojiResults.forEach { rawEmoji ->
+            val emoji = getEmojiDefaultVersion(rawEmoji)
             val popupSpec = getEmojiPopupSpec(emoji)
             val keyParams = Key.KeyParams(emoji, emoji.getCode(), if (popupSpec != null) EMOJI_HINT_LABEL else null, popupSpec,
                 Key.LABEL_FLAGS_FONT_NORMAL, keyboardParams)

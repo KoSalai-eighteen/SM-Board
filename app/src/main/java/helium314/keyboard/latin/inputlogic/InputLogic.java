@@ -6,6 +6,7 @@
 
 package helium314.keyboard.latin.inputlogic;
 
+import helium314.keyboard.latin.suggestions.MBoardSuggestionHelper;
 import helium314.keyboard.latin.utils.MyanmarInputEngine;
 
 import static helium314.keyboard.latin.common.SuggestionSpanUtilsKt.getTextWithSuggestionSpan;
@@ -323,7 +324,9 @@ public final class InputLogic {
                 && !mWordComposer.isBatchMode()
                 // when a commit was reverted and user chose a different suggestion, we don't want
                 // to insert a space before the picked word
-                && !mJustRevertedACommit) {
+                && !mJustRevertedACommit
+                && suggestionInfo.getWordToReplace() == null
+                && !MBoardSuggestionHelper.containsBurmese(suggestion)) {
             final int firstChar = Character.codePointAt(suggestion, 0);
             if (!settingsValues.isWordSeparator(firstChar)
                     || settingsValues.isUsuallyPrecededBySpace(firstChar)) {
@@ -356,7 +359,8 @@ public final class InputLogic {
         }
 
         // Space state must be updated before calling updateShiftState
-        if (settingsValues.mAutospaceAfterSuggestion)
+        if (settingsValues.mAutospaceAfterSuggestion
+                && !MBoardSuggestionHelper.containsBurmese(suggestion))
             mSpaceState = SpaceState.PHANTOM;
         inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
         setInlineEmojiSearchAction(false);
@@ -972,6 +976,8 @@ public final class InputLogic {
                     }
                     mConnection.commitText(edit.getReplacement(), 1);
                     mConnection.endBatchEdit();
+                    inputTransaction.setDidAffectContents();
+                    handler.postUpdateSuggestionStrip(InputStyle.TYPING);
                     inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
                     return;
                 }
@@ -1748,7 +1754,10 @@ public final class InputLogic {
             return;
         }
 
-        if (!mWordComposer.isComposingWord() && !settingsValues.mBigramPredictionEnabled) {
+        if (!mWordComposer.isComposingWord() && !settingsValues.mBigramPredictionEnabled
+                && !MBoardSuggestionHelper.shouldBypassNoBigramCheck(
+                        KeyboardSwitcher.getInstance().getKeyboard(),
+                        mConnection.getTextBeforeCursor(64, 0))) {
             mSuggestionStripViewAccessor.setNeutralSuggestionStrip();
             return;
         }
@@ -2435,7 +2444,15 @@ public final class InputLogic {
 
         if (chosenWordInfo != null && chosenWordInfo.getWordToReplace() != null) {
             // we want to replace more than just the composing span
-            mConnection.replaceTextAtCursor(chosenWordInfo.getWordToReplace(), chosenWordWithSuggestions, 1);
+            final String toReplace = chosenWordInfo.getWordToReplace();
+            mConnection.finishComposingText();
+            final CharSequence before = mConnection.getTextBeforeCursor(toReplace.length(), 0);
+            if (android.text.TextUtils.equals(before, toReplace)) {
+                mConnection.deleteTextBeforeCursor(toReplace.length());
+                mConnection.commitText(chosenWordWithSuggestions, 1);
+            } else {
+                mConnection.replaceTextAtCursor(toReplace, chosenWordWithSuggestions, 1);
+            }
         } else
             mConnection.commitText(chosenWordWithSuggestions, 1);
 
@@ -2535,19 +2552,33 @@ public final class InputLogic {
         mWordComposer.adviseCapitalizedModeBeforeFetchingSuggestions(
                 getActualCapsMode(settingsValues, KeyboardSwitcher.getInstance().getKeyboardCapsMode()));
         try {
+            final WordComposer composerCopy = mWordComposer.copy();
+            final NgramContext ngramContext = getNgramContextFromNthPreviousWordForSuggestion(
+                    settingsValues.mSpacingAndPunctuations,
+                    // Get the word on which we should search the bigrams. If we are composing
+                    // a word, it's whatever is *before* the half-committed word in the buffer,
+                    // hence 2; if we aren't, we should just skip whitespace if any, so 1.
+                    composerCopy.isComposingWord() ? 2 : 1);
             SuggestedWords suggestedWords = mSuggest.getSuggestedWords(
-                    mWordComposer.copy(),
+                    composerCopy,
                     textAtCursor,
-                    getNgramContextFromNthPreviousWordForSuggestion(
-                        settingsValues.mSpacingAndPunctuations,
-                        // Get the word on which we should search the bigrams. If we are composing
-                        // a word, it's whatever is *before* the half-committed word in the buffer,
-                        // hence 2; if we aren't, we should just skip whitespace if any, so 1.
-                        mWordComposer.isComposingWord() ? 2 : 1),
+                    ngramContext,
                     keyboard,
                     settingsValues.mSettingsValuesForSuggestion,
                     settingsValues.mAutoCorrectEnabled,
                     inputStyle, sequenceNumber);
+            if (inputStyle != InputStyle.UPDATE_BATCH && inputStyle != InputStyle.TAIL_BATCH) {
+                final CharSequence beforeCursor = mConnection.getTextBeforeCursor(64, 0);
+                suggestedWords = MBoardSuggestionHelper.augmentSuggestedWords(
+                        mLatinIME,
+                        suggestedWords,
+                        composerCopy,
+                        keyboard,
+                        beforeCursor,
+                        ngramContext,
+                        mSpaceState == SpaceState.PHANTOM,
+                        sequenceNumber);
+            }
             callback.onGetSuggestedWords(suggestedWords);
         } catch (Exception e) {
             // better go without suggestions than have the keyboard crash
@@ -2665,7 +2696,7 @@ public final class InputLogic {
     }
 
     private void enterInlineEmojiSearchIfNeeded(int codePoint, SettingsValues settingsValues) {
-        if (mEmojiDictionaryFacilitator == null || isInlineEmojiSearchAction()) {
+        if (isInlineEmojiSearchAction()) { // MBoard Emoji.tsv always available
             return;
         }
 
@@ -2704,24 +2735,8 @@ public final class InputLogic {
             return;
         }
 
-        var suggestions = mEmojiDictionaryFacilitator.getSuggestions(StringUtilsKt.splitOnWhitespace(input));
-        if (suggestions.isEmpty()) {
-            callback.onGetSuggestedWords(SuggestedWords.getEmptyInstance());
-            return;
-        }
-
-        var typedWordInfo = new SuggestedWordInfo(input, "", SuggestedWordInfo.MAX_SCORE, SuggestedWordInfo.KIND_TYPED,
-                                 Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE, null);
-        var suggestedWordInfos = new ArrayList<SuggestedWordInfo>(suggestions.size() + 1);
-        suggestedWordInfos.add(typedWordInfo);
-        for (var suggestion: suggestions) {
-            if (suggestion.isEmoji()) {
-                Suggest.addDebugInfo(suggestion, input);
-                suggestedWordInfos.add(Suggest.useDefaultEmojiSkinTone(suggestion));
-            }
-        }
-        callback.onGetSuggestedWords(new SuggestedWords(suggestedWordInfos, suggestions.getRawSuggestions(), typedWordInfo,
-                                     false, false, false, InputStyle.TYPING, sequenceNumber));
+        callback.onGetSuggestedWords(MBoardSuggestionHelper.buildInlineEmojiSuggestions(
+                mLatinIME, input, mEmojiDictionaryFacilitator, sequenceNumber));
     }
 
     private void deleteTextReplacedByEmoji() {
@@ -2735,10 +2750,6 @@ public final class InputLogic {
     }
 
     private String getInlineEmojiSearchString() {
-        if (mEmojiDictionaryFacilitator == null) {
-            return null;
-        }
-
         return getInlineEmojiSearchString(mConnection.getTextBeforeCursor(50, 0));
     }
 
