@@ -75,6 +75,25 @@
             android:layout_gravity="top"
             />
     </helium314.keyboard.latin.KeyboardWrapperView>
+    <LinearLayout android:id="@+id/iphone_bottom_bar"
+        android:layout_width="match_parent" android:layout_height="44dp"
+        android:orientation="horizontal" android:gravity="center_vertical"
+        android:paddingStart="16dp" android:paddingEnd="16dp"
+        android:layoutDirection="ltr" android:visibility="gone">
+        <ImageButton android:id="@+id/btn_iphone_globe"
+            android:layout_width="44dp" android:layout_height="match_parent"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/smboard_iphone_globe_desc"
+            android:padding="10dp" android:scaleType="fitCenter"
+            android:src="@drawable/sym_keyboard_language_switch_lxx" />
+        <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
+        <ImageButton android:id="@+id/btn_iphone_mic"
+            android:layout_width="44dp" android:layout_height="match_parent"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/smboard_iphone_mic_desc"
+            android:padding="10dp" android:scaleType="fitCenter"
+            android:src="@drawable/sym_keyboard_voice_rounded" />
+    </LinearLayout>
     <LinearLayout
         android:id="@+id/float_handle_container"
         android:orientation="horizontal"

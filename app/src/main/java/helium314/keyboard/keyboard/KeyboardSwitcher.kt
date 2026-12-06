@@ -145,6 +145,7 @@ class KeyboardSwitcher private constructor() {
         inputView.keyboardView.setHardwareAcceleratedDrawingEnabled(isHardwareAcceleratedDrawingEnabled)
         inputView.keyboardView.setKeyboardActionListener(latinIME.mKeyboardActionListener)
         inputView.root.outlineProvider = insetsUpdater
+        SMBoardBottomBarHelper.setup(displayContext, latinIME, inputView.mainKeyboardFrame.iphoneBottomBar, inputView.mainKeyboardFrame.btnIphoneGlobe, inputView.mainKeyboardFrame.btnIphoneMic)
 
         prefs.registerOnSharedPreferenceChangeListener(inputView.suggestionStripView)
         PointerTracker.switchTo(inputView.keyboardView)
@@ -225,7 +226,8 @@ class KeyboardSwitcher private constructor() {
         }
         val stripContainer = inputView.stripContainer
         val stripHeight = if (stripContainer.isShown) stripContainer.height else 0
-        var visibleTopY = inputHeight - (if (visibleKeyboardView.isShown) visibleKeyboardView.height else 0) - stripHeight
+        val barH = inputView.mainKeyboardFrame.iphoneBottomBar.let { if (it.isShown) it.height else 0 }
+        var visibleTopY = inputHeight - (if (visibleKeyboardView.isShown) visibleKeyboardView.height else 0) - stripHeight - barH
         if (Settings.getValues().mIsFloatingKeyboard)
             visibleTopY = themeContext.resources.displayMetrics.heightPixels
 
@@ -641,6 +643,7 @@ class KeyboardSwitcher private constructor() {
                 setFloatingKeyboardEnabled(themeContext, enabled)
             if (enabled) FloatingKeyboardUtils.setFloating(inputView.root)
             else FloatingKeyboardUtils.disableFloating(inputView.root)
+            SMBoardBottomBarHelper.updateVisibility(themeContext, latinIME, inputView.mainKeyboardFrame.iphoneBottomBar, enabled)
             setBackgroundGatheringIndicatorPosition()
         }
 

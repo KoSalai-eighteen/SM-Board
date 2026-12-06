@@ -1,4 +1,5 @@
 package helium314.keyboard.latin.utils
+import helium314.keyboard.latin.settings.Settings
 
 import android.content.Context
 import helium314.keyboard.keyboard.internal.keyboard_parser.LocaleKeyboardInfos
@@ -30,8 +31,9 @@ object LayoutUtils {
 
     /** gets content for built-in (non-custom) layout [layoutName], with fallback to qwerty */
     fun getContent(layoutType: LayoutType, layoutName: String, context: Context): String {
+        val eff = if (layoutType == LayoutType.MAIN && layoutName == "myanmar_gboard" && context.prefs().getBoolean(Settings.PREF_MYANMAR_4ROW, Defaults.PREF_MYANMAR_4ROW)) "myanmar_gboard_4row" else layoutName
         val layouts = context.assets.list(layoutType.folder)!!
-        layouts.firstOrNull { it.startsWith("$layoutName.") }
+        layouts.firstOrNull { it.startsWith("$eff.") }
             ?.let { return context.assets.open(layoutType.folder + File.separator + it).reader().readText() }
         val fallback = layouts.first { it.startsWith(layoutType.default) } // must exist!
         return context.assets.open(layoutType.folder + File.separator + fallback).reader().readText()

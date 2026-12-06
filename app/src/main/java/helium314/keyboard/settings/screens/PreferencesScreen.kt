@@ -63,6 +63,8 @@ fun PreferencesScreen(
         Settings.PREF_SAVE_SUBTYPE_PER_APP,
         Settings.PREF_SHOW_EMOJI_DESCRIPTIONS,
         R.string.settings_category_additional_keys,
+        Settings.PREF_IPHONE_BOTTOM_BAR,
+        Settings.PREF_MYANMAR_4ROW,
         Settings.PREF_SHOW_NUMBER_ROW,
         if (SubtypeSettings.getEnabledSubtypes(true).any { it.locale().language in localesWithLocalizedNumberRow })
             Settings.PREF_LOCALIZED_NUMBER_ROW else null,
@@ -127,6 +129,12 @@ fun createPreferencesSettings(context: Context) = listOf(
     },
     Setting(context, Settings.PREF_SHOW_EMOJI_DESCRIPTIONS, R.string.show_emoji_descriptions) {
         SwitchPreferenceWithEmojiDictWarning(it, Defaults.PREF_SHOW_EMOJI_DESCRIPTIONS)
+    },
+    Setting(context, Settings.PREF_IPHONE_BOTTOM_BAR, R.string.smboard_iphone_bottom_bar, R.string.smboard_iphone_bottom_bar_summary) {
+        SwitchPreference(it, Defaults.PREF_IPHONE_BOTTOM_BAR) { KeyboardSwitcher.getInstance().setThemeNeedsReload() }
+    },
+    Setting(context, Settings.PREF_MYANMAR_4ROW, R.string.smboard_myanmar_4row, R.string.smboard_myanmar_4row_summary) {
+        SwitchPreference(it, Defaults.PREF_MYANMAR_4ROW) { KeyboardSwitcher.getInstance().setThemeNeedsReload() }
     },
     Setting(context, Settings.PREF_SHOW_NUMBER_ROW, R.string.number_row, R.string.number_row_summary) {
         SwitchPreference(it, Defaults.PREF_SHOW_NUMBER_ROW) { KeyboardSwitcher.getInstance().setThemeNeedsReload() }
