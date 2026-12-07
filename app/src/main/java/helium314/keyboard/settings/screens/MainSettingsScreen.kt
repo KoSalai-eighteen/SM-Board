@@ -70,6 +70,7 @@
     import helium314.keyboard.keyboard.KeyboardActionListener
     import helium314.keyboard.keyboard.KeyboardSwitcher
     import helium314.keyboard.keyboard.KeyboardTheme
+import helium314.keyboard.keyboard.SMBoardMotionHelper
     import helium314.keyboard.keyboard.VoicePermissionActivity
     import helium314.keyboard.latin.BuildConfig
     import helium314.keyboard.latin.R
@@ -164,6 +165,9 @@
         val suggestionsOn = remember(prefTick) { prefs.getBoolean(Settings.PREF_SHOW_SUGGESTIONS, Defaults.PREF_SHOW_SUGGESTIONS) }
         val autoToolbar = remember(prefTick) { prefs.getBoolean(Settings.PREF_AUTO_SHOW_TOOLBAR, Defaults.PREF_AUTO_SHOW_TOOLBAR) }
         val clipHistory = remember(prefTick) { prefs.getBoolean(Settings.PREF_ENABLE_CLIPBOARD_HISTORY, Defaults.PREF_ENABLE_CLIPBOARD_HISTORY) }
+        val keyMotion = remember(prefTick) { prefs.getString(Settings.PREF_KEY_PRESS_MOTION, Defaults.PREF_KEY_PRESS_MOTION) ?: Defaults.PREF_KEY_PRESS_MOTION }
+        val shortcutBarAnim = remember(prefTick) { prefs.getBoolean(Settings.PREF_SHORTCUT_BAR_ANIM, Defaults.PREF_SHORTCUT_BAR_ANIM) }
+        val panelAnim = remember(prefTick) { prefs.getBoolean(Settings.PREF_PANEL_ANIM, Defaults.PREF_PANEL_ANIM) }
 
         fun pickTheme(id: String) {
             prefs.edit {
@@ -460,6 +464,34 @@
                     )
                     IosInsetDivider(p)
                     IosSwitchRow(Color(0xFF636366), "clip", "Clipboard History", "Copy ကူးထားသော စာများကို မှတ်ထားမည်", clipHistory, { setBool(Settings.PREF_ENABLE_CLIPBOARD_HISTORY, it) }, p)
+                }
+
+                // 3B. Motion & Animations
+                IosSectionHeader("MOTION & ANIMATIONS · လှုပ်ရှားမှုစနစ်", p)
+                IosFrostedCard(p = p) {
+                    IosSwitchRow(
+                        Color(0xFF007AFF), "motion_bar", "Shortcut Bar Animation",
+                        "Toolbar နှင့် အကြံပြုစာလုံးတန်း ပြောင်းချိန် Fade/Slide ပြမည်",
+                        shortcutBarAnim,
+                        { on -> prefs.edit { putBoolean(Settings.PREF_SHORTCUT_BAR_ANIM, on) }; SMBoardMotionHelper.setShortcutBarAnim(on) },
+                        p,
+                    )
+                    IosInsetDivider(p)
+                    IosSwitchRow(
+                        Color(0xFF5856D6), "motion_panel", "Keyboard Panel Animations",
+                        "စာလုံး/သင်္ကေတ၊ Emoji နှင့် Clipboard ပြောင်းချိန် ချောမွေ့စွာဖွင့်မည်",
+                        panelAnim,
+                        { on -> prefs.edit { putBoolean(Settings.PREF_PANEL_ANIM, on) }; SMBoardMotionHelper.setPanelAnim(on) },
+                        p,
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                IosFrostedCard(p = p) {
+                    IosKeyPressMotionGrid(
+                        selected = keyMotion,
+                        onSelect = { m -> prefs.edit { putString(Settings.PREF_KEY_PRESS_MOTION, m) }; SMBoardMotionHelper.setMode(m) },
+                        p = p,
+                    )
                 }
 
                 // 4. Offline Voice Typing

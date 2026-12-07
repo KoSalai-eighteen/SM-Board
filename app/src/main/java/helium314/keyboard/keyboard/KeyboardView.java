@@ -183,7 +183,9 @@ public class KeyboardView extends View {
             setBackgroundColor(Color.TRANSPARENT);
         }
 
+        final Keyboard smPrevKb = mKeyboard;
         mKeyboard = keyboard;
+        SMBoardMotionHelper.onKeyboardSwitched(this, smPrevKb, keyboard);
         mKeyScaleForText = (float) Math.sqrt(1 / Settings.getValues().mKeyboardHeightScale);
         int scale = Math.min(2 * keyboard.mMostCommonKeyWidth, keyboard.mMostCommonKeyHeight - keyboard.mVerticalGap);
         int scaledKeySize = (int) (scale * mKeyScaleForText);
@@ -293,15 +295,28 @@ public class KeyboardView extends View {
         final boolean drawAllKeys = mInvalidateAllKeys || mInvalidatedKeys.isEmpty();
         final boolean isHardwareAccelerated = canvas.isHardwareAccelerated();
         // TODO: Confirm if it's really required to draw all keys when hardware acceleration is on.
+        SMBoardMotionHelper.syncPrefs(getContext());
+        boolean smNeedsNextFrame = false;
         if (drawAllKeys || isHardwareAccelerated) {
             if (!isHardwareAccelerated && background != null) {
                 // Need to draw keyboard background on {@link #mOffscreenBuffer}.
                 canvas.drawColor(Color.BLACK, PorterDuff.Mode.CLEAR);
                 background.draw(canvas);
             }
-            // Draw all keys.
+            // Draw all keys (animating keys drawn on top).
             for (final Key key : keyboard.getSortedKeys()) {
+                if (SMBoardMotionHelper.isAnimating(this, key)) {
+                    smNeedsNextFrame = true;
+                    continue;
+                }
                 onDrawKey(key, canvas, paint);
+            }
+            if (smNeedsNextFrame) {
+                for (final Key key : keyboard.getSortedKeys()) {
+                    if (SMBoardMotionHelper.isAnimating(this, key)) {
+                        onDrawKey(key, canvas, paint);
+                    }
+                }
             }
         } else {
             for (final Key key : mInvalidatedKeys) {
@@ -319,19 +334,29 @@ public class KeyboardView extends View {
                     background.draw(canvas);
                     canvas.restore();
                 }
+                if (SMBoardMotionHelper.isAnimating(this, key)) {
+                    smNeedsNextFrame = true;
+                }
                 onDrawKey(key, canvas, paint);
             }
         }
 
         mInvalidatedKeys.clear();
-        mInvalidateAllKeys = false;
+        mInvalidateAllKeys = smNeedsNextFrame && !isHardwareAccelerated;
+        if (smNeedsNextFrame) {
+            postInvalidateOnAnimation();
+        }
     }
 
     private void onDrawKey(@NonNull final Key key, @NonNull final Canvas canvas,
             @NonNull final Paint paint) {
         final int keyDrawX = key.getDrawX() + getPaddingLeft();
         final int keyDrawY = key.getY() + getPaddingTop();
+        final int smSave = canvas.save();
         canvas.translate(keyDrawX, keyDrawY);
+        if (!key.isSpacer()) {
+            SMBoardMotionHelper.applyKeyTransform(this, key, canvas);
+        }
 
         final KeyVisualAttributes attr = key.getVisualAttributes();
         // don't use the raw key height, linear font scaling with height is too extreme
@@ -345,7 +370,7 @@ public class KeyboardView extends View {
         }
         onDrawKeyTopVisuals(key, canvas, paint, params);
 
-        canvas.translate(-keyDrawX, -keyDrawY);
+        canvas.restoreToCount(smSave);
     }
 
     // Draw key background.

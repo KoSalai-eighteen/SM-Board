@@ -31,6 +31,7 @@ import androidx.core.view.doOnNextLayout
 import androidx.core.view.isVisible
 import helium314.keyboard.event.HapticEvent
 import helium314.keyboard.keyboard.KeyboardSwitcher
+import helium314.keyboard.keyboard.SMBoardMotionHelper
 import helium314.keyboard.keyboard.SMBoardUiHelper
 import helium314.keyboard.keyboard.internal.KeyboardIconsSet
 import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode
@@ -226,6 +227,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
     }
 
     fun setToolbarVisibility(toolbarVisible: Boolean) {
+        val smWasVisible = toolbarContainer.visibility == VISIBLE
         pinnedKeys.isVisible = !toolbarVisible
         suggestionsStrip.isVisible = !toolbarVisible
         toolbarContainer.isVisible = toolbarVisible
@@ -239,6 +241,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         toolbarExpandKey.scaleX = 1f
         if (toolbarVisible) toolbarContainer.scrollTo(0, 0)
         SMBoardUiHelper.styleToolbarExpandKey(toolbarExpandKey, Settings.getValues().mColors, toolbarVisible && suggestionsStrip.childCount > 0)
+        SMBoardMotionHelper.animateShortcutBar(context, findViewById(R.id.suggestions_strip_wrapper), toolbarContainer, toolbar, suggestionsStrip, toolbarVisible, smWasVisible)
     }
 
     fun setSuggestions(suggestions: SuggestedWords, isRtlLanguage: Boolean) {

@@ -151,7 +151,8 @@ object SMBoardUiHelper {
         val maxScroll = if (hsv != null) (toolbar.width - hsv.width).coerceAtLeast(0) else 0
         if (!hasSuggestions && hsv != null && maxScroll > 16) {
             val goRight = hsv.scrollX < maxScroll / 2
-            hsv.smoothScrollTo(if (goRight) maxScroll else 0, 0)
+            val tx = if (goRight) maxScroll else 0
+            if (SMBoardMotionHelper.isShortcutBarAnimEnabled(container.context)) hsv.smoothScrollTo(tx, 0) else hsv.scrollTo(tx, 0)
             styleToolbarExpandKey(moreBtn, colors, goRight)
         } else {
             setVisible(false)

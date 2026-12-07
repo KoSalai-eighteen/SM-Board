@@ -3,7 +3,10 @@ package helium314.keyboard.settings.screens
 
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -33,11 +36,16 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -53,6 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import helium314.keyboard.keyboard.SMBoardMotionHelper
 import helium314.keyboard.latin.R
 import kotlin.math.roundToInt
 
@@ -288,6 +297,20 @@ internal fun IosBadge(color: Color, key: String) {
                     drawCircle(c, w * 0.07f, Offset(w * 0.50f, h * 0.50f))
                     drawCircle(c, w * 0.07f, Offset(w * 0.70f, h * 0.50f))
                 }
+                "motion_bar" -> {
+                    drawRoundRect(c, Offset(w * 0.08f, h * 0.28f), Size(w * 0.84f, h * 0.44f), CornerRadius(w * 0.20f), style = st)
+                    drawLine(c, Offset(w * 0.26f, h * 0.50f), Offset(w * 0.48f, h * 0.50f), sw, StrokeCap.Round)
+                    drawCircle(c, w * 0.09f, Offset(w * 0.68f, h * 0.50f))
+                }
+                "motion_panel" -> {
+                    drawRoundRect(c, Offset(w * 0.12f, h * 0.28f), Size(w * 0.58f, h * 0.56f), CornerRadius(w * 0.12f), style = st)
+                    drawRoundRect(c, Offset(w * 0.32f, h * 0.14f), Size(w * 0.56f, h * 0.54f), CornerRadius(w * 0.12f), style = st)
+                }
+                "motion_key" -> {
+                    drawRoundRect(c, Offset(w * 0.22f, h * 0.22f), Size(w * 0.56f, h * 0.56f), CornerRadius(w * 0.14f), style = st)
+                    drawLine(c, Offset(w * 0.10f, h * 0.36f), Offset(w * 0.10f, h * 0.64f), sw, StrokeCap.Round)
+                    drawLine(c, Offset(w * 0.90f, h * 0.36f), Offset(w * 0.90f, h * 0.64f), sw, StrokeCap.Round)
+                }
                 else -> { // clip
                     drawRoundRect(c, Offset(w * 0.20f, h * 0.22f), Size(w * 0.60f, h * 0.66f), CornerRadius(w * 0.12f), style = st)
                     drawRoundRect(c, Offset(w * 0.34f, h * 0.12f), Size(w * 0.32f, h * 0.18f), CornerRadius(w * 0.07f))
@@ -493,6 +516,146 @@ internal fun ThemePresetCard(
             fontSize = 10.5.sp,
             maxLines = 1,
             modifier = Modifier.padding(horizontal = 3.dp),
+        )
+    }
+}
+private data class MotionOption(val id: String, val label: String, val mm: String)
+
+private val MOTION_OPTIONS = listOf(
+    MotionOption(SMBoardMotionHelper.NONE, "None", "ပိတ်"),
+    MotionOption(SMBoardMotionHelper.SHAKE, "Shake", "တုန်"),
+    MotionOption(SMBoardMotionHelper.TILT, "Tilt", "စောင်း"),
+    MotionOption(SMBoardMotionHelper.BOUNCE, "Bounce", "ခုန်"),
+    MotionOption(SMBoardMotionHelper.POP, "Pop", "ဖောင်း"),
+    MotionOption(SMBoardMotionHelper.SQUISH, "Squish", "ညှစ်"),
+    MotionOption(SMBoardMotionHelper.JELLY, "Jelly", "ဂျယ်လီ"),
+    MotionOption(SMBoardMotionHelper.SPIN, "Spin", "လည်"),
+    MotionOption(SMBoardMotionHelper.SINK, "Sink", "နစ်"),
+)
+
+@Composable
+internal fun IosKeyPressMotionGrid(
+    selected: String,
+    onSelect: (String) -> Unit,
+    p: IosPalette,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp),
+        ) {
+            IosBadge(Color(0xFF007AFF), "motion_key")
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text("Key Press Motion", color = p.title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Text("ခလုတ်နှိပ်ချိန် လှုပ်ရှားမှုပုံစံ (နှိပ်စမ်းကြည့်ပါ)", color = p.subtitle, fontSize = 11.5.sp)
+            }
+        }
+        Spacer(Modifier.height(1.dp))
+        for (row in MOTION_OPTIONS.chunked(3)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.fillMaxWidth()) {
+                for (opt in row) {
+                    MotionPreviewTile(
+                        option = opt,
+                        selected = selected == opt.id,
+                        onClick = { onSelect(opt.id) },
+                        p = p,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+        Text(
+            "ခလုတ်နှိပ်လိုက်သည်နှင့် လှုပ်ရှားမည် · 'None' ဖြင့် ပိတ်နိုင်သည်",
+            color = p.subtitle,
+            fontSize = 11.sp,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+        )
+    }
+}
+
+@Composable
+private fun MotionPreviewTile(
+    option: MotionOption,
+    selected: Boolean,
+    onClick: () -> Unit,
+    p: IosPalette,
+    modifier: Modifier = Modifier,
+) {
+    val d = LocalDensity.current.density
+    val progress = remember { Animatable(1f) }
+    val out = remember { FloatArray(5) }
+    var playTick by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(playTick) {
+        if (playTick == 0 || option.id == SMBoardMotionHelper.NONE) return@LaunchedEffect
+        val dur = SMBoardMotionHelper.durationMs(option.id).toInt().coerceAtLeast(1)
+        progress.snapTo(0f)
+        progress.animateTo(1f, animationSpec = tween(durationMillis = dur, easing = LinearEasing))
+    }
+
+    val shape = RoundedCornerShape(14.dp)
+    val tileBg = if (selected) {
+        p.accent.copy(alpha = if (p.dark) 0.22f else 0.13f)
+    } else {
+        p.pillBg.copy(alpha = if (p.dark) 0.62f else 0.58f)
+    }
+    val keyBg = if (selected) p.accent else if (p.dark) Color(0xFF42424A) else Color(0xFFC8C8D0)
+
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(tileBg)
+            .border(if (selected) 1.75.dp else 0.75.dp, if (selected) p.accent else p.cardBorder, shape)
+            .clickable {
+                onClick()
+                playTick++
+            }
+            .padding(vertical = 12.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = 36.dp, height = 41.dp)
+                .graphicsLayer {
+                    val pr = progress.value
+                    if (pr < 1f && option.id != SMBoardMotionHelper.NONE) {
+                        SMBoardMotionHelper.compute(option.id, pr, d, false, out)
+                        translationX = out[0]
+                        translationY = out[1]
+                        scaleX = out[2]
+                        scaleY = out[3]
+                        rotationZ = out[4]
+                    }
+                }
+                .clip(RoundedCornerShape(9.dp))
+                .background(keyBg),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                "A",
+                color = if (selected) Color.White else p.title,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Medium,
+            )
+        }
+        Spacer(Modifier.height(7.dp))
+        Text(
+            option.label,
+            color = if (selected) p.accent else p.title,
+            fontSize = 12.5.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1,
+        )
+        Text(
+            option.mm,
+            color = p.subtitle,
+            fontSize = 10.sp,
+            maxLines = 1,
         )
     }
 }

@@ -185,6 +185,7 @@ public class Key implements Comparable<Key> {
 
     /** The current pressed state of this key */
     private boolean mPressed;
+    public long mSmPressTime = 0L;
     /** Key is enabled and responds on press */
     private boolean mEnabled;
     /** Key is locked (appears permanently pressed) */
@@ -832,6 +833,7 @@ public class Key implements Comparable<Key> {
      */
     public void onPressed() {
         mPressed = true;
+        mSmPressTime = android.os.SystemClock.uptimeMillis();
     }
 
     /**
