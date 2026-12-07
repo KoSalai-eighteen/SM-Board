@@ -1,4 +1,4 @@
-name: Inspect Step 5B (Icons, Swipe & iOS 27)
+name: Inspect Step 5B Part 2
 
 on:
   workflow_dispatch:
@@ -9,36 +9,28 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Inspect toolbar icons, keycodes & themes
+      - name: Inspect ToolbarKey enum, long-click & rounded key drawable
         run: |
           {
-            echo "### 1. TOOLBAR KEYS & ICONS"
+            echo "### 1. TOOLBAR UTILS (96-252)"
             echo '```kotlin'
-            echo "--- ToolbarUtils.kt (1-95) ---"
-            sed -n '1,95p' app/src/main/java/helium314/keyboard/latin/utils/ToolbarUtils.kt 2>/dev/null || true
-            echo "--- createToolbarKey ---"
-            grep -n -A 22 "fun createToolbarKey(" app/src/main/java/helium314/keyboard/latin/utils/ToolbarUtils.kt 2>/dev/null || true
-            echo "--- onClickToolbarKey ---"
-            grep -n -A 40 "fun onClickToolbarKey(" app/src/main/java/helium314/keyboard/latin/utils/ToolbarUtils.kt 2>/dev/null || true
+            sed -n '96,252p' app/src/main/java/helium314/keyboard/latin/utils/ToolbarUtils.kt 2>/dev/null || true
             echo '```'
 
-            echo "### 2. KEYCODES & SWIPE HOOKS"
+            echo "### 2. SUGGESTION STRIP CLICK & LONG-CLICK (325-395)"
             echo '```kotlin'
-            echo "--- MainKeyboardView listener ---"
-            grep -nE "mKeyboardActionListener|KeyboardActionListener" app/src/main/java/helium314/keyboard/keyboard/MainKeyboardView.java 2>/dev/null | head -n 15 || true
-            echo "--- KeyCode clipboard/undo/select ---"
-            grep -rnE "CLIPBOARD_|SELECT_ALL|UNDO|REDO|PASTE|COPY|CUT" app/src/main/java/helium314/keyboard/keyboard/internal/keyboard_parser/floris/KeyCode.kt 2>/dev/null | head -n 28 || true
-            echo "--- performContextMenuAction / CLIPBOARD_COPY ---"
-            grep -rnE -C 2 "CLIPBOARD_SELECT_ALL|CLIPBOARD_COPY|performContextMenuAction" app/src/main/java/helium314/keyboard/latin/ 2>/dev/null | head -n 35 || true
+            sed -n '325,395p' app/src/main/java/helium314/keyboard/latin/suggestions/SuggestionStripView.kt 2>/dev/null || true
+            echo "--- KeyboardIconsSet ToolbarKey when ---"
+            sed -n '124,168p' app/src/main/java/helium314/keyboard/keyboard/internal/KeyboardIconsSet.kt 2>/dev/null || true
             echo '```'
 
-            echo "### 3. KEYBOARD THEME & ROUNDED KEYS"
+            echo "### 3. THEME RELOAD & ROUNDED KEY DRAWABLE"
             echo '```kotlin'
-            echo "--- KeyboardTheme.kt (60-172) ---"
-            sed -n '60,172p' app/src/main/java/helium314/keyboard/keyboard/KeyboardTheme.kt 2>/dev/null || true
-            echo "--- rounded key drawables ---"
-            ls app/src/main/res/drawable/ | grep -iE "key_.*rounded|rounded.*key|btn_keyboard_key_rounded" | head -n 20 || true
-            echo "--- KeyboardIconsSet toolbar ---"
-            grep -rnE "ToolbarKey\.|NAME_TOOLBAR_KEY|emoji|clipboard|settings|voice|numpad|undo|redo" app/src/main/java/helium314/keyboard/keyboard/internal/KeyboardIconsSet.kt 2>/dev/null | head -n 25 || true
+            echo "--- KeyboardSwitcher (156-192) ---"
+            sed -n '156,192p' app/src/main/java/helium314/keyboard/keyboard/KeyboardSwitcher.kt 2>/dev/null || true
+            echo "--- btn_keyboard_key_normal_rounded_base_border.xml ---"
+            cat app/src/main/res/drawable/btn_keyboard_key_normal_rounded_base_border.xml 2>/dev/null || true
+            echo "--- ToolbarKey when usages ---"
+            grep -rn "ToolbarKey\." app/src/main/java/helium314/keyboard/ | cut -d: -f1 | sort -u || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
