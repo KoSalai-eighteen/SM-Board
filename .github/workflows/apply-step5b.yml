@@ -25,10 +25,16 @@ jobs:
               if marker in txt:
                   print(f"SKIP: {label}"); return
               cnt = txt.count(old)
-              if cnt != 1:
-                  sys.exit(f"ERROR [{label}] in {path_str}: matches={cnt}")
-              p.write_text(txt.replace(old, new, 1), "utf-8")
-              print(f"OK: {label}")
+              if cnt == 1:
+                  p.write_text(txt.replace(old, new, 1), "utf-8")
+                  print(f"OK: {label}"); return
+              if cnt == 0 and "\n" in old:
+                  pat = r"\n[ \t]*".join(re.escape(l.lstrip(" \t")) for l in old.split("\n"))
+                  hits = list(re.finditer(pat, txt))
+                  if len(hits) == 1:
+                      p.write_text(txt[:hits[0].start()] + new + txt[hits[0].end():], "utf-8")
+                      print(f"OK (flex): {label}"); return
+              sys.exit(f"ERROR [{label}] in {path_str}: matches={cnt}")
 
           def write_xml(path_str, content):
               s = textwrap.dedent(content).lstrip("\n")
