@@ -1,50 +1,109 @@
-name: Inspect Fix & Voice Typing
+name: Fix 4-Row & Check Voice Deps
 
 on:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
-  inspect:
+  prep-voice:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Inspect decode rules, build-release & scaling
+      - name: Fix 4-row key sizes & copy vocab.json
         run: |
           git clone --depth 1 https://github.com/eimg/mspeech.git /tmp/mspeech
+          mkdir -p app/src/main/assets/mspeech
+          cp /tmp/mspeech/Resources/vocab.json app/src/main/assets/mspeech/vocab.json
+          cp /tmp/mspeech/LICENSE app/src/main/assets/mspeech/MSpeech-LICENSE.txt 2>/dev/null || true
+          cp /tmp/mspeech/Resources/Model-LICENSE.txt app/src/main/assets/mspeech/Model-LICENSE.txt 2>/dev/null || true
+
+          python3 - <<'PYEOF'
+          import json
+          from pathlib import Path
+
+          p = Path("app/src/main/assets/layouts/main/myanmar_gboard_4row.json")
+          data = json.loads(p.read_text("utf-8"))
+          AUTO_SCALE = 0xC000   # proportional shrink if wider than key
+          LETTER_AUTO = 0xC080  # full letter size + proportional shrink
+          WIDE = {"\u102A", "\u104F", "\u1024", "\u103F", "\u104C", "\u104D", "\u1026", "\u1027"}
+
+          def fix(k):
+              if not isinstance(k, dict):
+                  return
+              if k.get("$") == "multi_text_key":
+                  k["labelFlags"] = LETTER_AUTO
+              elif k.get("label") in WIDE:
+                  k["labelFlags"] = AUTO_SCALE
+
+          for row in data:
+              for cell in row:
+                  if isinstance(cell, dict) and cell.get("$") == "case_selector":
+                      fix(cell.get("lower"))
+                      fix(cell.get("upper"))
+                  else:
+                      fix(cell)
+
+          assert data[0][3]["lower"]["label"] == "\u102F\u1036"
+          assert data[0][4]["lower"]["label"] == "\u1031\u102C"
+          data[0][3]["lower"]["popup"] = {"relevant": [{"label": "4"}, {"label": "\u1044"}]}
+          data[0][4]["lower"]["popup"] = {"relevant": [{"label": "5"}, {"label": "\u1045"}]}
+          p.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", "utf-8")
+          print("Updated myanmar_gboard_4row.json")
+          PYEOF
+
+      - name: Check model URL, ONNX Runtime & parser details
+        run: |
           {
-            echo "### 1. MSPEECH DECODE & MODEL SIZE"
+            echo "### 1. MODEL URL CHECK"
             echo '```'
-            echo "--- freococo.onnx headers ---"
-            curl -sI -L "[https://huggingface.co/thura2/freococo-myanmar-asr-onnx/resolve/e5041e673745d9fcd62872710820c22d8ccb9307/freococo.onnx](https://huggingface.co/thura2/freococo-myanmar-asr-onnx/resolve/e5041e673745d9fcd62872710820c22d8ccb9307/freococo.onnx)" | grep -iE "^http/|^content-length" | tail -n 6 || true
-            echo "--- Transcriber.swift (lines) ---"
-            wc -l /tmp/mspeech/App/Transcriber.swift 2>/dev/null || true
-            sed -n '1,150p' /tmp/mspeech/App/Transcriber.swift 2>/dev/null || true
-            echo "--- Capture/Recording hints ---"
-            grep -n -E "sampleRate|16000|silence|rms|RMS|threshold|maxDuration|20|buffer|Float" /tmp/mspeech/App/SpeechCapture.swift /tmp/mspeech/App/RecordingSession.swift 2>/dev/null | head -n 45 || true
-            echo '```'
-
-            echo "### 2. BUILD, MANIFEST & ONNXRUNTIME 1.24.2"
-            echo '```'
-            echo "--- build-release.yml ---"
-            cat .github/workflows/build-release.yml 2>/dev/null || true
-            echo "--- app/build.gradle.kts (1-65) ---"
-            sed -n '1,65p' app/build.gradle.kts || true
-            echo "--- AndroidManifest EmojiSearchActivity ---"
-            grep -n -C 4 "EmojiSearchActivity" app/src/main/AndroidManifest.xml || true
-            echo "--- ProGuard files ---"
-            ls -la app/proguard* 2>/dev/null || true
-            echo "--- onnxruntime-android 1.24.2 AAR ---"
-            curl -fsSL "[https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/1.24.2/onnxruntime-android-1.24.2.aar](https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/1.24.2/onnxruntime-android-1.24.2.aar)" -o /tmp/ort.aar && unzip -p /tmp/ort.aar AndroidManifest.xml && echo "" && unzip -l /tmp/ort.aar | grep "\.so$" || echo "ort check failed"
+            URL="[https://huggingface.co/thura2/freococo-myanmar-asr-onnx/resolve/e5041e673745d9fcd62872710820c22d8ccb9307/freococo.onnx](https://huggingface.co/thura2/freococo-myanmar-asr-onnx/resolve/e5041e673745d9fcd62872710820c22d8ccb9307/freococo.onnx)"
+            curl -sS -L -o /dev/null --max-time 25 -r 0-0 -D /tmp/hf.hdr -w "HTTP=%{http_code} BYTES=%{size_download}\n" "$URL" 2>&1 || true
+            grep -iE "^http/|^content-range|^content-length" /tmp/hf.hdr 2>/dev/null | tail -n 8 || true
+            echo "--- HF API thura2 ---"
+            curl -sS --max-time 15 -w " [HTTP=%{http_code}]\n" "[https://huggingface.co/api/models/thura2/freococo-myanmar-asr-onnx](https://huggingface.co/api/models/thura2/freococo-myanmar-asr-onnx)" 2>&1 | head -c 260; echo ""
+            echo "--- HF API freococo ---"
+            curl -sS --max-time 15 -w " [HTTP=%{http_code}]\n" "[https://huggingface.co/api/models/freococo/myanmar_asr](https://huggingface.co/api/models/freococo/myanmar_asr)" 2>&1 | head -c 260; echo ""
             echo '```'
 
-            echo "### 3. 4-ROW SCALING & LATINIME HOOKS"
+            echo "### 2. ONNX RUNTIME ANDROID (MAVEN)"
             echo '```'
-            echo "--- TextKeyData.kt (620-660) ---"
-            sed -n '620,660p' app/src/main/java/helium314/keyboard/keyboard/internal/keyboard_parser/floris/TextKeyData.kt || true
-            echo "--- KeyboardView.java (390-445) ---"
-            sed -n '390,445p' app/src/main/java/helium314/keyboard/keyboard/KeyboardView.java || true
-            echo "--- LatinIME lifecycle hooks ---"
-            grep -n -C 4 "public void onFinishInputView\|public void onDestroy\|public void onTextInput" app/src/main/java/helium314/keyboard/latin/LatinIME.java | head -n 45 || true
+            META=$(curl -sS --max-time 20 "[https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/maven-metadata.xml](https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/maven-metadata.xml)" 2>&1 || true)
+            VER=$(echo "$META" | grep -oE "<version>[^<]+</version>" | sed 's/<[^>]*>//g' | tail -n 1)
+            if [ -n "$VER" ]; then
+              echo "$META" | grep -oE "<version>[^<]+</version>" | sed 's/<[^>]*>//g' | tail -n 8
+              echo "LATEST=$VER"
+              curl -fsSL --max-time 30 "[https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/$](https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/$){VER}/onnxruntime-android-${VER}.aar" -o /tmp/ort.aar 2>&1 && {
+                unzip -p /tmp/ort.aar AndroidManifest.xml | tr '\n' ' '; echo ""
+                unzip -l /tmp/ort.aar | grep "libonnxruntime\.so"
+              } || echo "AAR fetch failed"
+            else
+              echo "$META" | head -c 300; echo ""
+            fi
+            echo '```'
+
+            echo "### 3. SYLLABLE JOIN, PROGUARD & KEY PARAMS"
+            echo '```'
+            grep -rn "syllables\|joined(" /tmp/mspeech/App/ 2>/dev/null | head -n 18 || true
+            echo "--- MAX_LABEL_RATIO ---"
+            grep -n "MAX_LABEL_RATIO" app/src/main/java/helium314/keyboard/keyboard/KeyboardView.java || true
+            echo "--- toKeyParams ---"
+            grep -n -C 4 "fun toKeyParams" app/src/main/java/helium314/keyboard/keyboard/internal/keyboard_parser/floris/TextKeyData.kt | head -n 20 || true
+            echo "--- proguard-rules.pro ---"
+            cat app/proguard-rules.pro || true
+            echo "--- assets/mspeech ---"
+            ls -lh app/src/main/assets/mspeech/ || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Commit 4-row fix & vocab
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/main/assets/layouts/main/myanmar_gboard_4row.json app/src/main/assets/mspeech
+          if ! git diff --cached --quiet; then
+            git commit -m "SM-Board: Fix 4-row key sizing/hints & bundle MSpeech vocab [skip ci]"
+            git push
+          fi
