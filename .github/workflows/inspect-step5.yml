@@ -1,4 +1,4 @@
-name: Inspect Step 5 (Keypress Motion)
+name: Inspect Step 5B (Icons, Swipe & iOS 27)
 
 on:
   workflow_dispatch:
@@ -9,44 +9,36 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Inspect KeyboardView drawing & touch hooks
+      - name: Inspect toolbar icons, keycodes & themes
         run: |
           {
-            echo "### 1. KEYBOARD VIEW FILES & METHODS"
-            echo '```'
-            ls app/src/main/java/helium314/keyboard/keyboard/ | grep -iE "KeyboardView|Key\.|PointerTracker|Drawing" || true
-            KV=$(ls app/src/main/java/helium314/keyboard/keyboard/KeyboardView.* 2>/dev/null | head -n 1)
-            MKV=$(ls app/src/main/java/helium314/keyboard/keyboard/MainKeyboardView.* 2>/dev/null | head -n 1)
-            echo "KV=$KV"
-            echo "MKV=$MKV"
-            grep -nE "onDraw\(|onDrawKey|onBufferDraw|mOffscreenBuffer|invalidateKey|drawKey" "$KV" 2>/dev/null | head -n 40 || true
-            echo '```'
-
-            echo "### 2. KEYBOARD VIEW DRAW BODY"
-            echo '```java'
-            KV=$(ls app/src/main/java/helium314/keyboard/keyboard/KeyboardView.* 2>/dev/null | head -n 1)
-            LINE=$(grep -n "onDraw(" "$KV" | head -n 1 | cut -d: -f1)
-            if [ -n "$LINE" ]; then
-              sed -n "${LINE},$((LINE+90))p" "$KV"
-            fi
-            echo "--- onDrawKey ---"
-            LINE2=$(grep -nE "(void|fun) onDrawKey\(" "$KV" | head -n 1 | cut -d: -f1)
-            if [ -n "$LINE2" ]; then
-              sed -n "${LINE2},$((LINE2+50))p" "$KV"
-            fi
+            echo "### 1. TOOLBAR KEYS & ICONS"
+            echo '```kotlin'
+            echo "--- ToolbarUtils.kt (1-95) ---"
+            sed -n '1,95p' app/src/main/java/helium314/keyboard/latin/utils/ToolbarUtils.kt 2>/dev/null || true
+            echo "--- createToolbarKey ---"
+            grep -n -A 22 "fun createToolbarKey(" app/src/main/java/helium314/keyboard/latin/utils/ToolbarUtils.kt 2>/dev/null || true
+            echo "--- onClickToolbarKey ---"
+            grep -n -A 40 "fun onClickToolbarKey(" app/src/main/java/helium314/keyboard/latin/utils/ToolbarUtils.kt 2>/dev/null || true
             echo '```'
 
-            echo "### 3. PRESS HOOKS & TOUCH EVENTS"
-            echo '```java'
-            MKV=$(ls app/src/main/java/helium314/keyboard/keyboard/MainKeyboardView.* 2>/dev/null | head -n 1)
-            grep -nE "onTouchEvent|processMotionEvent|onPressKey|showKeyPreview|ACTION_POINTER_DOWN|getPointerCount|invalidateKey" "$MKV" 2>/dev/null | head -n 35 || true
-            echo "--- touch body ---"
-            TLINE=$(grep -nE "onTouchEvent\(|processMotionEvent\(" "$MKV" | head -n 1 | cut -d: -f1)
-            if [ -n "$TLINE" ]; then
-              sed -n "${TLINE},$((TLINE+35))p" "$MKV"
-            fi
-            echo "--- Key coords ---"
-            KF=$(ls app/src/main/java/helium314/keyboard/keyboard/Key.* 2>/dev/null | head -n 1)
-            grep -nE "getDrawX|getDrawY|getDrawWidth|getWidth|getHeight|val x|val y|mPressed|isPressed" "$KF" 2>/dev/null | head -n 20 || true
+            echo "### 2. KEYCODES & SWIPE HOOKS"
+            echo '```kotlin'
+            echo "--- MainKeyboardView listener ---"
+            grep -nE "mKeyboardActionListener|KeyboardActionListener" app/src/main/java/helium314/keyboard/keyboard/MainKeyboardView.java 2>/dev/null | head -n 15 || true
+            echo "--- KeyCode clipboard/undo/select ---"
+            grep -rnE "CLIPBOARD_|SELECT_ALL|UNDO|REDO|PASTE|COPY|CUT" app/src/main/java/helium314/keyboard/keyboard/internal/keyboard_parser/floris/KeyCode.kt 2>/dev/null | head -n 28 || true
+            echo "--- performContextMenuAction / CLIPBOARD_COPY ---"
+            grep -rnE -C 2 "CLIPBOARD_SELECT_ALL|CLIPBOARD_COPY|performContextMenuAction" app/src/main/java/helium314/keyboard/latin/ 2>/dev/null | head -n 35 || true
+            echo '```'
+
+            echo "### 3. KEYBOARD THEME & ROUNDED KEYS"
+            echo '```kotlin'
+            echo "--- KeyboardTheme.kt (60-172) ---"
+            sed -n '60,172p' app/src/main/java/helium314/keyboard/keyboard/KeyboardTheme.kt 2>/dev/null || true
+            echo "--- rounded key drawables ---"
+            ls app/src/main/res/drawable/ | grep -iE "key_.*rounded|rounded.*key|btn_keyboard_key_rounded" | head -n 20 || true
+            echo "--- KeyboardIconsSet toolbar ---"
+            grep -rnE "ToolbarKey\.|NAME_TOOLBAR_KEY|emoji|clipboard|settings|voice|numpad|undo|redo" app/src/main/java/helium314/keyboard/keyboard/internal/KeyboardIconsSet.kt 2>/dev/null | head -n 25 || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
