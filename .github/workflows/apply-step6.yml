@@ -880,17 +880,15 @@ jobs:
 
           patch(
               "app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java",
-              "        SuggestedWordInfo autoCorrectionOrNull = mWordComposer.getAutoCorrectionOrNull();\n"
-              "        String stringToCommit = (autoCorrectionOrNull != null) ? autoCorrectionOrNull.getWord() : typedWord;\n"
-              "        commitChosenWord(settingsValues, stringToCommit, autoCorrectionOrNull, LastComposedWord.COMMIT_TYPE_DECIDED_WORD, separator);",
-              "        SuggestedWordInfo autoCorrectionOrNull = mWordComposer.getAutoCorrectionOrNull();\n"
-              "        String stringToCommit = (autoCorrectionOrNull != null) ? autoCorrectionOrNull.getWord() : typedWord;\n"
-              "        commitChosenWord(settingsValues, stringToCommit, autoCorrectionOrNull, LastComposedWord.COMMIT_TYPE_DECIDED_WORD, separator);\n"
+              "commitChosenWord(settingsValues, stringToCommit, autoCorrectionOrNull, LastComposedWord.COMMIT_TYPE_DECIDED_WORD, separator);",
+              "commitChosenWord(settingsValues, stringToCommit, autoCorrectionOrNull, LastComposedWord.COMMIT_TYPE_DECIDED_WORD, separator);\n"
               "        if (autoCorrectionOrNull != null && stringToCommit != null && typedWord != null && !stringToCommit.contentEquals(typedWord)) {\n"
               "            helium314.keyboard.latin.AudioAndHapticFeedbackManager.getInstance().performCategoryFeedback(helium314.keyboard.latin.SMBoardFeedbackHelper.CAT_AUTOCORRECT, null);\n"
               "        }",
               "CAT_AUTOCORRECT", "InputLogic autocorrect feedback"
           )
+
+          
 
           # ------------------------------------------------------------------
           # 6. Word Suggestions Bug Fix (SSV + SMBoardUiHelper + SMBoardMotionHelper)
