@@ -1,0 +1,42 @@
+name: Inspect Step 4B (Settings UI)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Inspect Compose settings & themes
+        run: |
+          {
+            echo "### 1. SETTINGS FILES & MAIN SCREEN"
+            echo '```kotlin'
+            find app/src/main/java/helium314/keyboard/settings -maxdepth 3 -type f | sort
+            echo "--- MainSettingsScreen.kt ---"
+            cat app/src/main/java/helium314/keyboard/settings/screens/MainSettingsScreen.kt 2>/dev/null || true
+            echo '```'
+
+            echo "### 2. NAVIGATION, ACTIVITY & THEME"
+            echo '```kotlin'
+            echo "--- SettingsDestination / Nav ---"
+            grep -rn "MainSettingsScreen\|object SettingsDestination\|fun SettingsNavHost" app/src/main/java/helium314/keyboard/settings/ | head -n 30 || true
+            head -n 90 app/src/main/java/helium314/keyboard/settings/SettingsDestination.kt 2>/dev/null || true
+            echo "--- SettingsActivity.kt (head 90) ---"
+            head -n 90 app/src/main/java/helium314/keyboard/settings/SettingsActivity.kt 2>/dev/null || true
+            echo "--- Theme.kt ---"
+            cat app/src/main/java/helium314/keyboard/settings/Theme.kt 2>/dev/null || true
+            echo '```'
+
+            echo "### 3. SM-BOARD PREFS & THEME PRESETS"
+            echo '```kotlin'
+            echo "--- SM-Board / Quick toggle prefs ---"
+            grep -nE "PREF_IPHONE|PREF_MYANMAR|PREF_ROUNDED|PREF_VIBRATE_ON|PREF_SOUND_ON|PREF_SPACE_BAR|SPACE_SWIPE|SWIPE" app/src/main/java/helium314/keyboard/latin/settings/Settings.java | head -n 30 || true
+            echo "--- Theme styles & colors ---"
+            grep -rnE "THEME_IOS|iOS|GLASS|Glass|STYLE_ROUNDED|PREF_THEME_COLORS" app/src/main/java/helium314/keyboard/keyboard/KeyboardTheme.kt app/src/main/java/helium314/keyboard/latin/common/ 2>/dev/null | head -n 45 || true
+            echo "--- Compose deps ---"
+            grep -nE "material-icons|compose" app/build.gradle.kts || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
