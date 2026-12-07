@@ -145,7 +145,7 @@ class KeyboardSwitcher private constructor() {
         inputView.keyboardView.setHardwareAcceleratedDrawingEnabled(isHardwareAcceleratedDrawingEnabled)
         inputView.keyboardView.setKeyboardActionListener(latinIME.mKeyboardActionListener)
         inputView.root.outlineProvider = insetsUpdater
-        SMBoardBottomBarHelper.setup(displayContext, latinIME, inputView.mainKeyboardFrame.iphoneBottomBar, inputView.mainKeyboardFrame.btnIphoneGlobe, inputView.mainKeyboardFrame.btnIphoneMic)
+        SMBoardBottomBarHelper.setup(displayContext, latinIME, inputView.mainKeyboardFrame.iphoneBottomBar, inputView.mainKeyboardFrame.btnIphoneGlobe, inputView.mainKeyboardFrame.btnIphoneMic, inputView.mainKeyboardFrame.voiceStatusText)
 
         prefs.registerOnSharedPreferenceChangeListener(inputView.suggestionStripView)
         PointerTracker.switchTo(inputView.keyboardView)

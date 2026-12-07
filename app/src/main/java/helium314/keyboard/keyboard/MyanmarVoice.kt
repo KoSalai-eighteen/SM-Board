@@ -1,0 +1,285 @@
+// SPDX-License-Identifier: MIT AND GPL-3.0-only
+package helium314.keyboard.keyboard
+
+import ai.onnxruntime.OnnxTensor
+import ai.onnxruntime.OrtEnvironment
+import ai.onnxruntime.OrtSession
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.ColorStateList
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.widget.ImageButton
+import android.widget.TextView
+import android.widget.Toast
+import androidx.core.content.ContextCompat
+import helium314.keyboard.latin.LatinIME
+import org.json.JSONObject
+import java.io.File
+import java.lang.ref.WeakReference
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.Collections
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.min
+import kotlin.math.sqrt
+
+object MyanmarVoiceEngine {
+    private val lock = Any()
+    private var opts: OrtSession.SessionOptions? = null
+    private var session: OrtSession? = null
+    private var vocab: HashMap<Int, String> = HashMap()
+
+    fun ensureLoaded(ctx: Context) {
+        if (session != null) return
+        synchronized(lock) {
+            if (session != null) return
+            val app = ctx.applicationContext
+            val dir = File(app.filesDir, "mspeech").apply { mkdirs() }
+            val model = File(dir, "freococo.onnx")
+            if (!model.exists() || model.length() < 1_000_000L) {
+                val tmp = File(dir, "freococo.onnx.tmp")
+                try {
+                    app.assets.open("mspeech/freococo.onnx").use { inp ->
+                        tmp.outputStream().use { out -> inp.copyTo(out, 65536) }
+                    }
+                } catch (_: Exception) {
+                    tmp.delete()
+                    throw IllegalStateException("freococo.onnx မတွေ့ပါ")
+                }
+                if (model.exists()) model.delete()
+                tmp.renameTo(model)
+            }
+            val vJson = app.assets.open("mspeech/vocab.json").bufferedReader().use { it.readText() }
+            val obj = JSONObject(vJson)
+            val map = HashMap<Int, String>(obj.length())
+            val it = obj.keys()
+            while (it.hasNext()) { val k = it.next(); map[obj.getInt(k)] = k }
+            vocab = map
+            val o = OrtSession.SessionOptions().apply { setIntraOpNumThreads(2) }
+            opts = o
+            session = OrtEnvironment.getEnvironment().createSession(model.absolutePath, o)
+        }
+    }
+
+    fun transcribe(ctx: Context, samples: FloatArray): String {
+        if (samples.size < 7200) throw IllegalArgumentException("စကားသံ တိုလွန်းပါတယ်")
+        ensureLoaded(ctx)
+        synchronized(lock) {
+            val s = session ?: throw IllegalStateException("အသံစနစ် ဖွင့်မရပါ")
+            val env = OrtEnvironment.getEnvironment()
+            val bb = ByteBuffer.allocateDirect(samples.size * 4).order(ByteOrder.nativeOrder())
+            val fb = bb.asFloatBuffer().apply { put(samples); rewind() }
+            val inp = OnnxTensor.createTensor(env, fb, longArrayOf(1L, samples.size.toLong()))
+            try {
+                val res = s.run(Collections.singletonMap("audio", inp), Collections.singleton("ids"))
+                try {
+                    val out = res.get(0) as OnnxTensor
+                    val sb = StringBuilder()
+                    var prev = -1L
+                    val lb = out.longBuffer
+                    if (lb != null) {
+                        while (lb.hasRemaining()) {
+                            val id = lb.get()
+                            if (id != prev && id != 0L) vocab[id.toInt()]?.let { sb.append(if (id == 1L) "\uFFFD" else it) }
+                            prev = id
+                        }
+                    } else {
+                        val ib = out.intBuffer
+                        while (ib != null && ib.hasRemaining()) {
+                            val id = ib.get().toLong()
+                            if (id != prev && id != 0L) vocab[id.toInt()]?.let { sb.append(if (id == 1L) "\uFFFD" else it) }
+                            prev = id
+                        }
+                    }
+                    return sb.toString()
+                } finally { res.close() }
+            } finally { inp.close() }
+        }
+    }
+
+    fun release() = synchronized(lock) {
+        runCatching { session?.close() }; session = null
+        runCatching { opts?.close() }; opts = null
+    }
+}
+
+object MyanmarVoiceController {
+    private const val RATE = 16000
+    private const val MAX_SAMPLES = RATE * 20
+    private const val VOICE_RMS = 0.008f
+    private const val IDLE = 0; private const val REC = 1; private const val WORK = 2
+
+    private val main = Handler(Looper.getMainLooper())
+    private val exec = Executors.newSingleThreadExecutor()
+    private val recording = AtomicBoolean(false)
+    private val manualStop = AtomicBoolean(false)
+    private val cancelled = AtomicBoolean(false)
+    private val busy = AtomicBoolean(false)
+    private val previewBusy = AtomicBoolean(false)
+
+    private var micRef: WeakReference<ImageButton>? = null
+    private var txtRef: WeakReference<TextView>? = null
+    private var imeRef: WeakReference<LatinIME>? = null
+    private var baseColor: Int = 0xFFFFFFFF.toInt()
+    private var uiState = IDLE
+    private var uiMsg = ""
+    private val clearTask = Runnable { setUi(IDLE, "") }
+
+    fun attachViews(mic: ImageButton, status: TextView, color: Int) {
+        micRef = WeakReference(mic); txtRef = WeakReference(status); baseColor = color
+        applyUi()
+    }
+
+    fun isRecording(): Boolean = recording.get()
+
+    @JvmStatic
+    fun toggle(ime: LatinIME) {
+        if (recording.get()) { manualStop.set(true); return }
+        if (busy.get()) return
+        if (ContextCompat.checkSelfPermission(ime, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            try {
+                ime.startActivity(Intent(ime, VoicePermissionActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (_: Exception) {
+                Toast.makeText(ime, "Settings > SM-Board > Permissions မှာ Microphone ဖွင့်ပေးပါ", Toast.LENGTH_LONG).show()
+            }
+            return
+        }
+        start(ime)
+    }
+
+    @JvmStatic
+    fun cancelRecording() {
+        if (recording.get() || busy.get()) {
+            cancelled.set(true); manualStop.set(true); setUi(IDLE, "")
+        }
+    }
+
+    @JvmStatic
+    fun release() { cancelRecording(); exec.execute { MyanmarVoiceEngine.release() } }
+
+    @SuppressLint("MissingPermission")
+    private fun start(ime: LatinIME) {
+        val app = ime.applicationContext
+        imeRef = WeakReference(ime)
+        recording.set(true); manualStop.set(false); cancelled.set(false)
+        setUi(REC, "● နားထောင်နေပါတယ်...")
+        exec.execute { runCatching { MyanmarVoiceEngine.ensureLoaded(app) } }
+        Thread({
+            val minBuf = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+            if (minBuf <= 0) { recording.set(false); flash("Mic ဖွင့်၍ မရပါ"); return@Thread }
+            val bufBytes = maxOf(minBuf * 2, 4096)
+            var rec = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, bufBytes)
+            if (rec.state != AudioRecord.STATE_INITIALIZED) {
+                rec.release()
+                rec = AudioRecord(MediaRecorder.AudioSource.MIC, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, bufBytes)
+            }
+            if (rec.state != AudioRecord.STATE_INITIALIZED) {
+                rec.release(); recording.set(false); flash("Mic ဖွင့်၍ မရပါ"); return@Thread
+            }
+            val samples = FloatArray(MAX_SAMPLES)
+            val chunk = ShortArray(1024)
+            var count = 0; var heard = false; var sil = 0; var wait = 0; var ticks = 0
+            try {
+                rec.startRecording()
+                while (recording.get() && !manualStop.get() && !cancelled.get() && count < MAX_SAMPLES) {
+                    val n = rec.read(chunk, 0, min(chunk.size, MAX_SAMPLES - count))
+                    if (n <= 0) continue
+                    var sum = 0.0
+                    for (i in 0 until n) {
+                        val f = chunk[i] / 32768f
+                        samples[count + i] = f; sum += f * f
+                    }
+                    count += n; ticks++
+                    val rms = sqrt(sum / n).toFloat()
+                    if (rms > VOICE_RMS) { heard = true; sil = 0 }
+                    else if (heard) { sil += n; if (sil >= (RATE * 1.8f).toInt()) break }
+                    else { wait += n; if (wait >= RATE * 6) break }
+                    if (ticks % 2 == 0) pulse(rms)
+                    if (heard && ticks % 24 == 0 && count >= 8000 && previewBusy.compareAndSet(false, true)) {
+                        val snap = samples.copyOf(count)
+                        exec.execute {
+                            try {
+                                val p = MyanmarVoiceEngine.transcribe(app, snap)
+                                if (recording.get() && !cancelled.get() && p.isNotEmpty()) setUi(REC, "● $p")
+                            } catch (_: Throwable) { } finally { previewBusy.set(false) }
+                        }
+                    }
+                }
+            } finally {
+                runCatching { rec.stop() }; runCatching { rec.release() }; recording.set(false)
+            }
+            if (cancelled.get()) { setUi(IDLE, ""); return@Thread }
+            if (!heard && !manualStop.get()) { flash("စကားသံ မကြားရပါ"); return@Thread }
+            if (count < 7200) { flash("စကားသံ တိုလွန်းပါတယ်"); return@Thread }
+            busy.set(true); setUi(WORK, "စာပြောင်းနေပါတယ်...")
+            val audio = samples.copyOf(count)
+            exec.execute {
+                try {
+                    val text = MyanmarVoiceEngine.transcribe(app, audio).trim()
+                    main.post {
+                        busy.set(false)
+                        if (!cancelled.get() && text.isNotEmpty()) { imeRef?.get()?.onTextInput(text); setUi(IDLE, "") }
+                        else if (!cancelled.get()) flash("စကားသံ မကြားရပါ")
+                    }
+                } catch (t: Throwable) {
+                    main.post { busy.set(false); flash(t.message?.take(44) ?: "အသံပြောင်းမရပါ") }
+                }
+            }
+        }, "smboard-mic").start()
+    }
+
+    private fun pulse(rms: Float) = main.post {
+        val m = micRef?.get() ?: return@post
+        if (uiState != REC) return@post
+        val s = 1f + min(0.26f, rms * 2.5f)
+        m.scaleX = s; m.scaleY = s
+    }
+
+    private fun flash(msg: String) = main.post {
+        setUi(IDLE, msg); main.removeCallbacks(clearTask); main.postDelayed(clearTask, 2300)
+    }
+
+    private fun setUi(state: Int, msg: String) = main.post {
+        main.removeCallbacks(clearTask); uiState = state; uiMsg = msg; applyUi()
+    }
+
+    private fun applyUi() {
+        val m = micRef?.get(); val t = txtRef?.get()
+        val c = when (uiState) { REC -> 0xFFFF3B30.toInt(); WORK -> 0xFF0A84FF.toInt(); else -> baseColor }
+        if (m != null) {
+            m.imageTintList = ColorStateList.valueOf(c)
+            m.alpha = if (uiState == IDLE) 0.85f else 1f
+            if (uiState != REC) { m.scaleX = 1f; m.scaleY = 1f }
+        }
+        if (t != null) {
+            t.text = uiMsg
+            t.setTextColor(if (uiState == REC) 0xFFFF3B30.toInt() else baseColor)
+            t.alpha = if (uiMsg.isEmpty()) 0f else 0.9f
+        }
+    }
+}
+
+class VoicePermissionActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= 23) requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 101)
+        else finish()
+    }
+    override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, res: IntArray) {
+        val ok = res.isNotEmpty() && res[0] == PackageManager.PERMISSION_GRANTED
+        val msg = if (ok) "Microphone ရပါပြီ — 🎙️ ပြန်နှိပ်ပြီး ပြောပါ" else "Settings မှာ Microphone ခွင့်ပြုပေးပါ"
+        Toast.makeText(this, msg, if (ok) Toast.LENGTH_SHORT else Toast.LENGTH_LONG).show()
+        finish()
+    }
+}

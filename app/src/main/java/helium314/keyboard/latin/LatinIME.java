@@ -618,6 +618,7 @@ public class LatinIME extends InputMethodService implements
         mDictionaryFacilitator.closeDictionaries();
         mSettings.onDestroy();
         mReceiver.unregisterAll(this);
+        helium314.keyboard.keyboard.MyanmarVoiceController.release();
         mStatsUtilsManager.onDestroy(this /* context */);
         super.onDestroy();
         mHandler.removeCallbacksAndMessages(null);
@@ -711,6 +712,7 @@ public class LatinIME extends InputMethodService implements
         mHandler.onFinishInputView(finishingInput);
         mStatsUtilsManager.onFinishInputView();
         mGestureConsumer = GestureConsumer.NULL_GESTURE_CONSUMER;
+        helium314.keyboard.keyboard.MyanmarVoiceController.cancelRecording();
         BackgroundGatheringCache.saveOrClear(this);
     }
 
@@ -1202,6 +1204,8 @@ public class LatinIME extends InputMethodService implements
     }
 
     // called when language switch key is pressed (either the keyboard key, or long-press comma)
+    public void switchToExternalVoiceIme() { mRichImm.switchToShortcutIme(this); }
+
     public void switchToNextSubtype() {
         final boolean switchSubtype = mSettings.getCurrent().mLanguageSwitchKeyToOtherSubtypes;
         final boolean switchIme = mSettings.getCurrent().mLanguageSwitchKeyToOtherImes;
@@ -1244,7 +1248,7 @@ public class LatinIME extends InputMethodService implements
     // completely replace #onCodeInput.
     public void onEvent(@NonNull final Event event) {
         if (KeyCode.VOICE_INPUT == event.getKeyCode()) {
-            mRichImm.switchToShortcutIme(this);
+            helium314.keyboard.keyboard.MyanmarVoiceController.toggle(this);
         }
         InputTransaction completeInputTransaction =
                 mInputLogic.onCodeInput(mSettings.getCurrent(), event, mKeyboardSwitcher.getKeyboardCapsMode(), mHandler);
