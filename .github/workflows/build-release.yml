@@ -34,7 +34,7 @@ jobs:
 
       - name: Build Signed Release APK
         run: |
-          ./gradlew assembleRelease \
+          ./gradlew assembleRelease --stacktrace -Dorg.gradle.jvmargs=-Xmx4g \
             -Pandroid.injected.signing.store.file="${{ github.workspace }}/release.keystore" \
             -Pandroid.injected.signing.store.password="${{ secrets.SMBOARD_KEYSTORE_PASSWORD }}" \
             -Pandroid.injected.signing.key.alias="${{ secrets.SMBOARD_KEY_ALIAS }}" \
