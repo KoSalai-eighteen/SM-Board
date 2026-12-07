@@ -31,6 +31,7 @@ import androidx.core.view.doOnNextLayout
 import androidx.core.view.isVisible
 import helium314.keyboard.event.HapticEvent
 import helium314.keyboard.keyboard.KeyboardSwitcher
+import helium314.keyboard.keyboard.SMBoardUiHelper
 import helium314.keyboard.keyboard.internal.KeyboardIconsSet
 import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode
 import helium314.keyboard.latin.AudioAndHapticFeedbackManager
@@ -101,6 +102,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
             colors.setBackground(word, ColorType.STRIP_BACKGROUND)
             wordViews.add(word)
             val divider = inflater.inflate(R.layout.suggestion_divider, null)
+            divider.alpha = 0.25f; divider.scaleY = 0.48f
             dividerViews.add(divider)
             val info = TextView(context, null, R.attr.suggestionWordStyle)
             info.setTextColor(colors.get(ColorType.KEY_TEXT))
@@ -118,7 +120,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
     private val suggestionsStrip: ViewGroup = findViewById(R.id.suggestions_strip)
     private val toolbarExpandKey = findViewById<ImageButton>(R.id.suggestions_strip_toolbar_key)
     private val incognitoIcon = KeyboardIconsSet.instance.getNewDrawable(ToolbarKey.INCOGNITO.name, context)
-    private val toolbarArrowIcon = KeyboardIconsSet.instance.getNewDrawable(KeyboardIconsSet.NAME_TOOLBAR_KEY, context)
+    private val toolbarArrowIcon = androidx.core.content.ContextCompat.getDrawable(context, R.drawable.ic_smboard_toolbar_more)?.mutate() ?: KeyboardIconsSet.instance.getNewDrawable(KeyboardIconsSet.NAME_TOOLBAR_KEY, context)
     private val defaultToolbarBackground: Drawable = toolbarExpandKey.background
     private val enabledToolKeyBackground = GradientDrawable()
     private var direction = 1 // 1 if LTR, -1 if RTL
@@ -155,8 +157,9 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         // toolbar keys setup (no need to hide them any more when locked, because then suggestion strip is gone anyway
         for (key in getEnabledToolbarKeys(context.prefs())) {
             val button = createToolbarKey(context, key)
-            button.layoutParams = toolbarKeyLayoutParams
+            button.layoutParams = LinearLayout.LayoutParams(toolbarKeyLayoutParams.width, toolbarKeyLayoutParams.height)
             setupKey(button, colors)
+            SMBoardUiHelper.styleToolbarKey(button, colors)
             toolbar.addView(button)
         }
         for (pinnedKey in getPinnedToolbarKeys(context.prefs())) {
@@ -168,13 +171,10 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
             if (pinnedKeyInToolbar != null && Settings.getValues().mQuickPinToolbarKeys)
                 pinnedKeyInToolbar.background = enabledToolKeyBackground
         }
-        toolbarContainer.doOnNextLayout {
-            // set min with of the toolbar so the weight of the toolbar keys actually does something
-            // todo: results in requestLayout() improperly called by android.widget.LinearLayout during layout: running second layout pass
-            toolbar.minimumWidth = toolbarContainer.width
-        }
-
+        SMBoardUiHelper.attachToolbarLayout(toolbarContainer, toolbar)
         updateKeys()
+        if (mToolbarMode == ToolbarMode.EXPANDABLE && SMBoardUiHelper.shouldAutoShowToolbar(context)) setToolbarVisibility(true)
+        SMBoardUiHelper.styleToolbarExpandKey(toolbarExpandKey, colors, false)
     }
 
     private lateinit var listener: Listener
@@ -236,7 +236,9 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
             }
         }
 
-        toolbarExpandKey.scaleX = (if (toolbarVisible) -1f else 1f) * direction
+        toolbarExpandKey.scaleX = 1f
+        if (toolbarVisible) toolbarContainer.scrollTo(0, 0)
+        SMBoardUiHelper.styleToolbarExpandKey(toolbarExpandKey, Settings.getValues().mColors, toolbarVisible && suggestionsStrip.childCount > 0)
     }
 
     fun setSuggestions(suggestions: SuggestedWords, isRtlLanguage: Boolean) {
@@ -248,6 +250,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         )
         isExternalSuggestionVisible = false
         updateKeys()
+        SMBoardUiHelper.onSuggestionsUpdated(context, toolbarExpandKey, Settings.getValues().mColors, suggestedWords.isEmpty(), isExternalSuggestionVisible, toolbarContainer.visibility == VISIBLE) { setToolbarVisibility(it) }
     }
 
     fun setExternalSuggestionView(view: View?, addCloseButton: Boolean) {
@@ -334,7 +337,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         }
         AudioAndHapticFeedbackManager.getInstance().performHapticAndAudioFeedback(KeyCode.NOT_SPECIFIED, this, HapticEvent.KEY_PRESS)
         if (view === toolbarExpandKey) {
-            setToolbarVisibility(toolbarContainer.visibility != VISIBLE)
+            SMBoardUiHelper.onClickMoreKey(toolbarContainer, toolbar, toolbarExpandKey, !(suggestedWords.isEmpty()), Settings.getValues().mColors) { setToolbarVisibility(it) }
         }
 
         // tag for word views is set in SuggestionStripLayoutHelper (setupWordViewsTextAndColor, layoutPunctuationSuggestions)

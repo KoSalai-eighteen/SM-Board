@@ -95,6 +95,7 @@ public final class Settings implements SharedPreferences.OnSharedPreferenceChang
     public static final String PREF_SHOW_EMOJI_KEY = "show_emoji_key";
     public static final String PREF_IPHONE_BOTTOM_BAR = "smboard_iphone_bottom_bar";
     public static final String PREF_MYANMAR_4ROW = "smboard_myanmar_4row";
+    public static final String PREF_ROUNDED_CORNERS = "smboard_rounded_corners";
     public static final String PREF_SHOW_DPAD_KEY = "show_dpad_key";
    public static final String PREF_VARIABLE_TOOLBAR_DIRECTION = "var_toolbar_direction";
     public static final String PREF_ADDITIONAL_SUBTYPES = "additional_subtypes";

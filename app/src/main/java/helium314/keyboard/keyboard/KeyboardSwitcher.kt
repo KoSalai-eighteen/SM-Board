@@ -146,6 +146,7 @@ class KeyboardSwitcher private constructor() {
         inputView.keyboardView.setKeyboardActionListener(latinIME.mKeyboardActionListener)
         inputView.root.outlineProvider = insetsUpdater
         SMBoardBottomBarHelper.setup(displayContext, latinIME, inputView.mainKeyboardFrame.iphoneBottomBar, inputView.mainKeyboardFrame.btnIphoneGlobe, inputView.mainKeyboardFrame.btnIphoneMic, inputView.mainKeyboardFrame.voiceStatusText)
+        SMBoardUiHelper.applyRoundedFrame(displayContext, latinIME, inputView.mainKeyboardFrame.root, inputView.stripContainer, Settings.getValues().mIsFloatingKeyboard)
 
         prefs.registerOnSharedPreferenceChangeListener(inputView.suggestionStripView)
         PointerTracker.switchTo(inputView.keyboardView)
@@ -644,6 +645,7 @@ class KeyboardSwitcher private constructor() {
             if (enabled) FloatingKeyboardUtils.setFloating(inputView.root)
             else FloatingKeyboardUtils.disableFloating(inputView.root)
             SMBoardBottomBarHelper.updateVisibility(themeContext, latinIME, inputView.mainKeyboardFrame.iphoneBottomBar, enabled)
+            SMBoardUiHelper.applyRoundedFrame(themeContext, latinIME, inputView.mainKeyboardFrame.root, inputView.stripContainer, enabled)
             setBackgroundGatheringIndicatorPosition()
         }
 

@@ -263,11 +263,7 @@ object MyanmarVoiceController {
             m.alpha = if (uiState == IDLE) 0.85f else 1f
             if (uiState != REC) { m.scaleX = 1f; m.scaleY = 1f }
         }
-        if (t != null) {
-            t.text = uiMsg
-            t.setTextColor(if (uiState == REC) 0xFFFF3B30.toInt() else baseColor)
-            t.alpha = if (uiMsg.isEmpty()) 0f else 0.9f
-        }
+        if (t != null) SMBoardUiHelper.applyVoicePill(t, uiState, baseColor, uiMsg)
     }
 }
 

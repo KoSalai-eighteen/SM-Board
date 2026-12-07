@@ -131,7 +131,7 @@ enum class ToolbarMode {
 val toolbarKeyStrings = entries.associateWithTo(EnumMap(ToolbarKey::class.java)) { it.toString().lowercase(Locale.US) }
 
 val defaultToolbarPref by lazy {
-    val default = listOf(CLIPBOARD, EMOJI, UNDO, REDO, COPY, PASTE, SELECT_WORD, SETTINGS, VOICE, NUMPAD, ONE_HANDED)
+    val default = listOf(EMOJI, CLIPBOARD, NUMPAD, UNDO, REDO, SETTINGS, COPY, PASTE, SELECT_WORD, ONE_HANDED, FLOATING, VOICE)
     val others = entries.filterNot { it in default || it == CLOSE_HISTORY }
     default.joinToString(Separators.ENTRY) { it.name + Separators.KV + true } + Separators.ENTRY +
             others.joinToString(Separators.ENTRY) { it.name + Separators.KV + false }
