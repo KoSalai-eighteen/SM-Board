@@ -103,7 +103,7 @@ import helium314.keyboard.latin.SMBoardFeedbackHelper
         onClickLayouts: () -> Unit,
         onClickDictionaries: () -> Unit,
         onClickVibrationSound: () -> Unit = {},
-        onClickBack: () -> Unit,
+        onClickBack: () -> Unit = {},
     ) {
         val ctx = LocalContext.current
         val prefs = remember(ctx) { ctx.prefs() }
