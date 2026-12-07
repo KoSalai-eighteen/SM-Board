@@ -1,5 +1,7 @@
 package helium314.keyboard.latin.utils
 import helium314.keyboard.latin.settings.Settings
+import helium314.keyboard.latin.settings.Defaults
+
 
 import android.content.Context
 import helium314.keyboard.keyboard.internal.keyboard_parser.LocaleKeyboardInfos
