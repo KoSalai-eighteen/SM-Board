@@ -1,0 +1,52 @@
+name: Inspect Step 5 (Keypress Motion)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Inspect KeyboardView drawing & touch hooks
+        run: |
+          {
+            echo "### 1. KEYBOARD VIEW FILES & METHODS"
+            echo '```'
+            ls app/src/main/java/helium314/keyboard/keyboard/ | grep -iE "KeyboardView|Key\.|PointerTracker|Drawing" || true
+            KV=$(ls app/src/main/java/helium314/keyboard/keyboard/KeyboardView.* 2>/dev/null | head -n 1)
+            MKV=$(ls app/src/main/java/helium314/keyboard/keyboard/MainKeyboardView.* 2>/dev/null | head -n 1)
+            echo "KV=$KV"
+            echo "MKV=$MKV"
+            grep -nE "onDraw\(|onDrawKey|onBufferDraw|mOffscreenBuffer|invalidateKey|drawKey" "$KV" 2>/dev/null | head -n 40 || true
+            echo '```'
+
+            echo "### 2. KEYBOARD VIEW DRAW BODY"
+            echo '```java'
+            KV=$(ls app/src/main/java/helium314/keyboard/keyboard/KeyboardView.* 2>/dev/null | head -n 1)
+            LINE=$(grep -n "onDraw(" "$KV" | head -n 1 | cut -d: -f1)
+            if [ -n "$LINE" ]; then
+              sed -n "${LINE},$((LINE+90))p" "$KV"
+            fi
+            echo "--- onDrawKey ---"
+            LINE2=$(grep -nE "(void|fun) onDrawKey\(" "$KV" | head -n 1 | cut -d: -f1)
+            if [ -n "$LINE2" ]; then
+              sed -n "${LINE2},$((LINE2+50))p" "$KV"
+            fi
+            echo '```'
+
+            echo "### 3. PRESS HOOKS & TOUCH EVENTS"
+            echo '```java'
+            MKV=$(ls app/src/main/java/helium314/keyboard/keyboard/MainKeyboardView.* 2>/dev/null | head -n 1)
+            grep -nE "onTouchEvent|processMotionEvent|onPressKey|showKeyPreview|ACTION_POINTER_DOWN|getPointerCount|invalidateKey" "$MKV" 2>/dev/null | head -n 35 || true
+            echo "--- touch body ---"
+            TLINE=$(grep -nE "onTouchEvent\(|processMotionEvent\(" "$MKV" | head -n 1 | cut -d: -f1)
+            if [ -n "$TLINE" ]; then
+              sed -n "${TLINE},$((TLINE+35))p" "$MKV"
+            fi
+            echo "--- Key coords ---"
+            KF=$(ls app/src/main/java/helium314/keyboard/keyboard/Key.* 2>/dev/null | head -n 1)
+            grep -nE "getDrawX|getDrawY|getDrawWidth|getWidth|getHeight|val x|val y|mPressed|isPressed" "$KF" 2>/dev/null | head -n 20 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
