@@ -1,4 +1,4 @@
-name: Inspect Step 6 (Sound & Suggestions)
+name: Inspect Step 6 Part 2
 
 on:
   workflow_dispatch:
@@ -9,44 +9,46 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Inspect suggestions strip & audio/haptic manager
+      - name: Inspect onClick, MainSettingsScreen & feedback hooks
         run: |
           {
-            echo "### 1. WORD SUGGESTIONS & STRIP"
+            echo "### 1. SUGGESTIONS CLICK & DEFAULTS"
             echo '```kotlin'
-            echo "--- suggestions_strip.xml diff ---"
-            PREV=$(git log --format=%H -n 3 -- app/src/main/res/layout/suggestions_strip.xml | tail -n 1)
-            [ -n "$PREV" ] && git diff "$PREV" HEAD -- app/src/main/res/layout/suggestions_strip.xml || true
-            echo "--- SuggestionStripView key methods ---"
             SSV="app/src/main/java/helium314/keyboard/latin/suggestions/SuggestionStripView.kt"
-            grep -nE "fun setSuggestions|fun setToolbarVisibility|fun updateVisibility|fun clear\(|override fun onClick|toolbarExpandKey\.setOnClickListener" "$SSV" || true
-            SL=$(grep -n "fun setSuggestions(" "$SSV" | head -n 1 | cut -d: -f1)
-            if [ -n "$SL" ]; then sed -n "${SL},$((SL+42))p" "$SSV"; fi
-            TL=$(grep -n "fun setToolbarVisibility(" "$SSV" | head -n 1 | cut -d: -f1)
-            if [ -n "$TL" ]; then sed -n "${TL},$((TL+32))p" "$SSV"; fi
-            echo "--- SMBoardUiHelper.kt ---"
-            nl -ba app/src/main/java/helium314/keyboard/keyboard/SMBoardUiHelper.kt 2>/dev/null || true
+            echo "--- SSV onClick (345-395) ---"
+            sed -n '345,395p' "$SSV" || true
+            echo "--- SSV clear & updateKeys (495-548) ---"
+            sed -n '495,548p' "$SSV" || true
+            echo "--- Defaults toolbar/suggestions ---"
+            grep -nE "TOOLBAR_MODE|AUTO_HIDE_TOOLBAR|AUTO_SHOW_TOOLBAR|SHOW_SUGGESTIONS|AUTO_CORRECTION" app/src/main/java/helium314/keyboard/latin/settings/Defaults.kt || true
             echo '```'
 
-            echo "### 2. AUDIO & HAPTIC MANAGER"
-            echo '```java'
-            AF=$(find app/src/main/java/helium314/keyboard -iname "*AudioAndHaptic*" | head -n 1)
-            echo "FILE: $AF"
-            nl -ba "$AF" 2>/dev/null || true
-            HF=$(find app/src/main/java/helium314/keyboard -iname "HapticEvent.*" | head -n 1)
-            echo "FILE: $HF"
-            cat "$HF" 2>/dev/null || true
-            echo '```'
-
-            echo "### 3. PREFS, CALL SITES & NAV"
+            echo "### 2. MAIN SETTINGS & ACTIVITY"
             echo '```kotlin'
-            echo "--- res/raw ---"
-            ls -la app/src/main/res/raw 2>/dev/null || echo "NO RAW DIR"
-            echo "--- Sound/Vibration prefs ---"
-            grep -nE "VIBRAT|SOUND|VOLUME|HAPTIC" app/src/main/java/helium314/keyboard/latin/settings/Settings.java app/src/main/java/helium314/keyboard/latin/settings/Defaults.kt | head -n 35 || true
-            echo "--- Feedback call sites ---"
-            grep -rn "performHapticAndAudioFeedback\|performAudioFeedback\|performHapticFeedback" app/src/main/java/helium314/keyboard/ | head -n 40 || true
-            echo "--- SettingsNavHost (115-175) ---"
-            sed -n '115,175p' app/src/main/java/helium314/keyboard/settings/SettingsNavHost.kt 2>/dev/null || true
+            MS="app/src/main/java/helium314/keyboard/settings/screens/MainSettingsScreen.kt"
+            echo "--- MS header (1-60) ---"
+            sed -n '1,60p' "$MS" || true
+            echo "--- MS states (80-128) ---"
+            sed -n '80,128p' "$MS" || true
+            echo "--- MS Typing UI ---"
+            TL=$(grep -nE "TYPING|Auto iOS Toolbar|Word Suggestions" "$MS" | head -n 1 | cut -d: -f1)
+            if [ -n "$TL" ]; then
+              START=$((TL>3 ? TL-3 : 1))
+              sed -n "${START},$((TL+78))p" "$MS" || true
+            fi
+            echo "--- SettingsActivity & compose dep ---"
+            grep -nE "class SettingsActivity" app/src/main/java/helium314/keyboard/settings/SettingsActivity.kt || true
+            grep -nE "activity-compose|activity\.compose" app/build.gradle* gradle/libs.versions.toml 2>/dev/null || true
+            echo '```'
+
+            echo "### 3. FEEDBACK & AUTOCORRECT HOOKS"
+            echo '```java'
+            echo "--- LatinIME (1475-1515) ---"
+            sed -n '1475,1515p' app/src/main/java/helium314/keyboard/latin/LatinIME.java || true
+            echo "--- KeyboardActionListenerImpl ---"
+            KAL="app/src/main/java/helium314/keyboard/keyboard/KeyboardActionListenerImpl.kt"
+            sed -n '55,72p;185,205p;385,415p' "$KAL" || true
+            echo "--- InputLogic autocorrect ---"
+            grep -nE "performAutoCorrection|isAutoCorrect|autoCorrect|commitChosenWord|revertCommit" app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java | head -n 22 || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
