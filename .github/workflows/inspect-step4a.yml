@@ -1,0 +1,51 @@
+name: Inspect Step 4A (Keyboard UI)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Inspect toolbar, strip, colors & bottom bar icons
+        run: |
+          {
+            echo "### 1. STRIP LAYOUTS & BOTTOM BAR ICONS"
+            echo '```xml'
+            echo "--- strip_container.xml ---"
+            cat app/src/main/res/layout/strip_container.xml 2>/dev/null || true
+            echo "--- suggestions_strip.xml ---"
+            cat app/src/main/res/layout/suggestions_strip.xml 2>/dev/null || true
+            echo "--- suggestion_divider.xml ---"
+            cat app/src/main/res/layout/suggestion_divider.xml 2>/dev/null || true
+            echo "--- sym_keyboard_language_switch_lxx.xml ---"
+            cat app/src/main/res/drawable/sym_keyboard_language_switch_lxx.xml 2>/dev/null || true
+            echo "--- sym_keyboard_voice_rounded.xml ---"
+            cat app/src/main/res/drawable/sym_keyboard_voice_rounded.xml 2>/dev/null || true
+            echo "--- toolbar/more drawables ---"
+            ls app/src/main/res/drawable/ | grep -iE "more|dot|toolbar|expand|chevron|close|arrow_right|menu" | head -n 30 || true
+            echo '```'
+
+            echo "### 2. SUGGESTION STRIP VIEW"
+            echo '```kotlin'
+            ls app/src/main/java/helium314/keyboard/latin/suggestions/ 2>/dev/null || true
+            echo "--- SuggestionStripView.kt (1-115) ---"
+            sed -n '1,115p' app/src/main/java/helium314/keyboard/latin/suggestions/SuggestionStripView.kt 2>/dev/null || true
+            echo "--- SuggestionStripView.kt toolbar hooks ---"
+            grep -nE "fun |toolbarMode|ToolbarMode|toolbarExpandKey|pinnedKeys|toolbarContainer|setToolbarVisibility|setSuggestions|isToolbarOpen" app/src/main/java/helium314/keyboard/latin/suggestions/SuggestionStripView.kt 2>/dev/null | head -n 55 || true
+            echo '```'
+
+            echo "### 3. COLORS, WINDOW & APPEARANCE SCREEN"
+            echo '```kotlin'
+            echo "--- Colors.kt setBackground ---"
+            grep -n -A 22 "fun setBackground(" app/src/main/java/helium314/keyboard/latin/common/Colors.kt 2>/dev/null | head -n 45 || true
+            echo "--- LatinIME window & navbar ---"
+            grep -nE -C 4 "onConfigureWindow|updateNavigationBar|setBackgroundDrawable|getWindow\(" app/src/main/java/helium314/keyboard/latin/LatinIME.java 2>/dev/null | head -n 40 || true
+            echo "--- Defaults.kt toolbar (172-188) ---"
+            sed -n '172,188p' app/src/main/java/helium314/keyboard/latin/settings/Defaults.kt 2>/dev/null || true
+            echo "--- AppearanceScreen.kt prefs ---"
+            grep -nE "Settings\.PREF_|Setting\(" app/src/main/java/helium314/keyboard/settings/screens/AppearanceScreen.kt 2>/dev/null | head -n 40 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
