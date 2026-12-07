@@ -148,7 +148,7 @@ fun VibrationSoundScreen(onClickBack: () -> Unit) {
         statusMsg = if (!ok) "ဖုန်း Silent / Vibrate ဖြစ်နေ၍ အသံမထွက်ပါ" else null
     }
 
-    Surface(modifier = Modifier.fillMaxSize(), color = p.bg) {
+    Surface(modifier = Modifier.fillMaxSize(), color = if (dark) Color(0xFF000000) else Color(0xFFF2F2F7)) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -506,7 +506,7 @@ fun VibrationSoundScreen(onClickBack: () -> Unit) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 16.dp, end = 12.dp, vertical = 10.dp),
+                            .padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
