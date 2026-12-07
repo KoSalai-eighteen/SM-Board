@@ -1,0 +1,45 @@
+name: Inspect Fix & Voice Typing
+
+on:
+  workflow_dispatch:
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Inspect 4-row flags, voice hook & Myanmar ASR
+        run: |
+          git clone --depth 1 https://github.com/eimg/mspeech.git /tmp/mspeech 2>/dev/null || true
+          {
+            echo "### 1. 4-ROW FONT FLAGS & VOICE HOOK"
+            echo '```kotlin'
+            echo "--- Key.LABEL_FLAGS ---"
+            grep -n "LABEL_FLAGS_" app/src/main/java/helium314/keyboard/keyboard/Key.* 2>/dev/null | head -n 30 || true
+            echo "--- multi_text_key parser ---"
+            grep -rn -C 6 "multi_text_key" app/src/main/java/helium314/keyboard/ | head -n 35 || true
+            echo "--- FOLLOW_KEY_LETTER / AUTO_X_SCALE ---"
+            grep -rn -C 3 "FOLLOW_KEY_LETTER\|AUTO_X_SCALE" app/src/main/java/helium314/keyboard/keyboard/ | head -n 25 || true
+            echo "--- VOICE_INPUT handling ---"
+            grep -rn -C 4 "VOICE_INPUT\|switchToShortcutIme" app/src/main/java/helium314/keyboard/ | head -n 30 || true
+            echo '```'
+
+            echo "### 2. GRADLE, MANIFEST & PREP WORKFLOW"
+            echo '```'
+            echo "--- prep-phase45.yml (head 25) ---"
+            head -n 25 .github/workflows/prep-phase45.yml 2>/dev/null || true
+            echo "--- AndroidManifest permissions ---"
+            grep -n "uses-permission" app/src/main/AndroidManifest.xml || true
+            echo "--- build.gradle.kts ---"
+            grep -n -E "minSdk|targetSdk|compileSdk|abiFilters|splits|onnx|sherpa|implementation\(" app/build.gradle.kts | head -n 45 || true
+            echo '```'
+
+            echo "### 3. FREOCOCO ONNX & MSPEECH REPO"
+            echo '```'
+            echo "--- HF thura2/freococo-myanmar-asr-onnx ---"
+            curl -s "[https://huggingface.co/api/models/thura2/freococo-myanmar-asr-onnx?blobs=true](https://huggingface.co/api/models/thura2/freococo-myanmar-asr-onnx?blobs=true)" | python3 -c 'import json,sys; d=json.load(sys.stdin); [print(round((s.get("size") or 0)/1048576, 2), "MB", s.get("rfilename")) for s in d.get("siblings",[])]' || true
+            echo "--- eimg/mspeech files ---"
+            find /tmp/mspeech -maxdepth 3 -not -path '*/.*' -type f 2>/dev/null | sort | head -n 60 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
