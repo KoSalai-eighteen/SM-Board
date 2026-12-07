@@ -86,7 +86,18 @@
         "codePoints": [
           4143,
           4150
-        ]
+        ],
+        "labelFlags": 49280,
+        "popup": {
+          "relevant": [
+            {
+              "label": "4"
+            },
+            {
+              "label": "၄"
+            }
+          ]
+        }
       },
       "upper": {
         "label": "၄",
@@ -107,7 +118,18 @@
         "codePoints": [
           4145,
           4140
-        ]
+        ],
+        "labelFlags": 49280,
+        "popup": {
+          "relevant": [
+            {
+              "label": "5"
+            },
+            {
+              "label": "၅"
+            }
+          ]
+        }
       },
       "upper": {
         "label": "၅",
@@ -133,7 +155,8 @@
               "label": "၆"
             }
           ]
-        }
+        },
+        "labelFlags": 49152
       },
       "upper": {
         "label": "၆",
@@ -237,7 +260,8 @@
               "label": "၀"
             }
           ]
-        }
+        },
+        "labelFlags": 49152
       },
       "upper": {
         "label": "၀",
@@ -273,7 +297,8 @@
           4111,
           4153,
           4109
-        ]
+        ],
+        "labelFlags": 49280
       }
     },
     {
@@ -298,7 +323,8 @@
           4100,
           4154,
           4152
-        ]
+        ],
+        "labelFlags": 49280
       }
     },
     {
@@ -307,7 +333,8 @@
         "label": "အ"
       },
       "upper": {
-        "label": "ဤ"
+        "label": "ဤ",
+        "labelFlags": 49152
       }
     },
     {
@@ -316,7 +343,8 @@
         "label": "ပ"
       },
       "upper": {
-        "label": "၌"
+        "label": "၌",
+        "labelFlags": 49152
       }
     },
     {
@@ -334,7 +362,8 @@
         "label": "င"
       },
       "upper": {
-        "label": "၍"
+        "label": "၍",
+        "labelFlags": 49152
       }
     },
     {
@@ -343,7 +372,8 @@
         "label": "သ"
       },
       "upper": {
-        "label": "ဿ"
+        "label": "ဿ",
+        "labelFlags": 49152
       }
     },
     {
@@ -450,7 +480,8 @@
           4111,
           4153,
           4108
-        ]
+        ],
+        "labelFlags": 49280
       }
     }
   ],
@@ -515,7 +546,8 @@
         "label": "ာ"
       },
       "upper": {
-        "label": "ဦ"
+        "label": "ဦ",
+        "labelFlags": 49152
       }
     },
     {
@@ -524,7 +556,8 @@
         "label": "ယ"
       },
       "upper": {
-        "label": "ဧ"
+        "label": "ဧ",
+        "labelFlags": 49152
       }
     }
   ],
