@@ -29,6 +29,8 @@ jobs:
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
+      - name: Fetch Myanmar voice model
+        run: bash scripts/fetch-voice-model.sh
 
       - name: Build Signed Release APK
         run: |
