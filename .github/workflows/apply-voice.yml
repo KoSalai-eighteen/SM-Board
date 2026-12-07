@@ -312,7 +312,7 @@ jobs:
                                   val text = MyanmarVoiceEngine.transcribe(app, audio).trim()
                                   main.post {
                                       busy.set(false)
-                                      if (!cancelled.get() && text.isNotEmpty()) { imeRef.get()?.onTextInput(text); setUi(IDLE, "") }
+                                      if (!cancelled.get() && text.isNotEmpty()) { imeRef?.get()?.onTextInput(text); setUi(IDLE, "") }
                                       else if (!cancelled.get()) flash("စကားသံ မကြားရပါ")
                                   }
                               } catch (t: Throwable) {
@@ -473,11 +473,13 @@ jobs:
           patch(ime_p, "    public void switchToNextSubtype() {",
               "    public void switchToExternalVoiceIme() { mRichImm.switchToShortcutIme(this); }\n\n    public void switchToNextSubtype() {",
               "switchToExternalVoiceIme", "LatinIME external voice")
-          patch(ime_p, "        mGestureConsumer = GestureConsumer.NULL_GESTURE_CONSUMER;",
-              "        mGestureConsumer = GestureConsumer.NULL_GESTURE_CONSUMER;\n        helium314.keyboard.keyboard.MyanmarVoiceController.cancelRecording();",
+          patch(ime_p,
+              "        mStatsUtilsManager.onFinishInputView();\n        mGestureConsumer = GestureConsumer.NULL_GESTURE_CONSUMER;",
+              "        mStatsUtilsManager.onFinishInputView();\n        mGestureConsumer = GestureConsumer.NULL_GESTURE_CONSUMER;\n        helium314.keyboard.keyboard.MyanmarVoiceController.cancelRecording();",
               "MyanmarVoiceController.cancelRecording", "LatinIME onFinishInputView")
-          patch(ime_p, "        mReceiver.unregisterAll(this);",
-              "        mReceiver.unregisterAll(this);\n        helium314.keyboard.keyboard.MyanmarVoiceController.release();",
+          patch(ime_p,
+              "        mSettings.onDestroy();\n        mReceiver.unregisterAll(this);",
+              "        mSettings.onDestroy();\n        mReceiver.unregisterAll(this);\n        helium314.keyboard.keyboard.MyanmarVoiceController.release();",
               "MyanmarVoiceController.release", "LatinIME onDestroy")
           print("ALL VOICE PATCHES DONE.")
           PYEOF
