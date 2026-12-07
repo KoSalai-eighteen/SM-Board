@@ -24,6 +24,7 @@ import helium314.keyboard.latin.settings.SettingsValues;
  * complexity of settings and the like.
  */
 public final class AudioAndHapticFeedbackManager {
+    private Context mContext;
     private AudioManager mAudioManager;
     private Vibrator mVibrator;
 
@@ -47,8 +48,10 @@ public final class AudioAndHapticFeedbackManager {
     }
 
     private void initInternal(final Context context) {
+        mContext = context.getApplicationContext();
         mAudioManager = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
         mVibrator = (Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE);
+        SMBoardFeedbackHelper.preloadActive(mContext);
     }
 
     public void performHapticAndAudioFeedback(
@@ -56,8 +59,40 @@ public final class AudioAndHapticFeedbackManager {
         final View viewToPerformHapticFeedbackOn,
         final HapticEvent hapticEvent
     ) {
-        performHapticFeedback(viewToPerformHapticFeedbackOn, hapticEvent);
-        performAudioFeedback(code, hapticEvent);
+        performKeyFeedback(code, viewToPerformHapticFeedbackOn, hapticEvent, hapticEvent == HapticEvent.KEY_REPEAT);
+    }
+
+    public void performKeyFeedback(
+        final int code,
+        final View view,
+        final HapticEvent hapticEvent,
+        final boolean isRepeat
+    ) {
+        final int cat = SMBoardFeedbackHelper.classifyKey(code, hapticEvent, isRepeat);
+        performCategoryHaptic(cat, view, hapticEvent);
+        performCategoryAudio(cat, code, hapticEvent);
+    }
+
+    public void performCategoryFeedback(final int category, final View view) {
+        final HapticEvent ev = (category == SMBoardFeedbackHelper.CAT_LONG_PRESS)
+                ? HapticEvent.KEY_LONG_PRESS
+                : (category == SMBoardFeedbackHelper.CAT_SWIPE_DELETE ? HapticEvent.GESTURE_MOVE : HapticEvent.KEY_PRESS);
+        performCategoryHaptic(category, view, ev);
+        performCategoryAudio(category, KeyCode.NOT_SPECIFIED, ev);
+    }
+
+    private void performCategoryAudio(final int category, final int code, final HapticEvent hapticEvent) {
+        if (mAudioManager == null || mSettingsValues == null || !mSettingsValues.mSoundOn || mDoNotDisturb) return;
+        if (hapticEvent == HapticEvent.NO_HAPTICS) return;
+        if (mAudioManager.getRingerMode() != AudioManager.RINGER_MODE_NORMAL) return;
+        SMBoardFeedbackHelper.playSound(mContext, mAudioManager, category, code, mSettingsValues.mKeypressSoundVolume);
+    }
+
+    private void performCategoryHaptic(final int category, final View view, final HapticEvent hapticEvent) {
+        if (mSettingsValues == null || !mSettingsValues.mVibrateOn || (mDoNotDisturb && !mSettingsValues.mVibrateInDndMode)) return;
+        if (hapticEvent == HapticEvent.NO_HAPTICS) return;
+        if (!SMBoardFeedbackHelper.shouldVibrate(mContext, category)) return;
+        SMBoardFeedbackHelper.performVibration(mContext, mVibrator, view, hapticEvent, mSettingsValues.mKeypressVibrationDuration);
     }
 
     public boolean hasVibrator() {
@@ -99,28 +134,15 @@ public final class AudioAndHapticFeedbackManager {
     }
 
     public void performHapticFeedback(final View viewToPerformHapticFeedbackOn, final HapticEvent hapticEvent) {
-        if (!mSettingsValues.mVibrateOn || (mDoNotDisturb && !mSettingsValues.mVibrateInDndMode)) {
-            return;
-        }
-        if (hapticEvent == HapticEvent.NO_HAPTICS) {
-            // Avoid surprises with the handling of HapticFeedbackConstants.NO_HAPTICS
-            return;
-        }
-        if (hapticEvent.allowCustomDuration && mSettingsValues.mKeypressVibrationDuration >= 0) {
-            vibrate(mSettingsValues.mKeypressVibrationDuration);
-            return;
-        }
-        // Go ahead with the system default
-        if (viewToPerformHapticFeedbackOn != null) {
-            viewToPerformHapticFeedbackOn.performHapticFeedback(
-                    hapticEvent.feedbackConstant,
-                    HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
-        }
+        final int cat = SMBoardFeedbackHelper.classifyKey(KeyCode.NOT_SPECIFIED, hapticEvent, hapticEvent == HapticEvent.KEY_REPEAT);
+        performCategoryHaptic(cat, viewToPerformHapticFeedbackOn, hapticEvent);
     }
 
     public void onSettingsChanged(final SettingsValues settingsValues) {
         mSettingsValues = settingsValues;
         mSoundOn = reevaluateIfSoundIsOn();
+        SMBoardFeedbackHelper.invalidateCache();
+        SMBoardFeedbackHelper.preloadActive(mContext);
     }
 
     public void onRingerModeChanged(boolean doNotDisturb) {

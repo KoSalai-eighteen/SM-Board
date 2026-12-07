@@ -60,7 +60,7 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
 
     override fun onLongPressKey(primaryCode: Int) {
         metaOnLongPressKey(primaryCode)
-        performHapticFeedback(HapticEvent.KEY_LONG_PRESS)
+        audioAndHapticFeedbackManager.performCategoryFeedback(helium314.keyboard.latin.SMBoardFeedbackHelper.CAT_LONG_PRESS, keyboardSwitcher.visibleKeyboardView)
     }
 
     override fun onReleaseKey(primaryCode: Int, withSliding: Boolean) {
@@ -394,7 +394,7 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
 
     private fun gestureMoveBackHaptics() {
         if (connection.canDeleteCharacters()) {
-            performHapticFeedback(HapticEvent.GESTURE_MOVE)
+            audioAndHapticFeedbackManager.performCategoryFeedback(helium314.keyboard.latin.SMBoardFeedbackHelper.CAT_SWIPE_DELETE, keyboardSwitcher.visibleKeyboardView)
         }
     }
 

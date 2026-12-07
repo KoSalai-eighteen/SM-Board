@@ -2384,6 +2384,9 @@ public final class InputLogic {
         String stringToCommit = (autoCorrectionOrNull != null) ? autoCorrectionOrNull.getWord() : typedWord;
         boolean isBatchMode = mWordComposer.isBatchMode();
         commitChosenWord(settingsValues, stringToCommit, autoCorrectionOrNull, LastComposedWord.COMMIT_TYPE_DECIDED_WORD, separator);
+        if (autoCorrectionOrNull != null && stringToCommit != null && typedWord != null && !stringToCommit.contentEquals(typedWord)) {
+            helium314.keyboard.latin.AudioAndHapticFeedbackManager.getInstance().performCategoryFeedback(helium314.keyboard.latin.SMBoardFeedbackHelper.CAT_AUTOCORRECT, null);
+        }
         if (!typedWord.equals(stringToCommit)) {
             // This will make the correction flash for a short while as a visual clue
             // to the user that auto-correction happened. It has no other effect; in particular

@@ -87,6 +87,13 @@ object Defaults {
     const val PREF_PANEL_ANIM = true
     const val PREF_TWO_FINGER_SWIPE_UP = "select_all"
     const val PREF_TWO_FINGER_SWIPE_DOWN = "copy_all"
+    const val PREF_SOUND_TYPE = "iphone"
+    const val PREF_VIBRATION_STRENGTH = "normal"
+    const val PREF_WHEN_SND_MASK = 63
+    const val PREF_WHEN_VIB_MASK = 191
+    const val PREF_CUSTOM_SND_NORMAL_NAME = ""
+    const val PREF_CUSTOM_SND_DELETE_NAME = ""
+    const val PREF_CUSTOM_SND_MOD_NAME = ""
     const val PREF_SHOW_DPAD_KEY = true
     const val PREF_VARIABLE_TOOLBAR_DIRECTION = true
     const val PREF_ADDITIONAL_SUBTYPES = "de${Separators.SET}${ExtraValue.KEYBOARD_LAYOUT_SET}=MAIN:qwerty${Separators.SETS}" +

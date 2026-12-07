@@ -72,6 +72,7 @@
     import helium314.keyboard.keyboard.KeyboardTheme
 import helium314.keyboard.keyboard.SMBoardGestureHelper
 import helium314.keyboard.keyboard.SMBoardMotionHelper
+import helium314.keyboard.latin.SMBoardFeedbackHelper
     import helium314.keyboard.keyboard.VoicePermissionActivity
     import helium314.keyboard.latin.BuildConfig
     import helium314.keyboard.latin.R
@@ -101,6 +102,7 @@ import helium314.keyboard.keyboard.SMBoardMotionHelper
         onClickLanguage: () -> Unit,
         onClickLayouts: () -> Unit,
         onClickDictionaries: () -> Unit,
+        onClickVibrationSound: () -> Unit = {},
         onClickBack: () -> Unit,
     ) {
         val ctx = LocalContext.current
@@ -448,9 +450,27 @@ import helium314.keyboard.keyboard.SMBoardMotionHelper
                 // 3. Typing & Feedback
                 IosSectionHeader("TYPING & FEEDBACK · စာရိုက်စနစ်", p)
                 IosFrostedCard(p = p) {
-                    IosSwitchRow(Color(0xFFFF3B30), "vibrate", "Haptic Vibration", "ခလုတ်နှိပ်လျှင် တုန်ခါမှုပေးမည်", vibrateOn, { setBool(Settings.PREF_VIBRATE_ON, it) }, p)
-                    IosInsetDivider(p)
-                    IosSwitchRow(Color(0xFFFF9500), "sound", "Keypress Sound", "ခလုတ်နှိပ်သံ ဖွင့်မည်", soundOn, { setBool(Settings.PREF_SOUND_ON, it) }, p)
+                    val sndLbl = SMBoardFeedbackHelper.labelForSound(prefs.getString(Settings.PREF_SOUND_TYPE, Defaults.PREF_SOUND_TYPE) ?: Defaults.PREF_SOUND_TYPE)
+                    val sndPct = SMBoardFeedbackHelper.volumePercent(prefs.getFloat(Settings.PREF_KEYPRESS_SOUND_VOLUME, Defaults.PREF_KEYPRESS_SOUND_VOLUME))
+                    val vibLbl = SMBoardFeedbackHelper.labelForStrength(prefs.getString(Settings.PREF_VIBRATION_STRENGTH, Defaults.PREF_VIBRATION_STRENGTH) ?: Defaults.PREF_VIBRATION_STRENGTH)
+                    val vsSub = (if (soundOn) "$sndLbl ($sndPct%)" else "Sound Off") + " · " + (if (vibrateOn) "Vib: $vibLbl" else "Vib Off")
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable(onClick = onClickVibrationSound).padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IosBadge(Color(0xFFFF9500), "sound")
+                        Spacer(Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Vibration & sound", color = p.title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                            Text(vsSub, color = p.subtitle, fontSize = 11.5.sp)
+                        }
+                        Icon(
+                            painterResource(R.drawable.ic_settings_toolbar),
+                            contentDescription = null,
+                            tint = p.subtitle.copy(alpha = 0.55f),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                     IosInsetDivider(p)
                     IosSwitchRow(Color(0xFF30B0C7), "popup", "Key Popup Preview", "ခလုတ်နှိပ်ချိန် စာလုံးကြီး ဖော်ပြမည်", popupOn, { setBool(Settings.PREF_POPUP_ON, it) }, p)
                     IosInsetDivider(p)
@@ -477,13 +497,13 @@ import helium314.keyboard.keyboard.SMBoardMotionHelper
                         )
                     }
                     IosInsetDivider(p)
-                    IosSwitchRow(Color(0xFF34C759), "suggest", "Word Suggestions", "စာလုံးအကြံပြုချက်နှင့် Calculator ပြမည်", suggestionsOn, { setBool(Settings.PREF_SHOW_SUGGESTIONS, it, true) }, p)
+                    IosSwitchRow(Color(0xFF34C759), "suggest", "Word Suggestions", "စာလုံးအကြံပြုချက်နှင့် Calculator ပြမည်", suggestionsOn, { on -> prefs.edit { putBoolean(Settings.PREF_SHOW_SUGGESTIONS, on); if (on) { val tm = prefs.getString(Settings.PREF_TOOLBAR_MODE, Defaults.PREF_TOOLBAR_MODE); if (tm == "HIDDEN" || tm == "TOOLBAR_KEYS") putString(Settings.PREF_TOOLBAR_MODE, "EXPANDABLE") } }; reloadKb() }, p)
                     IosInsetDivider(p)
                     IosSwitchRow(
                         Color(0xFF5856D6), "toolbar", "Auto iOS Toolbar",
                         "စာမရိုက်ခင် Toolbar ပြ · ရိုက်ချိန် အလိုအလျောက်ဖျောက်",
                         autoToolbar,
-                        { on -> prefs.edit { putBoolean(Settings.PREF_AUTO_SHOW_TOOLBAR, on); putBoolean(Settings.PREF_AUTO_HIDE_TOOLBAR, on) }; reloadKb() },
+                        { on -> prefs.edit { putBoolean(Settings.PREF_AUTO_SHOW_TOOLBAR, on); putBoolean(Settings.PREF_AUTO_HIDE_TOOLBAR, on); if (on) putString(Settings.PREF_TOOLBAR_MODE, "EXPANDABLE") }; reloadKb() },
                         p,
                     )
                     IosInsetDivider(p)

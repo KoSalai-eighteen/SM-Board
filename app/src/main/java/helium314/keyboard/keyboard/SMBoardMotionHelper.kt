@@ -214,16 +214,10 @@ object SMBoardMotionHelper {
     ) {
         syncPrefs(ctx)
         val enabled = cachedShortcutAnim
-        if (wrapper != null) {
-            if (!enabled) {
-                if (wrapper.layoutTransition != null) {
-                    savedTransitions[wrapper] = wrapper.layoutTransition
-                    wrapper.layoutTransition = null
-                }
-            } else if (wrapper.layoutTransition == null) {
-                wrapper.layoutTransition = savedTransitions[wrapper] ?: LayoutTransition()
-            }
-        }
+                              if (wrapper != null && wrapper.layoutTransition != null) {
+                          savedTransitions[wrapper] = wrapper.layoutTransition
+                          wrapper.layoutTransition = null
+                      }
         toolbarContainer.animate().cancel()
         suggestionsStrip.animate().cancel()
         for (i in 0 until toolbar.childCount) {
@@ -264,16 +258,23 @@ object SMBoardMotionHelper {
                     c.alpha = 0.88f; c.scaleX = 1f; c.scaleY = 1f; c.translationY = 0f
                 }
             }
-        } else {
-            suggestionsStrip.alpha = 0f
-            suggestionsStrip.translationY = -2.5f * d
-            suggestionsStrip.animate()
-                .alpha(1f)
-                .translationY(0f)
-                .setDuration(140L)
-                .setInterpolator(decel)
-                .start()
-        }
+                              } else if (suggestionsStrip.isShown && suggestionsStrip.width > 0) {
+                          suggestionsStrip.alpha = 0.25f
+                          suggestionsStrip.translationY = -2f * d
+                          suggestionsStrip.animate()
+                              .alpha(1f)
+                              .translationY(0f)
+                              .setDuration(130L)
+                              .setInterpolator(decel)
+                              .withEndAction {
+                                  suggestionsStrip.alpha = 1f
+                                  suggestionsStrip.translationY = 0f
+                              }
+                              .start()
+                      } else {
+                          suggestionsStrip.alpha = 1f
+                          suggestionsStrip.translationY = 0f
+                      }
     }
 
     private fun kbGroup(kb: Keyboard): Int = kb.hashCode()

@@ -101,6 +101,13 @@ public final class Settings implements SharedPreferences.OnSharedPreferenceChang
     public static final String PREF_PANEL_ANIM = "smboard_panel_anim";
     public static final String PREF_TWO_FINGER_SWIPE_UP = "smboard_two_finger_swipe_up";
     public static final String PREF_TWO_FINGER_SWIPE_DOWN = "smboard_two_finger_swipe_down";
+    public static final String PREF_SOUND_TYPE = "smboard_sound_type";
+    public static final String PREF_VIBRATION_STRENGTH = "smboard_vibration_strength";
+    public static final String PREF_WHEN_SND_MASK = "smboard_when_snd_mask";
+    public static final String PREF_WHEN_VIB_MASK = "smboard_when_vib_mask";
+    public static final String PREF_CUSTOM_SND_NORMAL_NAME = "smboard_custom_snd_normal_name";
+    public static final String PREF_CUSTOM_SND_DELETE_NAME = "smboard_custom_snd_delete_name";
+    public static final String PREF_CUSTOM_SND_MOD_NAME = "smboard_custom_snd_mod_name";
     public static final String PREF_SHOW_DPAD_KEY = "show_dpad_key";
    public static final String PREF_VARIABLE_TOOLBAR_DIRECTION = "var_toolbar_direction";
     public static final String PREF_ADDITIONAL_SUBTYPES = "additional_subtypes";

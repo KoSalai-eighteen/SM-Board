@@ -260,12 +260,25 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         clear()
         setRtl(isRtlLanguage)
         suggestedWords = suggestions
+        isExternalSuggestionVisible = false
+        val sv = Settings.getValues()
+        val autoHide = sv.mAutoHideToolbar || SMBoardUiHelper.shouldAutoShowToolbar(context)
+        if (!suggestions.isEmpty() && sv.mToolbarMode == ToolbarMode.EXPANDABLE && autoHide && toolbarContainer.visibility == VISIBLE) {
+            setToolbarVisibility(false)
+        }
         startIndexOfMoreSuggestions = layoutHelper.layoutAndReturnStartIndexOfMoreSuggestions(
             context, suggestedWords, suggestionsStrip, this
         )
-        isExternalSuggestionVisible = false
+        if (toolbarContainer.visibility != VISIBLE) {
+            suggestionsStrip.isVisible = true
+            if (suggestionsStrip.width == 0) {
+                suggestionsStrip.alpha = 1f
+                suggestionsStrip.translationY = 0f
+                suggestionsStrip.requestLayout()
+            }
+        }
         updateKeys()
-        SMBoardUiHelper.onSuggestionsUpdated(context, toolbarExpandKey, Settings.getValues().mColors, suggestedWords.isEmpty(), isExternalSuggestionVisible, toolbarContainer.visibility == VISIBLE) { setToolbarVisibility(it) }
+        SMBoardUiHelper.onSuggestionsUpdated(context, toolbarExpandKey, sv.mColors, suggestedWords.isEmpty() && suggestionsStrip.childCount == 0, isExternalSuggestionVisible, toolbarContainer.visibility == VISIBLE) { setToolbarVisibility(it) }
     }
 
     fun setExternalSuggestionView(view: View?, addCloseButton: Boolean) {
@@ -352,7 +365,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         }
         AudioAndHapticFeedbackManager.getInstance().performHapticAndAudioFeedback(KeyCode.NOT_SPECIFIED, this, HapticEvent.KEY_PRESS)
         if (view === toolbarExpandKey) {
-            SMBoardUiHelper.onClickMoreKey(toolbarContainer, toolbar, toolbarExpandKey, !(suggestedWords.isEmpty()), Settings.getValues().mColors) { setToolbarVisibility(it) }
+            SMBoardUiHelper.onClickMoreKey(toolbarContainer, toolbar, toolbarExpandKey, !(suggestedWords.isEmpty()) || suggestionsStrip.childCount > 0, Settings.getValues().mColors) { setToolbarVisibility(it) }
         }
 
         // tag for word views is set in SuggestionStripLayoutHelper (setupWordViewsTextAndColor, layoutPunctuationSuggestions)

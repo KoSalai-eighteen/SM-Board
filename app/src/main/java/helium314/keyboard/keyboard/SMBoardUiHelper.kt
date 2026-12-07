@@ -92,8 +92,11 @@ object SMBoardUiHelper {
         val d = btn.resources.displayMetrics.density
         btn.layoutParams?.let { lp ->
             val w = (46 * d).toInt()
-            if (lp.width != w || lp.height != ViewGroup.LayoutParams.MATCH_PARENT) {
-                lp.width = w; lp.height = ViewGroup.LayoutParams.MATCH_PARENT; btn.layoutParams = lp
+            val needW = lp.width <= 0
+            if (needW || lp.height != ViewGroup.LayoutParams.MATCH_PARENT) {
+                if (needW) lp.width = w
+                lp.height = ViewGroup.LayoutParams.MATCH_PARENT
+                btn.layoutParams = lp
             }
         }
         btn.colorFilter = null
@@ -141,14 +144,17 @@ object SMBoardUiHelper {
         setVisible: (Boolean) -> Unit
     ) {
         var open = isOpen
-        if (Settings.getValues().mToolbarMode == ToolbarMode.EXPANDABLE && !isExternal) {
-            if (isEmpty && shouldAutoShowToolbar(ctx)) {
+        val sv = Settings.getValues()
+        val autoTb = shouldAutoShowToolbar(ctx)
+        val isExpandable = sv.mToolbarMode == ToolbarMode.EXPANDABLE
+        if (isExpandable && !isExternal) {
+            if (isEmpty && autoTb) {
                 if (!open) setVisible(true); open = true
-            } else if (!isEmpty && Settings.getValues().mAutoHideToolbar) {
+            } else if (!isEmpty && (sv.mAutoHideToolbar || autoTb)) {
                 if (open) setVisible(false); open = false
             }
         }
-        styleToolbarExpandKey(moreBtn, colors, open && !isEmpty)
+        styleToolbarExpandKey(moreBtn, colors, isExpandable && open && !isEmpty)
     }
 
     fun onClickMoreKey(

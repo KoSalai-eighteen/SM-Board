@@ -1494,8 +1494,7 @@ public class LatinIME extends InputMethodService implements
             }
         }
         AudioAndHapticFeedbackManager feedbackManager = AudioAndHapticFeedbackManager.getInstance();
-        feedbackManager.performHapticFeedback(keyboardView, hapticEvent);
-        feedbackManager.performAudioFeedback(code, hapticEvent);
+        feedbackManager.performKeyFeedback(code, keyboardView, hapticEvent, repeatCount > 0);
     }
 
     // Hooks for hardware keyboard
