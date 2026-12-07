@@ -250,7 +250,8 @@ object MyanmarVoiceController {
         setUi(IDLE, msg); main.removeCallbacks(clearTask); main.postDelayed(clearTask, 2300)
     }
 
-    private fun setUi(state: Int, msg: String) = main.post {
+        private fun setUi(state: Int, msg: String): Boolean = main.post {
+
         main.removeCallbacks(clearTask); uiState = state; uiMsg = msg; applyUi()
     }
 
