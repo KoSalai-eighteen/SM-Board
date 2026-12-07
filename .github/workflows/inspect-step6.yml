@@ -1,0 +1,52 @@
+name: Inspect Step 6 (Sound & Suggestions)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Inspect suggestions strip & audio/haptic manager
+        run: |
+          {
+            echo "### 1. WORD SUGGESTIONS & STRIP"
+            echo '```kotlin'
+            echo "--- suggestions_strip.xml diff ---"
+            PREV=$(git log --format=%H -n 3 -- app/src/main/res/layout/suggestions_strip.xml | tail -n 1)
+            [ -n "$PREV" ] && git diff "$PREV" HEAD -- app/src/main/res/layout/suggestions_strip.xml || true
+            echo "--- SuggestionStripView key methods ---"
+            SSV="app/src/main/java/helium314/keyboard/latin/suggestions/SuggestionStripView.kt"
+            grep -nE "fun setSuggestions|fun setToolbarVisibility|fun updateVisibility|fun clear\(|override fun onClick|toolbarExpandKey\.setOnClickListener" "$SSV" || true
+            SL=$(grep -n "fun setSuggestions(" "$SSV" | head -n 1 | cut -d: -f1)
+            if [ -n "$SL" ]; then sed -n "${SL},$((SL+42))p" "$SSV"; fi
+            TL=$(grep -n "fun setToolbarVisibility(" "$SSV" | head -n 1 | cut -d: -f1)
+            if [ -n "$TL" ]; then sed -n "${TL},$((TL+32))p" "$SSV"; fi
+            echo "--- SMBoardUiHelper.kt ---"
+            nl -ba app/src/main/java/helium314/keyboard/keyboard/SMBoardUiHelper.kt 2>/dev/null || true
+            echo '```'
+
+            echo "### 2. AUDIO & HAPTIC MANAGER"
+            echo '```java'
+            AF=$(find app/src/main/java/helium314/keyboard -iname "*AudioAndHaptic*" | head -n 1)
+            echo "FILE: $AF"
+            nl -ba "$AF" 2>/dev/null || true
+            HF=$(find app/src/main/java/helium314/keyboard -iname "HapticEvent.*" | head -n 1)
+            echo "FILE: $HF"
+            cat "$HF" 2>/dev/null || true
+            echo '```'
+
+            echo "### 3. PREFS, CALL SITES & NAV"
+            echo '```kotlin'
+            echo "--- res/raw ---"
+            ls -la app/src/main/res/raw 2>/dev/null || echo "NO RAW DIR"
+            echo "--- Sound/Vibration prefs ---"
+            grep -nE "VIBRAT|SOUND|VOLUME|HAPTIC" app/src/main/java/helium314/keyboard/latin/settings/Settings.java app/src/main/java/helium314/keyboard/latin/settings/Defaults.kt | head -n 35 || true
+            echo "--- Feedback call sites ---"
+            grep -rn "performHapticAndAudioFeedback\|performAudioFeedback\|performHapticFeedback" app/src/main/java/helium314/keyboard/ | head -n 40 || true
+            echo "--- SettingsNavHost (115-175) ---"
+            sed -n '115,175p' app/src/main/java/helium314/keyboard/settings/SettingsNavHost.kt 2>/dev/null || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
