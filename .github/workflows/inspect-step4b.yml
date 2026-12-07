@@ -9,34 +9,33 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Inspect Compose settings & themes
+      - name: Inspect exact pref keys, sliders & Theme
         run: |
           {
-            echo "### 1. SETTINGS FILES & MAIN SCREEN"
+            echo "### 1. PREF KEYS & DEFAULTS"
             echo '```kotlin'
-            find app/src/main/java/helium314/keyboard/settings -maxdepth 3 -type f | sort
-            echo "--- MainSettingsScreen.kt ---"
-            cat app/src/main/java/helium314/keyboard/settings/screens/MainSettingsScreen.kt 2>/dev/null || true
+            grep -nE "NUMBER_ROW|POPUP_ON|SUGGESTIONS|AUTO_CAP|CLIPBOARD_HISTORY|SOUND_ON|FONT_SCALE|HEIGHT_SCALE|AUTO_SHOW_TOOLBAR|AUTO_HIDE_TOOLBAR|SPACE_HORIZONTAL" app/src/main/java/helium314/keyboard/latin/settings/Settings.java | head -n 35 || true
+            echo "--- Defaults.kt matches ---"
+            grep -nE "NUMBER_ROW|POPUP_ON|SUGGESTIONS|AUTO_CAP|CLIPBOARD_HISTORY|SOUND_ON|FONT_SCALE|HEIGHT_SCALE|SPACE_HORIZONTAL|VIBRATE_ON|SHOW_HINTS" app/src/main/java/helium314/keyboard/latin/settings/Defaults.kt | head -n 35 || true
             echo '```'
 
-            echo "### 2. NAVIGATION, ACTIVITY & THEME"
+            echo "### 2. HEIGHT SCALE & SPACE SWIPE VALUES"
             echo '```kotlin'
-            echo "--- SettingsDestination / Nav ---"
-            grep -rn "MainSettingsScreen\|object SettingsDestination\|fun SettingsNavHost" app/src/main/java/helium314/keyboard/settings/ | head -n 30 || true
-            head -n 90 app/src/main/java/helium314/keyboard/settings/SettingsDestination.kt 2>/dev/null || true
-            echo "--- SettingsActivity.kt (head 90) ---"
-            head -n 90 app/src/main/java/helium314/keyboard/settings/SettingsActivity.kt 2>/dev/null || true
-            echo "--- Theme.kt ---"
-            cat app/src/main/java/helium314/keyboard/settings/Theme.kt 2>/dev/null || true
+            echo "--- KeyboardScalePreference.kt (1-45) ---"
+            sed -n '1,45p' app/src/main/java/helium314/keyboard/settings/preferences/KeyboardScalePreference.kt 2>/dev/null || true
+            echo "--- Space horizontal swipe values ---"
+            grep -rn -C 5 "PREF_SPACE_HORIZONTAL_SWIPE" app/src/main/java/helium314/keyboard/settings/ app/src/main/java/helium314/keyboard/latin/common/ 2>/dev/null | head -n 35 || true
+            echo "--- KeyboardSwitcher theme reload ---"
+            grep -n "fun .*Theme\|setThemeNeedsReload" app/src/main/java/helium314/keyboard/keyboard/KeyboardSwitcher.kt 2>/dev/null || true
             echo '```'
 
-            echo "### 3. SM-BOARD PREFS & THEME PRESETS"
+            echo "### 3. SETTINGS ACTIVITY & COMPOSE THEME"
             echo '```kotlin'
-            echo "--- SM-Board / Quick toggle prefs ---"
-            grep -nE "PREF_IPHONE|PREF_MYANMAR|PREF_ROUNDED|PREF_VIBRATE_ON|PREF_SOUND_ON|PREF_SPACE_BAR|SPACE_SWIPE|SWIPE" app/src/main/java/helium314/keyboard/latin/settings/Settings.java | head -n 30 || true
-            echo "--- Theme styles & colors ---"
-            grep -rnE "THEME_IOS|iOS|GLASS|Glass|STYLE_ROUNDED|PREF_THEME_COLORS" app/src/main/java/helium314/keyboard/keyboard/KeyboardTheme.kt app/src/main/java/helium314/keyboard/latin/common/ 2>/dev/null | head -n 45 || true
-            echo "--- Compose deps ---"
-            grep -nE "material-icons|compose" app/build.gradle.kts || true
+            echo "--- SettingsActivity.kt (91-155) ---"
+            sed -n '91,155p' app/src/main/java/helium314/keyboard/settings/SettingsActivity.kt 2>/dev/null || true
+            echo "--- fun Theme ---"
+            TF=$(grep -rl "fun Theme(" app/src/main/java/helium314/keyboard/ | head -n 1)
+            echo "FILE: $TF"
+            cat "$TF" 2>/dev/null || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
