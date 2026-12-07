@@ -128,6 +128,9 @@ fun SettingsNavHost(
         composable(SettingsDestination.Dictionaries) {
             DictionaryScreen(onClickBack = ::goBack)
         }
+        composable(SettingsDestination.VibrationSound) {
+            helium314.keyboard.settings.screens.VibrationSoundScreen(onClickBack = ::goBack)
+        }
         composable(SettingsDestination.Layouts) {
             SecondaryLayoutScreen(onClickBack = ::goBack)
         }
