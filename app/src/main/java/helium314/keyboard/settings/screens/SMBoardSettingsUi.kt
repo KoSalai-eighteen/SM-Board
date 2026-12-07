@@ -388,7 +388,8 @@ internal fun IosNavRow(
             }
         }
         Icon(
-            painterResource(R.drawable.ic_arrow_right_rounded),
+            painterResource(R.drawable.ic_settings_toolbar),
+
             contentDescription = null,
             tint = p.subtitle.copy(alpha = 0.55f),
             modifier = Modifier.size(18.dp),
