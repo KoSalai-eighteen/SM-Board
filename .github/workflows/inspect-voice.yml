@@ -9,38 +9,42 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Inspect MSpeech details & 4-row parser
+      - name: Inspect decode rules, build-release & scaling
         run: |
           git clone --depth 1 https://github.com/eimg/mspeech.git /tmp/mspeech
           {
-            echo "### 1. MSPEECH MODELS & URLS"
+            echo "### 1. MSPEECH DECODE & MODEL SIZE"
             echo '```'
-            echo "--- prepare-assets.sh ---"
-            cat /tmp/mspeech/Scripts/prepare-assets.sh 2>/dev/null || true
-            echo "--- ModelAssets.swift (head 80) ---"
-            head -n 80 /tmp/mspeech/App/ModelAssets.swift 2>/dev/null || true
-            echo "--- README.md (head 50) ---"
-            head -n 50 /tmp/mspeech/README.md 2>/dev/null || true
-            echo '```'
-
-            echo "### 2. MSPEECH RECOGNIZER & VOCAB"
-            echo '```'
-            wc -l /tmp/mspeech/App/*Recognizer*.mm /tmp/mspeech/App/NaraDecoder.hpp 2>/dev/null || true
-            echo "--- Recognizer.mm (1-160) ---"
-            sed -n '1,160p' /tmp/mspeech/App/Recognizer.mm 2>/dev/null || true
-            echo "--- vocab.json ---"
-            python3 -c 'import json; d=json.load(open("/tmp/mspeech/Resources/vocab.json",encoding="utf-8")); print(type(d).__name__, len(d), list(d.items())[:10] if isinstance(d,dict) else d[:10])' 2>/dev/null || true
+            echo "--- freococo.onnx headers ---"
+            curl -sI -L "[https://huggingface.co/thura2/freococo-myanmar-asr-onnx/resolve/e5041e673745d9fcd62872710820c22d8ccb9307/freococo.onnx](https://huggingface.co/thura2/freococo-myanmar-asr-onnx/resolve/e5041e673745d9fcd62872710820c22d8ccb9307/freococo.onnx)" | grep -iE "^http/|^content-length" | tail -n 6 || true
+            echo "--- Transcriber.swift (lines) ---"
+            wc -l /tmp/mspeech/App/Transcriber.swift 2>/dev/null || true
+            sed -n '1,150p' /tmp/mspeech/App/Transcriber.swift 2>/dev/null || true
+            echo "--- Capture/Recording hints ---"
+            grep -n -E "sampleRate|16000|silence|rms|RMS|threshold|maxDuration|20|buffer|Float" /tmp/mspeech/App/SpeechCapture.swift /tmp/mspeech/App/RecordingSession.swift 2>/dev/null | head -n 45 || true
             echo '```'
 
-            echo "### 3. 4-ROW MULTI_TEXT_KEY & TEXT SIZE"
-            echo '```kotlin'
-            echo "--- TextKeyData.kt (583-625) ---"
-            sed -n '583,625p' app/src/main/java/helium314/keyboard/keyboard/internal/keyboard_parser/floris/TextKeyData.kt || true
-            echo "--- KeyboardParser.kt (140-175) ---"
-            sed -n '140,175p' app/src/main/java/helium314/keyboard/keyboard/internal/keyboard_parser/KeyboardParser.kt || true
-            echo "--- Key.java default text ratio (560-590) ---"
-            sed -n '560,590p' app/src/main/java/helium314/keyboard/keyboard/Key.java || true
-            echo "--- KeyboardView AUTO_SCALE ---"
-            grep -n -C 5 "selectTextSize\|hasAutoXScale\|autoXScale\|AUTO_X_SCALE" app/src/main/java/helium314/keyboard/keyboard/KeyboardView.java 2>/dev/null | head -n 35 || true
+            echo "### 2. BUILD, MANIFEST & ONNXRUNTIME 1.24.2"
+            echo '```'
+            echo "--- build-release.yml ---"
+            cat .github/workflows/build-release.yml 2>/dev/null || true
+            echo "--- app/build.gradle.kts (1-65) ---"
+            sed -n '1,65p' app/build.gradle.kts || true
+            echo "--- AndroidManifest EmojiSearchActivity ---"
+            grep -n -C 4 "EmojiSearchActivity" app/src/main/AndroidManifest.xml || true
+            echo "--- ProGuard files ---"
+            ls -la app/proguard* 2>/dev/null || true
+            echo "--- onnxruntime-android 1.24.2 AAR ---"
+            curl -fsSL "[https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/1.24.2/onnxruntime-android-1.24.2.aar](https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/1.24.2/onnxruntime-android-1.24.2.aar)" -o /tmp/ort.aar && unzip -p /tmp/ort.aar AndroidManifest.xml && echo "" && unzip -l /tmp/ort.aar | grep "\.so$" || echo "ort check failed"
+            echo '```'
+
+            echo "### 3. 4-ROW SCALING & LATINIME HOOKS"
+            echo '```'
+            echo "--- TextKeyData.kt (620-660) ---"
+            sed -n '620,660p' app/src/main/java/helium314/keyboard/keyboard/internal/keyboard_parser/floris/TextKeyData.kt || true
+            echo "--- KeyboardView.java (390-445) ---"
+            sed -n '390,445p' app/src/main/java/helium314/keyboard/keyboard/KeyboardView.java || true
+            echo "--- LatinIME lifecycle hooks ---"
+            grep -n -C 4 "public void onFinishInputView\|public void onDestroy\|public void onTextInput" app/src/main/java/helium314/keyboard/latin/LatinIME.java | head -n 45 || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
