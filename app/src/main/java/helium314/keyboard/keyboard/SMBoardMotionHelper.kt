@@ -235,7 +235,7 @@ object SMBoardMotionHelper {
             suggestionsStrip.translationY = 0f
             for (i in 0 until toolbar.childCount) {
                 val c = toolbar.getChildAt(i)
-                c.alpha = 0.78f; c.scaleX = 1f; c.scaleY = 1f; c.translationY = 0f
+                c.alpha = 0.88f; c.scaleX = 1f; c.scaleY = 1f; c.translationY = 0f
             }
             return
         }
@@ -252,7 +252,7 @@ object SMBoardMotionHelper {
                     c.scaleY = 0.84f
                     c.translationY = 4f * d
                     c.animate()
-                        .alpha(0.78f)
+                        .alpha(0.88f)
                         .scaleX(1f)
                         .scaleY(1f)
                         .translationY(0f)
@@ -261,7 +261,7 @@ object SMBoardMotionHelper {
                         .setInterpolator(overshoot)
                         .start()
                 } else {
-                    c.alpha = 0.78f; c.scaleX = 1f; c.scaleY = 1f; c.translationY = 0f
+                    c.alpha = 0.88f; c.scaleX = 1f; c.scaleY = 1f; c.translationY = 0f
                 }
             }
         } else {

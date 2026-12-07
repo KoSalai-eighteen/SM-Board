@@ -47,7 +47,10 @@ object SMBoardUiHelper {
             return
         }
         runCatching { ime.window?.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT)) }
-        val rDp = when { isFloating -> 20f; stripContainer.isVisible -> 22f; else -> 14f }
+        val curTheme = ctx.prefs().getString(Settings.PREF_THEME_COLORS, Defaults.PREF_THEME_COLORS)
+        val curNight = ctx.prefs().getString(Settings.PREF_THEME_COLORS_NIGHT, Defaults.PREF_THEME_COLORS_NIGHT)
+        val isIos27 = curTheme == KeyboardTheme.THEME_IOS27_DARK || curTheme == KeyboardTheme.THEME_IOS27_LIGHT || curNight == KeyboardTheme.THEME_IOS27_DARK
+        val rDp = when { isFloating -> 22f; stripContainer.isVisible && isIos27 -> 26f; stripContainer.isVisible -> 22f; else -> 16f }
         val r = (rDp * d).toInt()
         frame.outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(v: View, outline: Outline) {
@@ -60,7 +63,7 @@ object SMBoardUiHelper {
         val bg = Settings.getValues().mColors.get(ColorType.MAIN_BACKGROUND)
         val isDark = ColorUtils.calculateLuminance(bg or -0x1000000) < 0.45
         val strokePx = (1f * d).toInt().coerceAtLeast(1)
-        val strokeColor = if (isDark) 0x26FFFFFF else 0x18000000
+        val strokeColor = if (isDark) (if (isIos27) 0x34FFFFFF else 0x26FFFFFF) else (if (isIos27) 0x20000000 else 0x18000000)
         val rf = r.toFloat()
         val gd = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
@@ -82,7 +85,7 @@ object SMBoardUiHelper {
         btn.colorFilter = null
         btn.imageTintList = ColorStateList.valueOf(colors.get(ColorType.KEY_TEXT))
         btn.scaleType = ImageView.ScaleType.CENTER
-        btn.alpha = 0.78f
+        btn.alpha = 0.88f
     }
 
     fun styleToolbarExpandKey(btn: ImageButton, colors: Colors, active: Boolean) {
@@ -94,10 +97,12 @@ object SMBoardUiHelper {
             }
         }
         btn.colorFilter = null
-        val c = if (active) colors.get(ColorType.ACTION_KEY_BACKGROUND) else colors.get(ColorType.KEY_TEXT)
+        val isDark = ColorUtils.calculateLuminance(colors.get(ColorType.MAIN_BACKGROUND) or -0x1000000) < 0.45
+        val activeC = if (isDark) 0xFF0A84FF.toInt() else 0xFF007AFF.toInt()
+        val c = if (active) activeC else colors.get(ColorType.KEY_TEXT)
         btn.imageTintList = ColorStateList.valueOf(c)
         btn.scaleType = ImageView.ScaleType.CENTER
-        btn.alpha = if (active) 1f else 0.78f
+        btn.alpha = if (active) 1f else 0.88f
     }
 
     fun attachToolbarLayout(container: View, toolbar: ViewGroup) {
@@ -108,7 +113,15 @@ object SMBoardUiHelper {
             lastW = w
             val count = toolbar.childCount
             if (count == 0) return@addOnLayoutChangeListener
-            val slotW = w / min(count, 6)
+            val slotW = w / min(count, 5)
+            (v.parent as? ViewGroup)?.findViewById<View>(helium314.keyboard.latin.R.id.suggestions_strip_toolbar_key)?.let { mb ->
+                val pw = (v.parent as View).width - (v.parent as View).paddingStart - (v.parent as View).paddingEnd
+                if (pw > 0) {
+                    val mw = pw / 6
+                    val mlp = mb.layoutParams
+                    if (mlp != null && kotlin.math.abs(mlp.width - mw) > 2) { mlp.width = mw; mb.layoutParams = mlp }
+                }
+            }
             toolbar.minimumWidth = w
             for (i in 0 until count) {
                 val child = toolbar.getChildAt(i)
@@ -142,6 +155,16 @@ object SMBoardUiHelper {
         container: View, toolbar: ViewGroup, moreBtn: ImageButton,
         hasSuggestions: Boolean, colors: Colors, setVisible: (Boolean) -> Unit
     ) {
+        if (SMBoardToolbarHelper.isEditing(toolbar)) {
+            SMBoardToolbarHelper.exitEditMode(toolbar, moreBtn, colors)
+            return
+        }
+        (moreBtn.parent?.parent as? ViewGroup)?.let { sv ->
+            if (SMBoardToolbarHelper.isThemePickerOpen(sv)) {
+                SMBoardToolbarHelper.closeThemePicker(sv)
+                return
+            }
+        }
         if (container.visibility != View.VISIBLE) {
             setVisible(true)
             (container as? HorizontalScrollView)?.scrollTo(0, 0)
@@ -169,5 +192,28 @@ object SMBoardUiHelper {
         tv.setTextColor(tc)
         tv.setPadding((14 * d).toInt(), 0, (14 * d).toInt(), 0)
         tv.alpha = 0.96f
+    }
+
+    fun showQuickBadge(anchor: View, msg: String) {
+        if (MyanmarVoiceController.isRecording()) return
+        val root = anchor.rootView ?: return
+        val tv = root.findViewById<TextView>(helium314.keyboard.latin.R.id.voice_status_text) ?: return
+        val bar = tv.parent as? View
+        if (bar != null && bar.visibility != View.VISIBLE) return
+        val base = Settings.getValues().mColors.get(ColorType.KEY_TEXT)
+        tv.animate().cancel()
+        applyVoicePill(tv, 0, base, msg)
+        tv.alpha = 0f
+        tv.animate().alpha(0.95f).setDuration(120L).withEndAction {
+            tv.postDelayed({
+                if (!MyanmarVoiceController.isRecording() && tv.text.toString() == msg) {
+                    tv.animate().alpha(0f).setDuration(220L).withEndAction {
+                        if (!MyanmarVoiceController.isRecording() && tv.text.toString() == msg) {
+                            tv.text = ""; tv.background = null
+                        }
+                    }.start()
+                }
+            }, 950L)
+        }.start()
     }
 }

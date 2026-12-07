@@ -99,6 +99,8 @@ public final class Settings implements SharedPreferences.OnSharedPreferenceChang
     public static final String PREF_KEY_PRESS_MOTION = "smboard_key_press_motion";
     public static final String PREF_SHORTCUT_BAR_ANIM = "smboard_shortcut_bar_anim";
     public static final String PREF_PANEL_ANIM = "smboard_panel_anim";
+    public static final String PREF_TWO_FINGER_SWIPE_UP = "smboard_two_finger_swipe_up";
+    public static final String PREF_TWO_FINGER_SWIPE_DOWN = "smboard_two_finger_swipe_down";
     public static final String PREF_SHOW_DPAD_KEY = "show_dpad_key";
    public static final String PREF_VARIABLE_TOOLBAR_DIRECTION = "var_toolbar_direction";
     public static final String PREF_ADDITIONAL_SUBTYPES = "additional_subtypes";

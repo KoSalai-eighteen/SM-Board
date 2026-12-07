@@ -659,3 +659,70 @@ private fun MotionPreviewTile(
         )
     }
 }
+internal data class SwipeActionOption(val id: String, val label: String, val mm: String)
+
+internal val TWO_FINGER_SWIPE_OPTIONS = listOf(
+    SwipeActionOption("select_all", "Select all", "စာအားလုံးရွေး"),
+    SwipeActionOption("copy_all", "Copy all", "စာအားလုံးကူးယူ"),
+    SwipeActionOption("copy", "Copy", "ရွေးထားသောစာ ကူးယူ"),
+    SwipeActionOption("paste", "Paste", "ကပ်ထည့်"),
+    SwipeActionOption("cut", "Cut", "ဖြတ်ယူ"),
+    SwipeActionOption("undo", "Undo", "နောက်ပြန်"),
+    SwipeActionOption("redo", "Redo", "ပြန်လုပ်"),
+    SwipeActionOption("hide", "Hide keyboard", "ကီးဘုတ်ချ"),
+    SwipeActionOption("none", "Off", "ပိတ်ထား"),
+)
+
+@Composable
+internal fun IosSwipePickerRow(
+    title: String,
+    subtitle: String,
+    selectedId: String,
+    onClick: () -> Unit,
+    p: IosPalette,
+) {
+    val label = TWO_FINGER_SWIPE_OPTIONS.firstOrNull { it.id == selectedId }?.label ?: "Off"
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, color = p.title, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
+            Text(subtitle, color = p.subtitle, fontSize = 11.5.sp)
+        }
+        Text(
+            label,
+            color = if (selectedId == "none") p.subtitle else p.accent,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Spacer(Modifier.width(6.dp))
+        Canvas(modifier = Modifier.size(12.dp)) {
+            val path = Path().apply {
+                moveTo(size.width * 0.16f, size.height * 0.34f)
+                lineTo(size.width * 0.50f, size.height * 0.68f)
+                lineTo(size.width * 0.84f, size.height * 0.34f)
+            }
+            drawPath(
+                path,
+                color = p.subtitle.copy(alpha = 0.72f),
+                style = Stroke(size.width * 0.16f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun IosCheckmarkIcon(color: Color) {
+    Canvas(modifier = Modifier.size(16.dp)) {
+        val path = Path().apply {
+            moveTo(size.width * 0.16f, size.height * 0.52f)
+            lineTo(size.width * 0.42f, size.height * 0.78f)
+            lineTo(size.width * 0.85f, size.height * 0.24f)
+        }
+        drawPath(path, color, style = Stroke(size.width * 0.18f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}

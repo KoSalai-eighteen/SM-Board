@@ -70,6 +70,7 @@
     import helium314.keyboard.keyboard.KeyboardActionListener
     import helium314.keyboard.keyboard.KeyboardSwitcher
     import helium314.keyboard.keyboard.KeyboardTheme
+import helium314.keyboard.keyboard.SMBoardGestureHelper
 import helium314.keyboard.keyboard.SMBoardMotionHelper
     import helium314.keyboard.keyboard.VoicePermissionActivity
     import helium314.keyboard.latin.BuildConfig
@@ -111,6 +112,7 @@ import helium314.keyboard.keyboard.SMBoardMotionHelper
         var resumeTick by remember { mutableIntStateOf(0) }
         var testText by remember { mutableStateOf("") }
         var showMoreSheet by remember { mutableStateOf(false) }
+    var swipePickerDir by remember { mutableStateOf<String?>(null) }
 
         DisposableEffect(ctx, prefs) {
             val owner = ctx as? LifecycleOwner
@@ -145,7 +147,11 @@ import helium314.keyboard.keyboard.SMBoardMotionHelper
         val dayTheme = remember(prefTick) { prefs.getString(Settings.PREF_THEME_COLORS, Defaults.PREF_THEME_COLORS) ?: Defaults.PREF_THEME_COLORS }
         val nightTheme = remember(prefTick) { prefs.getString(Settings.PREF_THEME_COLORS_NIGHT, Defaults.PREF_THEME_COLORS_NIGHT) ?: Defaults.PREF_THEME_COLORS_NIGHT }
         val activeTheme = if (autoDayNight && dark) nightTheme else dayTheme
-        val isGlassAuto = dayTheme == KeyboardTheme.THEME_IOS_GLASS_LIGHT || nightTheme == KeyboardTheme.THEME_IOS_GLASS_DARK
+        val activeAutoPair = when {
+        dayTheme == KeyboardTheme.THEME_IOS27_LIGHT || nightTheme == KeyboardTheme.THEME_IOS27_DARK -> "ios27"
+        dayTheme == KeyboardTheme.THEME_IOS_GLASS_LIGHT || nightTheme == KeyboardTheme.THEME_IOS_GLASS_DARK -> "glass"
+        else -> "classic"
+    }
 
         val is4Row = remember(prefTick) { prefs.getBoolean(Settings.PREF_MYANMAR_4ROW, Defaults.PREF_MYANMAR_4ROW) }
         val bottomBar = remember(prefTick) { prefs.getBoolean(Settings.PREF_IPHONE_BOTTOM_BAR, Defaults.PREF_IPHONE_BOTTOM_BAR) }
@@ -168,6 +174,8 @@ import helium314.keyboard.keyboard.SMBoardMotionHelper
         val keyMotion = remember(prefTick) { prefs.getString(Settings.PREF_KEY_PRESS_MOTION, Defaults.PREF_KEY_PRESS_MOTION) ?: Defaults.PREF_KEY_PRESS_MOTION }
         val shortcutBarAnim = remember(prefTick) { prefs.getBoolean(Settings.PREF_SHORTCUT_BAR_ANIM, Defaults.PREF_SHORTCUT_BAR_ANIM) }
         val panelAnim = remember(prefTick) { prefs.getBoolean(Settings.PREF_PANEL_ANIM, Defaults.PREF_PANEL_ANIM) }
+        val twoFingerUp = remember(prefTick) { prefs.getString(Settings.PREF_TWO_FINGER_SWIPE_UP, Defaults.PREF_TWO_FINGER_SWIPE_UP) ?: Defaults.PREF_TWO_FINGER_SWIPE_UP }
+        val twoFingerDown = remember(prefTick) { prefs.getString(Settings.PREF_TWO_FINGER_SWIPE_DOWN, Defaults.PREF_TWO_FINGER_SWIPE_DOWN) ?: Defaults.PREF_TWO_FINGER_SWIPE_DOWN }
 
         fun pickTheme(id: String) {
             prefs.edit {
@@ -178,15 +186,17 @@ import helium314.keyboard.keyboard.SMBoardMotionHelper
             reloadKb()
         }
 
-        fun applyAutoPair(glass: Boolean) {
-            prefs.edit {
-                putString(Settings.PREF_THEME_STYLE, KeyboardTheme.STYLE_ROUNDED)
-                putBoolean(Settings.PREF_THEME_DAY_NIGHT, true)
-                putString(Settings.PREF_THEME_COLORS, if (glass) KeyboardTheme.THEME_IOS_GLASS_LIGHT else KeyboardTheme.THEME_IOS_LIGHT)
-                putString(Settings.PREF_THEME_COLORS_NIGHT, if (glass) KeyboardTheme.THEME_IOS_GLASS_DARK else KeyboardTheme.THEME_IOS_DARK)
-            }
-            reloadKb()
+        fun applyAutoPair(pair: String) {
+        val dayId = when (pair) { "ios27" -> KeyboardTheme.THEME_IOS27_LIGHT; "glass" -> KeyboardTheme.THEME_IOS_GLASS_LIGHT; else -> KeyboardTheme.THEME_IOS_LIGHT }
+        val nightId = when (pair) { "ios27" -> KeyboardTheme.THEME_IOS27_DARK; "glass" -> KeyboardTheme.THEME_IOS_GLASS_DARK; else -> KeyboardTheme.THEME_IOS_DARK }
+        prefs.edit {
+            putString(Settings.PREF_THEME_STYLE, KeyboardTheme.STYLE_ROUNDED)
+            putBoolean(Settings.PREF_THEME_DAY_NIGHT, true)
+            putString(Settings.PREF_THEME_COLORS, dayId)
+            putString(Settings.PREF_THEME_COLORS_NIGHT, nightId)
         }
+        reloadKb()
+    }
 
         Box(
             modifier = Modifier
@@ -322,6 +332,20 @@ import helium314.keyboard.keyboard.SMBoardMotionHelper
                     Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ThemePresetCard(
+                                "iOS 27 Light", "မော်ဒန် အလင်း", activeTheme == KeyboardTheme.THEME_IOS27_LIGHT,
+                                isGlass = false, isDarkPreset = false,
+                                kbBg = Color(0xFFE4E6EB), keyBg = Color(0xFFFFFFFF), fnBg = Color(0xFFD4D7DE), accent = Color(0xFF007AFF),
+                                onClick = { pickTheme(KeyboardTheme.THEME_IOS27_LIGHT) }, p = p, modifier = Modifier.weight(1f),
+                            )
+                            ThemePresetCard(
+                                "iOS 27 Dark", "မော်ဒန် အမှောင်", activeTheme == KeyboardTheme.THEME_IOS27_DARK,
+                                isGlass = false, isDarkPreset = true,
+                                kbBg = Color(0xFF161618), keyBg = Color(0xFF3A3A3D), fnBg = Color(0xFF333336), accent = Color(0xFF48484D),
+                                onClick = { pickTheme(KeyboardTheme.THEME_IOS27_DARK) }, p = p, modifier = Modifier.weight(1f),
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ThemePresetCard(
                                 "iOS Light", "အဖြူရောင်", activeTheme == KeyboardTheme.THEME_IOS_LIGHT,
                                 isGlass = false, isDarkPreset = false,
                                 kbBg = Color(0xFFD1D3D9), keyBg = Color(0xFFFFFFFF), fnBg = Color(0xFFADB3BC), accent = Color(0xFF007AFF),
@@ -355,14 +379,14 @@ import helium314.keyboard.keyboard.SMBoardMotionHelper
                             Color(0xFF5856D6), "auto", "Auto Light / Dark",
                             "ဖုန်းအလင်း/အမှောင်အလိုက် အလိုအလျောက်ပြောင်းမည်",
                             autoDayNight,
-                            { on -> if (on) applyAutoPair(isGlassAuto) else setBool(Settings.PREF_THEME_DAY_NIGHT, false, true) },
+                            { on -> if (on) applyAutoPair(activeAutoPair) else setBool(Settings.PREF_THEME_DAY_NIGHT, false, true) },
                             p,
                         )
                         AnimatedVisibility(visible = autoDayNight) {
                             IosSegmentedPill(
-                                options = listOf("Classic (iOS)" to "classic", "Frosted (Glass)" to "glass"),
-                                selected = if (isGlassAuto) "glass" else "classic",
-                                onSelect = { applyAutoPair(it == "glass") },
+                                options = listOf("iOS 27" to "ios27", "Classic" to "classic", "Glass" to "glass"),
+                                selected = activeAutoPair,
+                                onSelect = { applyAutoPair(it) },
                                 p = p,
                                 modifier = Modifier.padding(start = 58.dp, end = 14.dp, bottom = 12.dp),
                             )
@@ -494,6 +518,26 @@ import helium314.keyboard.keyboard.SMBoardMotionHelper
                     )
                 }
 
+                // 3C. Two-finger Swipe
+                IosSectionHeader("TWO-FINGER SWIPE · လက်နှစ်ချောင်းပွတ်စနစ်", p)
+                IosFrostedCard(p = p) {
+                    IosSwipePickerRow(
+                        title = "Up ↑",
+                        subtitle = "လက်နှစ်ချောင်းဖြင့် အပေါ်သို့ဆွဲတင်လျှင်",
+                        selectedId = twoFingerUp,
+                        onClick = { swipePickerDir = "up" },
+                        p = p,
+                    )
+                    IosInsetDivider(p, inset = 16.dp)
+                    IosSwipePickerRow(
+                        title = "Down ↓",
+                        subtitle = "လက်နှစ်ချောင်းဖြင့် အောက်သို့ဆွဲချလျှင်",
+                        selectedId = twoFingerDown,
+                        onClick = { swipePickerDir = "down" },
+                        p = p,
+                    )
+                }
+
                 // 4. Offline Voice Typing
                 IosSectionHeader("VOICE TYPING · အော့ဖ်လိုင်းအသံစနစ်", p)
                 IosFrostedCard(p = p) {
@@ -549,7 +593,7 @@ import helium314.keyboard.keyboard.SMBoardMotionHelper
                 IosFrostedCard(p = p) {
                     IosNavRow(Color(0xFF007AFF), R.drawable.ic_settings_languages, "Languages", langSummary.ifEmpty { "ဘာသာစကားများ ရွေးချယ်ရန်" }, onClickLanguage, p)
                     IosInsetDivider(p)
-                    IosNavRow(Color(0xFF5856D6), R.drawable.ic_settings_toolbar, "Toolbar Icons", "အပေါ်တန်း ခလုတ်များ စီစဉ်ပြောင်းလဲရန်", onClickToolbar, p)
+                    IosNavRow(Color(0xFF5856D6), R.drawable.ic_settings_toolbar, "Toolbar Icons", "Icon ဖိထားပြီး နေရာချိန်းနိုင် · ခလုတ်ထည့်/ဖျောက်ရန်", onClickToolbar, p)
                     IosInsetDivider(p)
                     IosNavRow(Color(0xFF34C759), R.drawable.ic_dictionary, "Personal Dictionary", "ကိုယ်ပိုင်စကားလုံးများ ထည့်သွင်းရန်", onClickDictionaries, p)
                 }
@@ -580,7 +624,53 @@ import helium314.keyboard.keyboard.SMBoardMotionHelper
             }
         }
 
-        if (showMoreSheet) {
+        swipePickerDir?.let { dir ->
+        val isUp = dir == "up"
+        val currentId = if (isUp) twoFingerUp else twoFingerDown
+        ModalBottomSheet(
+            onDismissRequest = { swipePickerDir = null },
+            containerColor = if (dark) Color(0xFF141418) else Color(0xFFF2F2F7),
+            contentColor = p.title,
+        ) {
+            Column(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 28.dp)) {
+                Text(
+                    if (isUp) "Two-finger Swipe Up ↑" else "Two-finger Swipe Down ↓",
+                    color = p.title, fontSize = 17.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 12.dp),
+                )
+                IosFrostedCard(p = p) {
+                    TWO_FINGER_SWIPE_OPTIONS.forEachIndexed { idx, opt ->
+                        if (idx > 0) IosInsetDivider(p, inset = 16.dp)
+                        val sel = opt.id == currentId
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    if (isUp) {
+                                        prefs.edit { putString(Settings.PREF_TWO_FINGER_SWIPE_UP, opt.id) }
+                                        SMBoardGestureHelper.setUpAction(opt.id)
+                                    } else {
+                                        prefs.edit { putString(Settings.PREF_TWO_FINGER_SWIPE_DOWN, opt.id) }
+                                        SMBoardGestureHelper.setDownAction(opt.id)
+                                    }
+                                    swipePickerDir = null
+                                }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(opt.label, color = if (sel) p.accent else p.title, fontSize = 15.sp, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium)
+                                Text(opt.mm, color = p.subtitle, fontSize = 11.5.sp)
+                            }
+                            if (sel) IosCheckmarkIcon(p.accent)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showMoreSheet) {
             ModalBottomSheet(
                 onDismissRequest = { showMoreSheet = false },
                 containerColor = if (dark) Color(0xFF141418) else Color(0xFFF2F2F7),

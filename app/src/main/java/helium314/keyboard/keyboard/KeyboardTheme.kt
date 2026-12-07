@@ -65,12 +65,14 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
         const val THEME_PINK = "pink"
         const val THEME_SAND = "sand"
         const val THEME_VIOLETTE = "violette"
+        const val THEME_IOS27_LIGHT = "ios27_light"
+        const val THEME_IOS27_DARK = "ios27_dark"
         const val THEME_IOS_LIGHT = "ios_light"
         const val THEME_IOS_DARK = "ios_dark"
         const val THEME_IOS_GLASS_LIGHT = "ios_glass_light"
         const val THEME_IOS_GLASS_DARK = "ios_glass_dark"
         fun getAvailableDefaultColors(prefs: SharedPreferences, isNight: Boolean) = listOfNotNull(
-            if (!isNight) THEME_IOS_LIGHT else null, THEME_IOS_DARK, if (!isNight) THEME_IOS_GLASS_LIGHT else null, THEME_IOS_GLASS_DARK, if (!isNight) THEME_LIGHT else null, THEME_DARK,
+            if (!isNight) THEME_IOS27_LIGHT else null, THEME_IOS27_DARK, if (!isNight) THEME_IOS_LIGHT else null, THEME_IOS_DARK, if (!isNight) THEME_IOS_GLASS_LIGHT else null, THEME_IOS_GLASS_DARK, if (!isNight) THEME_LIGHT else null, THEME_DARK,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) THEME_DYNAMIC else null,
             if (prefs.getString(Settings.PREF_THEME_STYLE, Defaults.PREF_THEME_STYLE) == STYLE_HOLO) THEME_HOLO_WHITE else null,
             THEME_DARKER,
@@ -156,6 +158,8 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) DynamicColors(context, themeStyle, hasBorders, backgroundImage)
                     else getThemeColors(THEME_LIGHT, themeStyle, context, prefs, isNight)
                 }
+                THEME_IOS27_LIGHT -> DefaultColors(themeStyle, hasBorders, 0xFF007AFF.toInt(), 0xFFE4E6EB.toInt(), 0xFFFFFFFF.toInt(), 0xFFD4D7DE.toInt(), 0xFFFFFFFF.toInt(), 0xFF111114.toInt(), 0xFF6E717A.toInt(), keyboardBackground = backgroundImage)
+                THEME_IOS27_DARK -> DefaultColors(themeStyle, hasBorders, 0xFF48484D.toInt(), 0xFF161618.toInt(), 0xFF3A3A3D.toInt(), 0xFF333336.toInt(), 0xFF3A3A3D.toInt(), 0xFFF5F5F7.toInt(), 0xFF98989E.toInt(), keyboardBackground = backgroundImage)
                 THEME_IOS_LIGHT -> DefaultColors(themeStyle, hasBorders, 0xFF007AFF.toInt(), 0xFFD1D3D9.toInt(), 0xFFFFFFFF.toInt(), 0xFFADB3BC.toInt(), 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), 0xFF6C6C70.toInt(), keyboardBackground = backgroundImage)
                 THEME_IOS_DARK -> DefaultColors(themeStyle, hasBorders, 0xFF0A84FF.toInt(), 0xFF1C1C1E.toInt(), 0xFF5A5A5E.toInt(), 0xFF3A3A3C.toInt(), 0xFF5A5A5E.toInt(), 0xFFFFFFFF.toInt(), 0xFFAEAEB2.toInt(), keyboardBackground = backgroundImage)
                 THEME_IOS_GLASS_LIGHT -> DefaultColors(themeStyle, hasBorders, 0xFF007AFF.toInt(), 0xCCE5E9F0.toInt(), 0xD9FFFFFF.toInt(), 0xB8C7D0DC.toInt(), 0xD9FFFFFF.toInt(), 0xFF111827.toInt(), 0xFF526071.toInt(), keyboardBackground = backgroundImage)

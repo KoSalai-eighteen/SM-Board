@@ -1331,6 +1331,7 @@ New dictionary:
     <string name="smboard_iphone_mic_desc">Voice typing</string>
     <string name="smboard_myanmar_4row">Myanmar 4-row layout</string>
     <string name="smboard_myanmar_4row_summary">Use 4-row Burmese letter layout with digits on Shift</string>
+    <string name="theme">Theme</string>
     <string name="smboard_rounded_corners">Rounded top corners</string>
     <string name="smboard_rounded_corners_summary">Curve the top corners of the keyboard like iOS</string>
     <!-- new strings should go above the section for gesture data gathering -->

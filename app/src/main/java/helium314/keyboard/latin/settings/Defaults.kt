@@ -85,6 +85,8 @@ object Defaults {
     const val PREF_KEY_PRESS_MOTION = "none"
     const val PREF_SHORTCUT_BAR_ANIM = true
     const val PREF_PANEL_ANIM = true
+    const val PREF_TWO_FINGER_SWIPE_UP = "select_all"
+    const val PREF_TWO_FINGER_SWIPE_DOWN = "copy_all"
     const val PREF_SHOW_DPAD_KEY = true
     const val PREF_VARIABLE_TOOLBAR_DIRECTION = true
     const val PREF_ADDITIONAL_SUBTYPES = "de${Separators.SET}${ExtraValue.KEYBOARD_LAYOUT_SET}=MAIN:qwerty${Separators.SETS}" +
