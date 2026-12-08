@@ -176,6 +176,10 @@ object SMBoardUiHelper {
                 SMBoardToolbarHelper.closeThemePicker(sv)
                 return
             }
+            if (SMBoardTranslateHelper.isTranslateBarOpen(sv)) {
+                SMBoardTranslateHelper.closeTranslateBar(sv)
+                return
+            }
         }
         if (container.visibility != View.VISIBLE) {
             setVisible(true)

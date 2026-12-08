@@ -216,6 +216,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
 
     /** A connection back to the input method. */
     fun setListener(newListener: Listener, inputView: View) {
+        helium314.keyboard.keyboard.SMBoardTranslateHelper.attachIme(newListener as? helium314.keyboard.latin.LatinIME)
         listener = newListener
         moreSuggestionsView.listener = newListener
         moreSuggestionsView.mainKeyboardView = inputView.findViewById(R.id.keyboard_view)

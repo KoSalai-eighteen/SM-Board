@@ -99,6 +99,13 @@ object Defaults {
     const val PREF_GLASS_TINT = "adaptive"
     const val PREF_GLASS_SPECULAR = true
     const val PREF_GLASS_TOUCH_GLOW = true
+    const val PREF_TRANS_ENGINE = "fast"
+    const val PREF_TRANS_PAIR = "my_th"
+    const val PREF_TRANS_OUTPUT_MODE = "preview"
+    const val PREF_TRANS_THAI_TONE = "polite"
+    const val PREF_TRANS_AUTO_SPEAK = false
+    const val PREF_TRANS_GEMINI_KEY = ""
+    const val PREF_TRANS_GEMINI_MODEL = "gemini-3.5-flash-lite"
     const val PREF_SHOW_DPAD_KEY = true
     const val PREF_VARIABLE_TOOLBAR_DIRECTION = true
     const val PREF_ADDITIONAL_SUBTYPES = "de${Separators.SET}${ExtraValue.KEYBOARD_LAYOUT_SET}=MAIN:qwerty${Separators.SETS}" +

@@ -104,6 +104,7 @@ import helium314.keyboard.latin.SMBoardFeedbackHelper
         onClickDictionaries: () -> Unit,
         onClickVibrationSound: () -> Unit = {},
         onClickBack: () -> Unit = {},
+        onClickTranslate: () -> Unit = {},
     ) {
         val ctx = LocalContext.current
         val prefs = remember(ctx) { ctx.prefs() }
@@ -513,6 +514,32 @@ import helium314.keyboard.latin.SMBoardFeedbackHelper
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Vibration & sound", color = p.title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                             Text(vsSub, color = p.subtitle, fontSize = 11.5.sp)
+                        }
+                        Icon(
+                            painterResource(R.drawable.ic_settings_toolbar),
+                            contentDescription = null,
+                            tint = p.subtitle.copy(alpha = 0.55f),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    IosInsetDivider(p)
+                    val trPair = helium314.keyboard.keyboard.SMBoardTranslateEngine.pairById(prefs.getString(Settings.PREF_TRANS_PAIR, Defaults.PREF_TRANS_PAIR)).shortLabel
+                    val trEng = if ((prefs.getString(Settings.PREF_TRANS_ENGINE, Defaults.PREF_TRANS_ENGINE) ?: "fast") == "gemini") "Gemini AI" else "Fast Free"
+                    val trMode = if ((prefs.getString(Settings.PREF_TRANS_OUTPUT_MODE, Defaults.PREF_TRANS_OUTPUT_MODE) ?: "preview") == "auto") "Auto" else "Preview"
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable(onClick = onClickTranslate).padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF007AFF)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("文A", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Translate & Voice AI", color = p.title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                            Text("$trPair · $trEng · $trMode", color = p.subtitle, fontSize = 11.5.sp)
                         }
                         Icon(
                             painterResource(R.drawable.ic_settings_toolbar),

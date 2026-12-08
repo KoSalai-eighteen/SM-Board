@@ -79,6 +79,7 @@ fun SettingsNavHost(
                 onClickLayouts = { navController.navigate(SettingsDestination.Layouts) },
                 onClickDictionaries = { navController.navigate(SettingsDestination.Dictionaries) },
                 onClickVibrationSound = { navController.navigate(SettingsDestination.VibrationSound) },
+                onClickTranslate = { navController.navigate(SettingsDestination.Translate) },
                 onClickBack = ::goBack,
             )
         }
@@ -131,6 +132,9 @@ fun SettingsNavHost(
         composable(SettingsDestination.VibrationSound) {
             helium314.keyboard.settings.screens.VibrationSoundScreen(onClickBack = ::goBack)
         }
+        composable(SettingsDestination.Translate) {
+            helium314.keyboard.settings.screens.TranslateSettingsScreen(onClickBack = ::goBack)
+        }
         composable(SettingsDestination.Layouts) {
             SecondaryLayoutScreen(onClickBack = ::goBack)
         }
@@ -169,6 +173,7 @@ object SettingsDestination {
     const val Layouts = "layouts"
     const val Dictionaries = "dictionaries"
     const val VibrationSound = "vibration_sound"
+    const val Translate = "translate"
     val navTarget = MutableStateFlow(Settings)
 
     private val navScope = CoroutineScope(Dispatchers.Default)

@@ -113,6 +113,13 @@ public final class Settings implements SharedPreferences.OnSharedPreferenceChang
     public static final String PREF_GLASS_TINT = "smboard_glass_tint";
     public static final String PREF_GLASS_SPECULAR = "smboard_glass_specular";
     public static final String PREF_GLASS_TOUCH_GLOW = "smboard_glass_touch_glow";
+    public static final String PREF_TRANS_ENGINE = "smboard_trans_engine";
+    public static final String PREF_TRANS_PAIR = "smboard_trans_pair";
+    public static final String PREF_TRANS_OUTPUT_MODE = "smboard_trans_output_mode";
+    public static final String PREF_TRANS_THAI_TONE = "smboard_trans_thai_tone";
+    public static final String PREF_TRANS_AUTO_SPEAK = "smboard_trans_auto_speak";
+    public static final String PREF_TRANS_GEMINI_KEY = "smboard_trans_gemini_key";
+    public static final String PREF_TRANS_GEMINI_MODEL = "smboard_trans_gemini_model";
     public static final String PREF_SHOW_DPAD_KEY = "show_dpad_key";
    public static final String PREF_VARIABLE_TOOLBAR_DIRECTION = "var_toolbar_direction";
     public static final String PREF_ADDITIONAL_SUBTYPES = "additional_subtypes";

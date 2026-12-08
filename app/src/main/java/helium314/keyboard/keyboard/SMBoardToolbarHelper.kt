@@ -37,6 +37,7 @@ import java.util.WeakHashMap
 
 object SMBoardToolbarHelper {
     private const val PREF_MIGRATED_V2 = "smboard_tb_v2_ios27"
+    private const val PREF_MIGRATED_V3 = "smboard_tb_v3_translate"
     private const val THEME_OVERLAY_TAG = "smboard_theme_picker_overlay"
 
     private class EditState(
@@ -51,6 +52,7 @@ object SMBoardToolbarHelper {
         ToolbarKey.CLIPBOARD -> R.drawable.ic_sm_tb_clipboard
         ToolbarKey.SETTINGS -> R.drawable.ic_sm_tb_settings
         ToolbarKey.THEME -> R.drawable.ic_sm_tb_theme
+        ToolbarKey.TRANSLATE -> R.drawable.ic_sm_tb_translate
         ToolbarKey.VOICE -> R.drawable.ic_sm_tb_voice
         ToolbarKey.UNDO -> R.drawable.ic_sm_tb_undo
         ToolbarKey.REDO -> R.drawable.ic_sm_tb_redo
@@ -72,7 +74,10 @@ object SMBoardToolbarHelper {
         iconResFor(key)?.let { ContextCompat.getDrawable(ctx, it)?.mutate() }
 
     fun ensureThemeKeyMigrated(prefs: SharedPreferences) {
-        if (prefs.getBoolean(PREF_MIGRATED_V2, false)) return
+        if (prefs.getBoolean(PREF_MIGRATED_V2, false)) {
+            ensureTranslateKeyMigrated(prefs)
+            return
+        }
         if (prefs.contains(Settings.PREF_TOOLBAR_KEYS)) {
             val raw = prefs.getString(Settings.PREF_TOOLBAR_KEYS, null)
             if (!raw.isNullOrEmpty()) {
@@ -90,6 +95,28 @@ object SMBoardToolbarHelper {
             }
         }
         prefs.edit { putBoolean(PREF_MIGRATED_V2, true) }
+        ensureTranslateKeyMigrated(prefs)
+    }
+
+    private fun ensureTranslateKeyMigrated(prefs: SharedPreferences) {
+        if (prefs.getBoolean(PREF_MIGRATED_V3, false)) return
+        if (prefs.contains(Settings.PREF_TOOLBAR_KEYS)) {
+            val raw = prefs.getString(Settings.PREF_TOOLBAR_KEYS, null)
+            if (!raw.isNullOrEmpty()) {
+                val sepE = Constants.Separators.ENTRY
+                val sepK = Constants.Separators.KV
+                val list = raw.split(sepE).toMutableList()
+                val hasEnabled = list.any { it == "${ToolbarKey.TRANSLATE.name}${sepK}true" }
+                if (!hasEnabled) {
+                    list.removeAll { it.startsWith("${ToolbarKey.TRANSLATE.name}$sepK") }
+                    val clipIdx = list.indexOfFirst { it.startsWith("${ToolbarKey.CLIPBOARD.name}$sepK") }
+                    val insertAt = if (clipIdx >= 0) clipIdx + 1 else list.size.coerceAtMost(2)
+                    list.add(insertAt, "${ToolbarKey.TRANSLATE.name}${sepK}true")
+                    prefs.edit { putString(Settings.PREF_TOOLBAR_KEYS, list.joinToString(sepE)) }
+                }
+            }
+        }
+        prefs.edit { putBoolean(PREF_MIGRATED_V3, true) }
     }
 
     private fun isDarkBg(colors: Colors): Boolean {
@@ -119,7 +146,15 @@ object SMBoardToolbarHelper {
             if (btn.tag == ToolbarKey.THEME) {
                 AudioAndHapticFeedbackManager.getInstance()
                     .performHapticAndAudioFeedback(KeyCode.NOT_SPECIFIED, btn, HapticEvent.KEY_PRESS)
+                SMBoardTranslateHelper.closeTranslateBar(stripView)
                 toggleThemePicker(stripView, colors)
+                return@setOnClickListener
+            }
+            if (btn.tag == ToolbarKey.TRANSLATE) {
+                AudioAndHapticFeedbackManager.getInstance()
+                    .performHapticAndAudioFeedback(KeyCode.NOT_SPECIFIED, btn, HapticEvent.KEY_PRESS)
+                closeThemePicker(stripView)
+                SMBoardTranslateHelper.toggleTranslateBar(stripView, colors)
                 return@setOnClickListener
             }
             onClickToolbarKey(btn, onCode)
@@ -132,6 +167,7 @@ object SMBoardToolbarHelper {
                 exitEditMode(toolbar, moreBtn, colors)
             } else {
                 closeThemePicker(stripView)
+                SMBoardTranslateHelper.closeTranslateBar(stripView)
                 enterEditMode(toolbar, moreBtn, btn, colors)
             }
             true
