@@ -1,0 +1,38 @@
+name: Inspect v1.0.0 (Icon, Version & Cleanup)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Inspect Gradle version, launcher icons & workflows
+        run: |
+          {
+            echo "### 1. BUILD.GRADLE VERSION & APK NAME"
+            echo '```kotlin'
+            GF=$(ls app/build.gradle.kts app/build.gradle 2>/dev/null | head -n 1)
+            echo "FILE: $GF"
+            grep -nE "versionCode|versionName|applicationId|archivesName|baseName|SM-Board" "$GF" || true
+            echo '```'
+
+            echo "### 2. LAUNCHER ICONS & MANIFEST"
+            echo '```xml'
+            grep -nE "android:icon|android:roundIcon|android:label" app/src/main/AndroidManifest.xml || true
+            echo "--- Existing launcher files ---"
+            find app/src/main/res -name "*launcher*" | sort || true
+            echo "--- ic_launcher.xml ---"
+            cat app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml 2>/dev/null || true
+            echo '```'
+
+            echo "### 3. WORKFLOWS & UPLOADED ICON"
+            echo '```'
+            echo "--- .github/workflows ---"
+            ls -la .github/workflows/ || true
+            echo "--- Root images ---"
+            ls -la *.png *.jpg *.jpeg *.webp 2>/dev/null || echo "NO_ROOT_IMAGE"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
