@@ -1,0 +1,65 @@
+name: Inspect Myanglish Hooks (v1.1.0)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Inspect layouts, subtypes, InputLogic, SuggestedWords & LatinIME
+        run: |
+          {
+            echo "### 1. LAYOUTS & SUBTYPES (MY / EN)"
+            echo '```'
+            echo "--- Burmese / QWERTY asset layouts ---"
+            find app/src/main/assets/layouts -maxdepth 3 | grep -iE "my|burm|qwerty" | sort | head -n 40 || true
+            echo "--- Subtype / Layout registration files ---"
+            find app/src/main/java -iname "*Subtype*" -o -iname "*LayoutUtils*" | sort || true
+            echo "--- my locale references ---"
+            grep -rn '"my"' app/src/main/java/ app/src/main/res/xml/ 2>/dev/null | head -n 30 || true
+            echo "--- main my layout sample ---"
+            MY_LAY=$(find app/src/main/assets/layouts -iname "*my*" -o -iname "*burm*" | head -n 1)
+            echo "SAMPLE: $MY_LAY"
+            if [ -n "$MY_LAY" ]; then head -n 45 "$MY_LAY"; fi
+            echo '```'
+
+            echo "### 2. LATINIME HOOKS (onCodeInput / pickSuggestion / onStartInputView)"
+            echo '```java'
+            IME=app/src/main/java/helium314/keyboard/latin/LatinIME.java
+            grep -nE "void onCodeInput|void pickSuggestionManually|void setSuggestedWords|void onStartInputViewInternal|getCurrentSubtype|mSuggestionStripView|mInputLogic" "$IME" | head -n 45 || true
+            echo "--- pickSuggestionManually impl ---"
+            LN=$(grep -n "void pickSuggestionManually" "$IME" | head -n 1 | cut -d: -f1)
+            if [ -n "$LN" ]; then sed -n "${LN},$((LN+28))p" "$IME"; fi
+            echo "--- onCodeInput impl ---"
+            LN2=$(grep -n "public void onCodeInput(" "$IME" | head -n 1 | cut -d: -f1)
+            if [ -n "$LN2" ]; then sed -n "${LN2},$((LN2+35))p" "$IME"; fi
+            echo '```'
+
+            echo "### 3. INPUTLOGIC & SUGGESTEDWORDS"
+            echo '```java'
+            IL=app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java
+            grep -nE "onCodeInput|onPickSuggestionManually|handleSeparatorEvent|performUpdateSuggestionStrip|setSuggestedWords|mWordComposer|mConnection" "$IL" | head -n 45 || true
+            SW=app/src/main/java/helium314/keyboard/latin/SuggestedWords.java
+            echo "--- SuggestedWords constructors & SuggestedWordInfo ---"
+            grep -nE "public SuggestedWords\(|public static class SuggestedWordInfo|public SuggestedWordInfo\(|KIND_|INPUT_STYLE_" "$SW" | head -n 45 || true
+            echo '```'
+
+            echo "### 4. SUGGESTIONSTRIPVIEW & SPACEBAR LABEL"
+            echo '```kotlin'
+            SSV=app/src/main/java/helium314/keyboard/latin/suggestions/SuggestionStripView.kt
+            grep -nE "fun setSuggestions|fun clear|pickSuggestionManually|onClick" "$SSV" | head -n 30 || true
+            echo "--- Spacebar label location ---"
+            grep -rn "getFullDisplayName\|getMiddleDisplayName\|getShortDisplayName\|spacebar" app/src/main/java/helium314/keyboard/keyboard/ 2>/dev/null | head -n 25 || true
+            echo '```'
+
+            echo "### 5. SUBTYPE LAYOUTS CONFIG (additional_subtype / subtype_layouts)"
+            echo '```'
+            grep -rn "myanmar\|burmese\|qwerty" app/src/main/res/values/ app/src/main/assets/ 2>/dev/null | head -n 35 || true
+            echo "--- ToolbarKey & build.gradle ---"
+            grep -n "enum class ToolbarKey" -A 4 app/src/main/java/helium314/keyboard/latin/utils/ToolbarUtils.kt || true
+            grep -nE "versionCode|versionName" app/build.gradle.kts || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
