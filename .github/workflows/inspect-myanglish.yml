@@ -9,51 +9,40 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Inspect exact hooks for Myanglish v1.1.0
+      - name: Inspect final hooks for Myanglish v1.1.0
         run: |
           {
-            echo "### 1. MYANMAR LAYOUT REGISTRATION & ASSETS"
-            echo '```'
-            grep -rn "myanmar_gboard\|smboard_myanmar" app/src/main/ 2>/dev/null | head -n 35 || true
-            echo "--- method.xml around line 1111 ---"
-            sed -n '1100,1135p' app/src/main/res/xml/method.xml || true
-            echo "--- assets/mboard ---"
-            ls -la app/src/main/assets/mboard/ 2>/dev/null || true
-            echo '```'
-
-            echo "### 2. MBOARD SUGGESTION HELPER & CALL SITES"
+            echo "### 1. MBOARDSUGGESTIONHELPER (BOTTOM HALF)"
             echo '```kotlin'
-            grep -rn "MBoardSuggestionHelper" app/src/main/java/ 2>/dev/null || true
-            echo "--- MBoardSuggestionHelper.kt ---"
-            sed -n '1,160p' app/src/main/java/helium314/keyboard/latin/suggestions/MBoardSuggestionHelper.kt || true
+            sed -n '155,280p' app/src/main/java/helium314/keyboard/latin/suggestions/MBoardSuggestionHelper.kt || true
             echo '```'
 
-            echo "### 3. SUGGESTEDWORDS & INPUTLOGIC"
+            echo "### 2. INPUTLOGIC (PICK, SEPARATOR & AUGMENT CALL)"
             echo '```java'
-            SW=$(find app/src/main/java -name "SuggestedWords.*" | head -n 1)
-            echo "SW FILE: $SW"
-            grep -nE "class SuggestedWords|SuggestedWords\(|class SuggestedWordInfo|SuggestedWordInfo\(|KIND_|INPUT_STYLE_" "$SW" | head -n 35 || true
-            echo "--- InputLogic performUpdateSuggestionStrip / handleSeparatorEvent ---"
             IL=app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java
-            grep -nE "performUpdateSuggestionStrip|handleSeparatorEvent|commitChosenWord|onCodeInput\(" "$IL" | head -n 25 || true
+            echo "--- Lines 318-370 (onPickSuggestionManually) ---"
+            sed -n '318,370p' "$IL" || true
+            echo "--- Lines 1160-1225 (handleSeparatorEvent) ---"
+            sed -n '1160,1225p' "$IL" || true
+            echo "--- Lines 2560-2595 (augmentSuggestedWords call) ---"
+            sed -n '2560,2595p' "$IL" || true
             echo '```'
 
-            echo "### 4. SUGGESTIONSTRIPVIEW & TOOLBAR HELPER"
+            echo "### 3. SUBTYPE & LAYOUT REGISTRATION"
             echo '```kotlin'
-            echo "--- SuggestionStripView setSuggestions ---"
-            sed -n '255,315p' app/src/main/java/helium314/keyboard/latin/suggestions/SuggestionStripView.kt || true
-            echo "--- SMBoardToolbarHelper TRANSLATE hooks ---"
-            grep -nE "TRANSLATE|V3|migrate|ic_sm_tb" app/src/main/java/helium314/keyboard/keyboard/SMBoardToolbarHelper.kt | head -n 30 || true
-            echo "--- ToolbarUtils TRANSLATE ---"
-            grep -nE "TRANSLATE|defaultToolbarPref" app/src/main/java/helium314/keyboard/latin/utils/ToolbarUtils.kt | head -n 15 || true
-            echo "--- KeyboardIconsSet TRANSLATE ---"
-            grep -n "TRANSLATE" app/src/main/java/helium314/keyboard/keyboard/internal/KeyboardIconsSet.kt || true
+            echo "--- LayoutUtils.kt ---"
+            sed -n '1,100p' app/src/main/java/helium314/keyboard/latin/utils/LayoutUtils.kt || true
+            echo "--- SubtypeSettings.kt (my / layouts / default) ---"
+            grep -nE "fun |resourceSubtypes|getAvailableSubtypes|getMainLayout|myanmar|my_" app/src/main/java/helium314/keyboard/latin/utils/SubtypeSettings.kt | head -n 40 || true
+            echo "--- donottranslate.xml around qwerty ---"
+            sed -n '20,55p' app/src/main/res/values/donottranslate.xml || true
             echo '```'
 
-            echo "### 5. MAINKEYBOARDVIEW SPACEBAR & KEYCODES"
-            echo '```java'
-            sed -n '745,798p' app/src/main/java/helium314/keyboard/keyboard/MainKeyboardView.java || true
-            echo "--- KeyCode / Constants ---"
-            grep -rn "TOGGLE_\|VOICE_INPUT\|TRANSLATE\|SPACE =" app/src/main/java/helium314/keyboard/latin/common/ 2>/dev/null | head -n 20 || true
+            echo "### 4. SMBOARDTOOLBARHELPER & LATINIME START INPUT"
+            echo '```kotlin'
+            echo "--- SMBoardToolbarHelper.kt (lines 95-190) ---"
+            sed -n '95,190p' app/src/main/java/helium314/keyboard/keyboard/SMBoardToolbarHelper.kt || true
+            echo "--- LatinIME onStartInputViewInternal (lines 775-815) ---"
+            sed -n '775,815p' app/src/main/java/helium314/keyboard/latin/LatinIME.java || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
