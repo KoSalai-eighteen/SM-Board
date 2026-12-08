@@ -1,0 +1,45 @@
+name: Inspect Step 8 (Text & Voice Translate)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Inspect Manifest, VoiceController & ToolbarKey hooks
+        run: |
+          {
+            echo "### 1. MANIFEST & TOOLBAR KEY HOOKS"
+            echo '```kotlin'
+            echo "--- AndroidManifest permissions ---"
+            grep -nE "uses-permission|application" app/src/main/AndroidManifest.xml | head -n 25 || true
+            echo "--- All ToolbarKey.THEME references ---"
+            grep -rn "ToolbarKey\.THEME\|\bTHEME\b" app/src/main/java/helium314/keyboard/ | grep -v "THEME_" | head -n 40 || true
+            echo "--- ToolbarKey enum ---"
+            TK=$(find app/src/main/java/helium314/keyboard -name "ToolbarKey.kt" -o -name "ToolbarUtils.kt" | sort)
+            for f in $TK; do
+              echo "FILE: $f"
+              grep -nE "enum class ToolbarKey|THEME|CLIPBOARD|VOICE|onClickToolbarKey|defaultToolbarPref" "$f" | head -n 25 || true
+            done
+            echo '```'
+
+            echo "### 2. MYANMAR VOICE CONTROLLER"
+            echo '```kotlin'
+            VF=$(find app/src/main/java/helium314/keyboard -name "MyanmarVoiceController.*" | head -n 1)
+            echo "FILE: $VF"
+            nl -ba "$VF" 2>/dev/null || true
+            echo '```'
+
+            echo "### 3. SUGGESTIONS STRIP & SETTINGS HOOKS"
+            echo '```kotlin'
+            echo "--- suggestions_strip.xml ---"
+            cat app/src/main/res/layout/suggestions_strip.xml 2>/dev/null || true
+            echo "--- SettingsNavHost destinations ---"
+            grep -nE "VibrationSound|SettingsDestination" app/src/main/java/helium314/keyboard/settings/SettingsNavHost.kt | head -n 25 || true
+            echo "--- MainSettingsScreen VibrationSound row ---"
+            grep -n -B 2 -A 18 "onClickVibrationSound" app/src/main/java/helium314/keyboard/settings/screens/MainSettingsScreen.kt | head -n 30 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
