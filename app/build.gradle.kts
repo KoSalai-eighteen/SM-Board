@@ -13,8 +13,8 @@ android {
         applicationId = "dev.smboard.keyboard"
         minSdk = 24
         targetSdk = 37
-        versionCode = 4301
-        versionName = "4.3-beta2"
+        versionCode = 4400
+        versionName = "1.0.0"
         ndk {
             abiFilters.clear()
             abiFilters.addAll(listOf("arm64-v8a"))
