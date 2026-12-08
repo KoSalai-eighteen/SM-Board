@@ -1948,7 +1948,8 @@ jobs:
               "        composable(SettingsDestination.Translate) {\n"
               "            helium314.keyboard.settings.screens.TranslateSettingsScreen(onClickBack = ::goBack)\n"
               "        }",
-              "SettingsDestination.Translate", "NavHost Translate route"
+              "composable(SettingsDestination.Translate)", "NavHost Translate route"
+         
           )
           patch(
               nav,
@@ -2011,7 +2012,7 @@ jobs:
           ]:
               txt = Path(kf).read_text("utf-8")
               for ln, line in enumerate(txt.splitlines(), 1):
-                  s = re.sub(r'//.*', '', line)
+                  s = re.sub(r'(?<!:)//.*', '', line)
                   s = re.sub(r'\\.', '', s)
                   if s.count('"') % 2 != 0 and '"""' not in line:
                       sys.exit(f"QUOTE ERROR in {kf}:{ln}: {line}")
