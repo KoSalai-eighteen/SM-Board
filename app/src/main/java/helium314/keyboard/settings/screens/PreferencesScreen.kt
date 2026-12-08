@@ -133,8 +133,12 @@ fun createPreferencesSettings(context: Context) = listOf(
     Setting(context, Settings.PREF_IPHONE_BOTTOM_BAR, R.string.smboard_iphone_bottom_bar, R.string.smboard_iphone_bottom_bar_summary) {
         SwitchPreference(it, Defaults.PREF_IPHONE_BOTTOM_BAR) { KeyboardSwitcher.getInstance().setThemeNeedsReload() }
     },
-    Setting(context, Settings.PREF_MYANMAR_4ROW, R.string.smboard_myanmar_4row, R.string.smboard_myanmar_4row_summary) {
+    Setting(context, Settings.PREF_MYANMAR_4ROW,
+            Settings.PREF_MYANGLISH_SPACE_CONVERT, R.string.smboard_myanmar_4row, R.string.smboard_myanmar_4row_summary) {
         SwitchPreference(it, Defaults.PREF_MYANMAR_4ROW) { KeyboardSwitcher.getInstance().setThemeNeedsReload() }
+    },
+    Setting(context, Settings.PREF_MYANGLISH_SPACE_CONVERT, R.string.smboard_myanglish_space_convert, R.string.smboard_myanglish_space_convert_summary) {
+        SwitchPreference(it, Defaults.PREF_MYANGLISH_SPACE_CONVERT)
     },
     Setting(context, Settings.PREF_SHOW_NUMBER_ROW, R.string.number_row, R.string.number_row_summary) {
         SwitchPreference(it, Defaults.PREF_SHOW_NUMBER_ROW) { KeyboardSwitcher.getInstance().setThemeNeedsReload() }

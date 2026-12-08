@@ -81,6 +81,8 @@ object Defaults {
     const val PREF_SHOW_EMOJI_KEY = true
     const val PREF_IPHONE_BOTTOM_BAR = true
     const val PREF_MYANMAR_4ROW = false
+    const val PREF_MYANGLISH_ENABLED = false
+    const val PREF_MYANGLISH_SPACE_CONVERT = true
     const val PREF_ROUNDED_CORNERS = true
     const val PREF_KEY_PRESS_MOTION = "none"
     const val PREF_SHORTCUT_BAR_ANIM = true

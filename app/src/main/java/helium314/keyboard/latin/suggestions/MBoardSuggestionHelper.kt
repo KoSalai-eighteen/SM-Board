@@ -39,6 +39,7 @@ object MBoardSuggestionHelper {
     fun shouldBypassNoBigramCheck(keyboard: Keyboard?, textBeforeCursor: CharSequence?): Boolean {
         if (textBeforeCursor.isNullOrEmpty()) return false
         if (keyboard?.mId?.locale?.language == "my") return true
+        if (keyboard != null && SMBoardMyanglishHelper.isDedicatedMyanglishKeyboard(keyboard)) return true
         if (isBurmeseLetter(textBeforeCursor[textBeforeCursor.length - 1])) return true
         return MBoardSuggestionEngine.evaluateInlineCalculation(textBeforeCursor) != null
     }
@@ -96,7 +97,13 @@ object MBoardSuggestionHelper {
         val endsWithSpace = lastChar == ' '
         val endsWithMm = isBurmeseLetter(lastChar)
 
-        if (endsWithMm) {
+        val myanglishItems = if (!endsWithMm && SMBoardMyanglishHelper.isActive(context, keyboard)) {
+            SMBoardMyanglishHelper.buildMyanglishSuggestions(context, wordComposer, keyboard, textBeforeCursor)
+        } else emptyList()
+
+        if (myanglishItems.isNotEmpty()) {
+            wordItems.addAll(myanglishItems)
+        } else if (endsWithMm) {
   val matches = MBoardSuggestionEngine.suggestBurmeseForTextBeforeCursor(
       context, textBeforeCursor, maxResults = 6
   )

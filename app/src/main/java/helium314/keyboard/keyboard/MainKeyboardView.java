@@ -747,6 +747,18 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
     private String layoutLanguageOnSpacebar(final Paint paint,
             final RichInputMethodSubtype subtype, final int width) {
         // Choose appropriate language name to fit into the width.
+        final String smMyanglishLabel = helium314.keyboard.latin.suggestions.SMBoardMyanglishHelper.getSpacebarLabel(getContext(), subtype);
+        if (smMyanglishLabel != null) {
+            if (fitsTextIntoWidth(width, smMyanglishLabel, paint)) {
+                return smMyanglishLabel;
+            }
+            if (fitsTextIntoWidth(width, "Myanglish", paint)) {
+                return "Myanglish";
+            }
+            if (fitsTextIntoWidth(width, "MY-EN", paint)) {
+                return "MY-EN";
+            }
+        }
 
         final List<Locale> secondaryLocales = Settings.getValues().mSecondaryLocales;
         // avoid showing same language twice

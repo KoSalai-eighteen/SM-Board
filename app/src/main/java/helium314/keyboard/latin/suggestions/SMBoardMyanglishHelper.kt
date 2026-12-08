@@ -1,0 +1,342 @@
+package helium314.keyboard.latin.suggestions
+
+import android.content.Context
+import android.graphics.drawable.GradientDrawable
+import android.text.InputType
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.widget.ImageButton
+import android.widget.Toast
+import androidx.core.content.edit
+import androidx.core.graphics.ColorUtils
+import helium314.keyboard.keyboard.Keyboard
+import helium314.keyboard.keyboard.MainKeyboardView
+import helium314.keyboard.latin.RichInputMethodSubtype
+import helium314.keyboard.latin.WordComposer
+import helium314.keyboard.latin.common.ColorType
+import helium314.keyboard.latin.common.Colors
+import helium314.keyboard.latin.dictionary.Dictionary
+import helium314.keyboard.latin.settings.Defaults
+import helium314.keyboard.latin.settings.Settings
+import helium314.keyboard.latin.utils.ToolbarKey
+import helium314.keyboard.latin.utils.prefs
+import java.lang.ref.WeakReference
+
+object SMBoardMyanglishHelper {
+
+    @Volatile private var isSuppressedField: Boolean = false
+    @Volatile private var dedicatedPaused: Boolean = false
+    @Volatile private var currentSubtypeRef: RichInputMethodSubtype? = null
+    private var toolbarBtnRef: WeakReference<ImageButton>? = null
+    private var lastColors: Colors? = null
+
+    @JvmStatic
+    fun isDedicatedMyanglishSubtype(subtype: RichInputMethodSubtype?): Boolean {
+        if (subtype == null) return false
+        val loc = subtype.locale
+        if (loc.language == "my" && (loc.script.equals("Latn", ignoreCase = true) || loc.country.equals("ZZ", ignoreCase = true))) {
+            return true
+        }
+        val extra = subtype.rawSubtype.extraValue ?: ""
+        return extra.contains("MAIN:myanglish")
+    }
+
+    @JvmStatic
+    fun isDedicatedMyanglishKeyboard(keyboard: Keyboard?): Boolean {
+        if (keyboard == null) return false
+        val loc = keyboard.mId.locale
+        if (loc.language == "my" && (loc.script.equals("Latn", ignoreCase = true) || loc.country.equals("ZZ", ignoreCase = true))) {
+            return true
+        }
+        return isDedicatedMyanglishSubtype(currentSubtypeRef)
+    }
+
+    private fun isStandardBurmeseKeyboard(subtype: RichInputMethodSubtype?): Boolean {
+        if (subtype == null) return false
+        return subtype.locale.language == "my" && !isDedicatedMyanglishSubtype(subtype)
+    }
+
+    @JvmStatic
+    fun isToggleEnabled(context: Context): Boolean =
+        context.prefs().getBoolean(Settings.PREF_MYANGLISH_ENABLED, Defaults.PREF_MYANGLISH_ENABLED)
+
+    @JvmStatic
+    fun isSpaceConvertEnabled(context: Context): Boolean =
+        context.prefs().getBoolean(Settings.PREF_MYANGLISH_SPACE_CONVERT, Defaults.PREF_MYANGLISH_SPACE_CONVERT)
+
+    @JvmStatic
+    fun isActiveForSubtype(context: Context, subtype: RichInputMethodSubtype?): Boolean {
+        if (isSuppressedField || subtype == null) return false
+        if (isDedicatedMyanglishSubtype(subtype)) return !dedicatedPaused
+        if (isStandardBurmeseKeyboard(subtype)) return false
+        return isToggleEnabled(context)
+    }
+
+    @JvmStatic
+    fun isActive(context: Context, keyboard: Keyboard?): Boolean {
+        if (isSuppressedField || keyboard == null) return false
+        if (isDedicatedMyanglishKeyboard(keyboard)) return !dedicatedPaused
+        val loc = keyboard.mId.locale
+        if (loc.language == "my") return false
+        return isToggleEnabled(context)
+    }
+
+    @JvmStatic
+    fun onStartInput(context: Context, editorInfo: EditorInfo?, subtype: RichInputMethodSubtype?) {
+        currentSubtypeRef = subtype
+        isSuppressedField = shouldSuppressForEditor(editorInfo)
+        if (isActiveForSubtype(context, subtype)) {
+            SMBoardMyanglishEngine.ensureLoaded(context)
+        }
+        refreshToolbarButton()
+    }
+
+    @JvmStatic
+    fun onSubtypeChanged(context: Context, subtype: RichInputMethodSubtype?) {
+        currentSubtypeRef = subtype
+        if (isDedicatedMyanglishSubtype(subtype)) {
+            dedicatedPaused = false
+            SMBoardMyanglishEngine.ensureLoaded(context)
+        }
+        refreshToolbarButton()
+    }
+
+    private fun shouldSuppressForEditor(editorInfo: EditorInfo?): Boolean {
+        if (editorInfo == null) return false
+        val inputType = editorInfo.inputType
+        val cls = inputType and InputType.TYPE_MASK_CLASS
+        if (cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE || cls == InputType.TYPE_CLASS_DATETIME) {
+            return true
+        }
+        if (cls == InputType.TYPE_CLASS_TEXT) {
+            val variation = inputType and InputType.TYPE_MASK_VARIATION
+            if (variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_URI ||
+                variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
+                variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS
+            ) {
+                return true
+            }
+        }
+        return false
+    }
+
+    @JvmStatic
+    fun getSpacebarLabel(context: Context, subtype: RichInputMethodSubtype?): String? {
+        if (subtype == null) return null
+        if (isDedicatedMyanglishSubtype(subtype)) {
+            return when {
+                isSuppressedField -> "Myanglish (EN)"
+                dedicatedPaused -> "Myanglish · EN"
+                else -> "Myanglish (abc→မြန်မာ)"
+            }
+        }
+        if (isStandardBurmeseKeyboard(subtype)) return null
+        if (!isSuppressedField && isToggleEnabled(context)) {
+            return "EN · Myanglish"
+        }
+        return null
+    }
+
+    fun bindToolbarButton(button: ImageButton, colors: Colors) {
+        toolbarBtnRef = WeakReference(button)
+        lastColors = colors
+        applyButtonStyle(button, colors)
+    }
+
+    fun toggleFromToolbar(stripView: ViewGroup, button: ImageButton, colors: Colors) {
+        val ctx = stripView.context
+        toolbarBtnRef = WeakReference(button)
+        lastColors = colors
+
+        val sub = currentSubtypeRef
+        if (isStandardBurmeseKeyboard(sub)) {
+            Toast.makeText(ctx, "English သို့မဟုတ် Myanglish layout မှာ ဖွင့်သုံးပါ", Toast.LENGTH_SHORT).show()
+            applyButtonStyle(button, colors)
+            return
+        }
+        if (isSuppressedField) {
+            Toast.makeText(ctx, "Password / Link ကွက်မှာ Myanglish ပိတ်ထားပါသည်", Toast.LENGTH_SHORT).show()
+            applyButtonStyle(button, colors)
+            return
+        }
+
+        if (isDedicatedMyanglishSubtype(sub)) {
+            dedicatedPaused = !dedicatedPaused
+            if (!dedicatedPaused) SMBoardMyanglishEngine.ensureLoaded(ctx)
+            val msg = if (dedicatedPaused) "Myanglish ခဏပိတ်ထားသည် (EN)" else "Myanglish ပြန်ဖွင့်ပြီး"
+            Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+        } else {
+            val next = !isToggleEnabled(ctx)
+            ctx.prefs().edit { putBoolean(Settings.PREF_MYANGLISH_ENABLED, next) }
+            if (next) SMBoardMyanglishEngine.ensureLoaded(ctx)
+            val msg = if (next) "Myanglish ဖွင့်ပြီး (abc→မြန်မာ)" else "Myanglish ပိတ်ပြီး (English)"
+            Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+        }
+
+        applyButtonStyle(button, colors)
+        invalidateKeyboardViews(stripView.rootView)
+    }
+
+    private fun refreshToolbarButton() {
+        val btn = toolbarBtnRef?.get() ?: return
+        val colors = lastColors ?: return
+        btn.post { applyButtonStyle(btn, colors) }
+    }
+
+    private fun applyButtonStyle(button: ImageButton, colors: Colors) {
+        if (button.tag != ToolbarKey.MYANGLISH) return
+        val ctx = button.context
+        val active = isActiveForSubtype(ctx, currentSubtypeRef)
+        val bg = colors.get(ColorType.MAIN_BACKGROUND)
+        val isDark = ColorUtils.calculateLuminance(bg or -0x1000000) < 0.45
+        val iosBlue = if (isDark) 0xFF0A84FF.toInt() else 0xFF007AFF.toInt()
+        val idleTint = if (isDark) 0xFFE5E5EA.toInt() else 0xFF3A3A3C.toInt()
+        if (active) {
+            button.drawable?.mutate()?.setTint(iosBlue)
+            val pill = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 10f * ctx.resources.displayMetrics.density
+                setColor(ColorUtils.setAlphaComponent(iosBlue, if (isDark) 52 else 34))
+            }
+            button.background = pill
+        } else {
+            button.drawable?.mutate()?.setTint(idleTint)
+            button.background = null
+        }
+    }
+
+    private fun invalidateKeyboardViews(root: View?) {
+        if (root == null) return
+        if (root is MainKeyboardView) {
+            root.invalidateAllKeys()
+            root.invalidate()
+            return
+        }
+        if (root is ViewGroup) {
+            for (i in 0 until root.childCount) {
+                invalidateKeyboardViews(root.getChildAt(i))
+            }
+        }
+    }
+
+    @JvmStatic
+    fun buildMyanglishSuggestions(
+        context: Context,
+        wordComposer: WordComposer,
+        keyboard: Keyboard,
+        textBeforeCursor: CharSequence?
+    ): List<SuggestedWordInfo> {
+        if (!isActive(context, keyboard)) return emptyList()
+        val isComposing = wordComposer.isComposingWord
+        val typedWord = wordComposer.typedWord
+        val asciiToken = when {
+            isComposing && isPureAsciiLetters(typedWord) -> typedWord
+            !textBeforeCursor.isNullOrEmpty() -> extractTrailingAsciiWord(textBeforeCursor)
+            else -> null
+        } ?: return emptyList()
+
+        val prevBurmese = extractPrevBurmeseWord(textBeforeCursor, asciiToken.length)
+        val results = SMBoardMyanglishEngine.suggest(context, asciiToken, prevBurmese, maxResults = 6)
+        if (results.isEmpty()) return emptyList()
+
+        val out = ArrayList<SuggestedWordInfo>(results.size)
+        val replaceTarget = if (isComposing && typedWord == asciiToken) null else asciiToken
+        for (i in results.indices) {
+            val info = SuggestedWordInfo(
+                results[i],
+                "",
+                SuggestedWordInfo.MAX_SCORE - 5 - i,
+                SuggestedWordInfo.KIND_COMPLETION,
+                Dictionary.DICTIONARY_HARDCODED,
+                SuggestedWordInfo.NOT_AN_INDEX,
+                SuggestedWordInfo.NOT_A_CONFIDENCE
+            )
+            info.wordToReplace = replaceTarget
+            out.add(info)
+        }
+        return out
+    }
+
+    @JvmStatic
+    fun shouldCommitOnSpace(context: Context, suggestedWords: SuggestedWords?): Boolean {
+        if (!isSpaceConvertEnabled(context)) return false
+        if (!isActiveForSubtype(context, currentSubtypeRef)) return false
+        return getTopMyanglishSuggestion(suggestedWords) != null
+    }
+
+    @JvmStatic
+    fun getTopMyanglishSuggestion(suggestedWords: SuggestedWords?): SuggestedWordInfo? {
+        if (suggestedWords == null || suggestedWords.isEmpty()) return null
+        val list = suggestedWords.suggestedWordInfoList
+        for (i in list.indices) {
+            val info = list[i]
+            if (info.isKindOf(SuggestedWordInfo.KIND_TYPED)) continue
+            if (MBoardSuggestionHelper.containsBurmese(info.word)) {
+                return info
+            }
+        }
+        return null
+    }
+
+    @JvmStatic
+    fun onPickSuggestion(
+        context: Context,
+        typedWord: String?,
+        textBeforeCursor: CharSequence?,
+        suggestionInfo: SuggestedWordInfo?
+    ) {
+        if (suggestionInfo == null) return
+        val chosen = suggestionInfo.word
+        if (!MBoardSuggestionHelper.containsBurmese(chosen)) return
+        val ascii = when {
+            !typedWord.isNullOrEmpty() && isPureAsciiLetters(typedWord) -> typedWord
+            !suggestionInfo.wordToReplace.isNullOrEmpty() && isPureAsciiLetters(suggestionInfo.wordToReplace!!) -> suggestionInfo.wordToReplace!!
+            else -> extractTrailingAsciiWord(textBeforeCursor)
+        } ?: return
+        val prevBurmese = extractPrevBurmeseWord(textBeforeCursor, ascii.length)
+        SMBoardMyanglishEngine.recordUserSelection(context, ascii, prevBurmese, chosen)
+    }
+
+    private fun isPureAsciiLetters(s: String): Boolean {
+        if (s.isEmpty()) return false
+        for (i in 0 until s.length) {
+            val c = s[i]
+            if (!(c in 'a'..'z' || c in 'A'..'Z')) return false
+        }
+        return true
+    }
+
+    private fun extractTrailingAsciiWord(text: CharSequence?): String? {
+        if (text.isNullOrEmpty()) return null
+        val end = text.length
+        var start = end
+        while (start > 0) {
+            val c = text[start - 1]
+            if (c in 'a'..'z' || c in 'A'..'Z') start-- else break
+        }
+        return if (start < end) text.subSequence(start, end).toString() else null
+    }
+
+    private fun extractPrevBurmeseWord(text: CharSequence?, trailingAsciiLen: Int): String? {
+        if (text.isNullOrEmpty()) return null
+        var end = (text.length - trailingAsciiLen).coerceAtLeast(0)
+        while (end > 0 && text[end - 1] == ' ') end--
+        if (end == 0) return null
+        if (!MBoardSuggestionHelper.isBurmeseLetter(text[end - 1])) return null
+        var start = end
+        while (start > 0 && MBoardSuggestionHelper.isBurmeseLetter(text[start - 1])) {
+            start--
+            if (end - start >= 8) break
+        }
+        val chunk = text.subSequence(start, end).toString()
+        val commonTails = listOf("မင်္ဂလာ", "ကျေးဇူး", "အဆင်", "အလုပ်", "မဟုတ်", "ဗိုက်", "သတိ", "ဖုန်း", "ဘာ", "လုပ်", "နေ", "ကောင်း", "ပြေ", "စား", "ပြီး", "ပြီ", "ဘယ်", "သွား", "ဟုတ်", "ဒီ", "စိတ်", "နား", "တစ်", "မ")
+        for (t in commonTails) {
+            if (chunk.endsWith(t)) return t
+        }
+        return chunk
+    }
+}

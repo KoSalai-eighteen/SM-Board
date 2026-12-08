@@ -349,6 +349,8 @@ public final class InputLogic {
             return inputTransaction;
         }
 
+        helium314.keyboard.latin.suggestions.SMBoardMyanglishHelper.onPickSuggestion(
+                mLatinIME, mWordComposer.getTypedWord(), mConnection.getTextBeforeCursor(48, 0), suggestionInfo);
         commitChosenWord(settingsValues, suggestion, suggestionInfo, LastComposedWord.COMMIT_TYPE_MANUAL_PICK, LastComposedWord.NOT_A_SEPARATOR);
         mConnection.endBatchEdit();
         // Don't allow cancellation of manual pick
@@ -1176,6 +1178,22 @@ public final class InputLogic {
                     mConnection.getExpectedSelectionEnd(), true /* clearSuggestionStrip */);
         }
         // isComposingWord() may have changed since we stored wasComposing
+        if (Constants.CODE_SPACE == codePoint && !isInlineEmojiSearchAction()
+                && helium314.keyboard.latin.suggestions.SMBoardMyanglishHelper.shouldCommitOnSpace(mLatinIME, mSuggestedWords)) {
+            final SuggestedWordInfo smMyanglishTop =
+                    helium314.keyboard.latin.suggestions.SMBoardMyanglishHelper.getTopMyanglishSuggestion(mSuggestedWords);
+            if (smMyanglishTop != null && (mWordComposer.isComposingWord() || smMyanglishTop.getWordToReplace() != null)) {
+                helium314.keyboard.latin.suggestions.SMBoardMyanglishHelper.onPickSuggestion(
+                        mLatinIME, mWordComposer.getTypedWord(), mConnection.getTextBeforeCursor(48, 0), smMyanglishTop);
+                commitChosenWord(settingsValues, smMyanglishTop.getWord(), smMyanglishTop,
+                        LastComposedWord.COMMIT_TYPE_DECIDED_WORD, LastComposedWord.NOT_A_SEPARATOR);
+                mSpaceState = SpaceState.NONE;
+                inputTransaction.setDidAffectContents();
+                inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
+                handler.postUpdateSuggestionStrip(InputStyle.NONE);
+                return;
+            }
+        }
         if (mWordComposer.isComposingWord()) {
             if (settingsValues.mAutoCorrectEnabled && ! isInlineEmojiSearchAction()) {
                 final String separator = shouldAvoidSendingCode ? LastComposedWord.NOT_A_SEPARATOR

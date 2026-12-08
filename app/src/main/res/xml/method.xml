@@ -1114,6 +1114,15 @@
         android:imeSubtypeExtraValue="KeyboardLayoutSet=MAIN:myanmar_gboard,NoShiftProximityCorrection,EmojiCapable"
         android:isAsciiCapable="false"
     />
+<subtype android:icon="@drawable/ic_ime_switcher"
+    android:label="@string/subtype_generic"
+    android:subtypeId="0x1f001002"
+    android:imeSubtypeLocale="my_ZZ"
+    android:languageTag="my-Latn"
+    android:imeSubtypeMode="keyboard"
+    android:imeSubtypeExtraValue="KeyboardLayoutSet=MAIN:myanglish,AsciiCapable,SupportTouchPositionCorrection,EmojiCapable"
+    android:isAsciiCapable="true"
+/>
     <subtype android:icon="@drawable/ic_ime_switcher"
         android:label="@string/subtype_generic"
         android:subtypeId="0x67e4505d"

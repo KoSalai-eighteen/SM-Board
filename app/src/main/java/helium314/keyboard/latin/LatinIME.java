@@ -748,6 +748,7 @@ public class LatinIME extends InputMethodService implements
         if (hasSuggestionStripView()) {
             mSuggestionStripView.setRtl(mRichImm.getCurrentSubtype().isRtlSubtype());
         }
+        helium314.keyboard.latin.suggestions.SMBoardMyanglishHelper.onSubtypeChanged(this, mRichImm.getCurrentSubtype());
         mSettings.saveSubtypeForApp(mRichImm.getCurrentSubtype(), getCurrentInputEditorInfo().packageName);
     }
 
@@ -807,6 +808,7 @@ public class LatinIME extends InputMethodService implements
             }
             return;
         }
+        helium314.keyboard.latin.suggestions.SMBoardMyanglishHelper.onStartInput(this, editorInfo, mRichImm.getCurrentSubtype());
         Log.i(TAG, (restarting ? "Res" : "S") +"tarting input. Cursor position = " + editorInfo.initialSelStart + "," + editorInfo.initialSelEnd);
         if (DebugFlags.DEBUG_ENABLED) {
             EditorInfoCompatUtils.INSTANCE.debugLog(editorInfo, TAG);
