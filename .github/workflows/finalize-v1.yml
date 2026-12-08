@@ -15,10 +15,10 @@ jobs:
       - name: Install Pillow if needed
         run: python3 -c "import PIL" 2>/dev/null || pip install --quiet Pillow
 
-      - name: Generate Liquid Sapphire Adaptive Icons & bump to v1.0.0
+      - name: Generate Ceramic Pearl Adaptive Icons & bump to v1.0.0
         run: |
           python3 - <<'PYEOF'
-          import math, sys, textwrap
+          import sys, textwrap
           from pathlib import Path
           from PIL import Image, ImageDraw
 
@@ -39,15 +39,12 @@ jobs:
           W, H = src.size
           px = src.load()
 
-          # 2. Sample clean blue background bands (above & below keyboard, away from white corners)
+          # 2. Sample smooth background bands above & below keyboard (works for any light/dark color)
           samples = []
-          for gy in (0.10, 0.14, 0.18, 0.22, 0.78, 0.82, 0.86, 0.90):
-              for gx in (0.22, 0.32, 0.42, 0.50, 0.58, 0.68, 0.78):
+          for gy in (0.12, 0.16, 0.20, 0.80, 0.84, 0.88):
+              for gx in (0.25, 0.35, 0.45, 0.55, 0.65, 0.75):
                   r, g, b = px[int(gx * (W - 1)), int(gy * (H - 1))]
-                  if (b - r) > 35:
-                      samples.append((gx, gy, float(r), float(g), float(b)))
-          if len(samples) < 10:
-              sys.exit(f"ERROR: Not enough blue background samples ({len(samples)})")
+                  samples.append((gx, gy, float(r), float(g), float(b)))
 
           def fit_plane(pts, ch):
               s = [[0.0] * 3 for _ in range(3)]
@@ -83,10 +80,10 @@ jobs:
               b = max(0, min(255, int(round(pB[0] + pB[1] * gx + pB[2] * gy))))
               return r, g, b
 
-          # 3. Build seamless 1024x1024 full-bleed adaptive icon canvas (source scaled to 70% inside 108dp)
+          # 3. Build seamless 1024x1024 full-bleed adaptive icon canvas (source scaled to 74% inside 108dp)
           CANVAS = 1024
-          SCALE = 0.70
-          INNER = int(round(CANVAS * SCALE))  # 717 px
+          SCALE = 0.74
+          INNER = int(round(CANVAS * SCALE))
           OFFSET = (CANVAS - INNER) // 2
 
           bg_img = Image.new("RGBA", (CANVAS, CANVAS))
@@ -108,16 +105,13 @@ jobs:
                   nx = (x / (INNER - 1.0)) * 2.0 - 1.0
                   d5 = (abs(nx) ** 5 + ay5) ** 0.2
                   r, g, b, _ = ipx[x, y]
-                  if d5 <= 0.87:
+                  if d5 <= 0.82:
                       a = 255
-                  elif d5 >= 0.93:
+                  elif d5 >= 0.90:
                       a = 0
                   else:
-                      t = (0.93 - d5) / 0.06
+                      t = (0.90 - d5) / 0.08
                       a = int(round(255.0 * (3.0 * t * t - 2.0 * t * t * t)))
-                  # Guard against any stray light corner pixel near boundary
-                  if d5 > 0.84 and (r + g + b) > 585 and (b - r) < 40:
-                      a = 0
                   ipx[x, y] = (r, g, b, a)
 
           adaptive_1024 = bg_img.copy()
@@ -134,7 +128,7 @@ jobs:
               old_fg_xml.unlink()
           print("OK: drawable-nodpi/ic_launcher_foreground.png written")
 
-          # 5. Write matching Sapphire gradient background XML (drawable-v24)
+          # 5. Write matching Pearl-to-Ice gradient background XML (drawable-v24)
           tl = eval_bg(0.0, 0.0)
           br = eval_bg(1.0, 1.0)
           tl_hex = f"#{tl[0]:02X}{tl[1]:02X}{tl[2]:02X}"
@@ -199,7 +193,7 @@ jobs:
           print("OK: mipmap-anydpi-v26 XMLs updated")
 
           # 8. Generate legacy mipmap icons (cropped to visible 72/108 center)
-          crop = int(round(CANVAS * 72.0 / 108.0))  # 683 px
+          crop = int(round(CANVAS * 72.0 / 108.0))
           c0 = (CANVAS - crop) // 2
           legacy_src = adaptive_1024.crop((c0, c0, c0 + crop, c0 + crop)).resize((512, 512), Image.Resampling.LANCZOS)
 
@@ -249,6 +243,6 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           if ! git diff --cached --quiet; then
-            git commit -m "SM-Board v1.0.0: Liquid Sapphire Adaptive Icon & release version bump [skip ci]"
+            git commit -m "SM-Board v1.0.0: Ceramic Pearl Adaptive Icon & release version bump [skip ci]"
             git push
           fi
