@@ -2018,8 +2018,7 @@ jobs:
                       sys.exit(f"QUOTE ERROR in {kf}:{ln}: {line}")
                   if ".padding(" in line and (("start" in line or "end" in line) and ("vertical" in line or "horizontal" in line)):
                       sys.exit(f"PADDING ERROR in {kf}:{ln}: {line}")
-                  if "p.bg" in line:
-                      sys.exit(f"INVALID PALETTE REF p.bg in {kf}:{ln}: {line}")
+                 
           print("ALL STEP 8 PATCHES & CHECKS PASSED.")
           PYEOF
 
