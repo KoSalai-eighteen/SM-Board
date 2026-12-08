@@ -94,6 +94,11 @@ object Defaults {
     const val PREF_CUSTOM_SND_NORMAL_NAME = ""
     const val PREF_CUSTOM_SND_DELETE_NAME = ""
     const val PREF_CUSTOM_SND_MOD_NAME = ""
+    const val PREF_GLASS_OPACITY = 0.68f
+    const val PREF_GLASS_BLUR = 0.72f
+    const val PREF_GLASS_TINT = "adaptive"
+    const val PREF_GLASS_SPECULAR = true
+    const val PREF_GLASS_TOUCH_GLOW = true
     const val PREF_SHOW_DPAD_KEY = true
     const val PREF_VARIABLE_TOOLBAR_DIRECTION = true
     const val PREF_ADDITIONAL_SUBTYPES = "de${Separators.SET}${ExtraValue.KEYBOARD_LAYOUT_SET}=MAIN:qwerty${Separators.SETS}" +

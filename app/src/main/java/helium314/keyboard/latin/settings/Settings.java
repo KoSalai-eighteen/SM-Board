@@ -108,6 +108,11 @@ public final class Settings implements SharedPreferences.OnSharedPreferenceChang
     public static final String PREF_CUSTOM_SND_NORMAL_NAME = "smboard_custom_snd_normal_name";
     public static final String PREF_CUSTOM_SND_DELETE_NAME = "smboard_custom_snd_delete_name";
     public static final String PREF_CUSTOM_SND_MOD_NAME = "smboard_custom_snd_mod_name";
+    public static final String PREF_GLASS_OPACITY = "smboard_glass_opacity";
+    public static final String PREF_GLASS_BLUR = "smboard_glass_blur";
+    public static final String PREF_GLASS_TINT = "smboard_glass_tint";
+    public static final String PREF_GLASS_SPECULAR = "smboard_glass_specular";
+    public static final String PREF_GLASS_TOUCH_GLOW = "smboard_glass_touch_glow";
     public static final String PREF_SHOW_DPAD_KEY = "show_dpad_key";
    public static final String PREF_VARIABLE_TOOLBAR_DIRECTION = "var_toolbar_direction";
     public static final String PREF_ADDITIONAL_SUBTYPES = "additional_subtypes";

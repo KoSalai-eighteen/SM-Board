@@ -1,0 +1,361 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package helium314.keyboard.keyboard
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.os.SystemClock
+import android.view.View
+import android.view.WindowManager
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
+import helium314.keyboard.latin.LatinIME
+import helium314.keyboard.latin.common.Colors
+import helium314.keyboard.latin.common.DefaultColors
+import helium314.keyboard.latin.settings.Defaults
+import helium314.keyboard.latin.settings.Settings
+import helium314.keyboard.latin.utils.prefs
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+object SMBoardGlassHelper {
+    const val TINT_ADAPTIVE = "adaptive"
+    const val TINT_OCEAN = "ocean"
+    const val TINT_AURORA = "aurora"
+    const val TINT_ROSE = "rose"
+    const val TINT_SAGE = "sage"
+    const val TINT_AMBER = "amber"
+
+    private const val GLOW_DURATION_MS = 210L
+
+    @Volatile private var cachedTheme: String = KeyboardTheme.THEME_IOS27_LIGHT
+    @Volatile private var cachedOpacity: Float = Defaults.PREF_GLASS_OPACITY
+    @Volatile private var cachedBlur: Float = Defaults.PREF_GLASS_BLUR
+    @Volatile private var cachedTint: String = Defaults.PREF_GLASS_TINT
+    @Volatile private var cachedSpecular: Boolean = Defaults.PREF_GLASS_SPECULAR
+    @Volatile private var cachedTouchGlow: Boolean = Defaults.PREF_GLASS_TOUCH_GLOW
+    @Volatile private var lastSyncMs: Long = 0L
+    @Volatile private var frameGlowActive: Boolean = false
+
+    private val keyRect = RectF()
+    private val sheenRect = RectF()
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+
+    fun isLiquidClear(name: String): Boolean =
+        name == KeyboardTheme.THEME_LIQUID_CLEAR_LIGHT || name == KeyboardTheme.THEME_LIQUID_CLEAR_DARK
+
+    fun isLiquidTinted(name: String): Boolean =
+        name == KeyboardTheme.THEME_LIQUID_TINT_LIGHT || name == KeyboardTheme.THEME_LIQUID_TINT_DARK
+
+    fun isAnyLiquidGlass(name: String): Boolean =
+        isLiquidClear(name) || isLiquidTinted(name)
+
+    fun isBlurTheme(name: String): Boolean =
+        isAnyLiquidGlass(name) || name == KeyboardTheme.THEME_IOS_GLASS_LIGHT || name == KeyboardTheme.THEME_IOS_GLASS_DARK
+
+    fun isDarkThemeName(name: String): Boolean = when (name) {
+        KeyboardTheme.THEME_LIQUID_CLEAR_DARK,
+        KeyboardTheme.THEME_LIQUID_TINT_DARK,
+        KeyboardTheme.THEME_IOS_TITANIUM_DARK,
+        KeyboardTheme.THEME_IOS27_DARK,
+        KeyboardTheme.THEME_IOS_DARK,
+        KeyboardTheme.THEME_IOS_GLASS_DARK -> true
+        else -> false
+    }
+
+    fun isIos27RadiusTheme(name: String): Boolean = when (name) {
+        KeyboardTheme.THEME_LIQUID_CLEAR_LIGHT,
+        KeyboardTheme.THEME_LIQUID_CLEAR_DARK,
+        KeyboardTheme.THEME_LIQUID_TINT_LIGHT,
+        KeyboardTheme.THEME_LIQUID_TINT_DARK,
+        KeyboardTheme.THEME_IOS_CERAMIC_LIGHT,
+        KeyboardTheme.THEME_IOS_TITANIUM_DARK,
+        KeyboardTheme.THEME_IOS27_LIGHT,
+        KeyboardTheme.THEME_IOS27_DARK -> true
+        else -> false
+    }
+
+    fun isSpecularTheme(name: String): Boolean =
+        isBlurTheme(name) || isIos27RadiusTheme(name)
+
+    @JvmStatic
+    fun invalidateCache() {
+        lastSyncMs = 0L
+    }
+
+    @JvmStatic
+    fun syncPrefs(ctx: Context) {
+        val now = SystemClock.uptimeMillis()
+        if (lastSyncMs != 0L && now - lastSyncMs < 350L) return
+        lastSyncMs = now
+        val p = ctx.prefs()
+        cachedTheme = KeyboardTheme.resolveActiveThemeName(ctx)
+        cachedOpacity = p.getFloat(Settings.PREF_GLASS_OPACITY, Defaults.PREF_GLASS_OPACITY).coerceIn(0.25f, 0.96f)
+        cachedBlur = p.getFloat(Settings.PREF_GLASS_BLUR, Defaults.PREF_GLASS_BLUR).coerceIn(0f, 1f)
+        cachedTint = p.getString(Settings.PREF_GLASS_TINT, Defaults.PREF_GLASS_TINT) ?: Defaults.PREF_GLASS_TINT
+        cachedSpecular = p.getBoolean(Settings.PREF_GLASS_SPECULAR, Defaults.PREF_GLASS_SPECULAR)
+        cachedTouchGlow = p.getBoolean(Settings.PREF_GLASS_TOUCH_GLOW, Defaults.PREF_GLASS_TOUCH_GLOW)
+    }
+
+    fun isCrossWindowBlurSupported(ctx: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
+        return runCatching {
+            val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+            wm?.isCrossWindowBlurEnabled == true
+        }.getOrDefault(false)
+    }
+
+    fun resolveTintAccent(ctx: Context, tintId: String, dark: Boolean): Int = when (tintId) {
+        TINT_OCEAN -> if (dark) 0xFF389BFF.toInt() else 0xFF0A66E0.toInt()
+        TINT_AURORA -> if (dark) 0xFFA27BFF.toInt() else 0xFF6B46E5.toInt()
+        TINT_ROSE -> if (dark) 0xFFFF6B9E.toInt() else 0xFFD93B72.toInt()
+        TINT_SAGE -> if (dark) 0xFF4CD997.toInt() else 0xFF1F9D68.toInt()
+        TINT_AMBER -> if (dark) 0xFFFFB84D.toInt() else 0xFFD47A12.toInt()
+        else -> {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                runCatching {
+                    ContextCompat.getColor(
+                        ctx,
+                        if (dark) android.R.color.system_accent1_300 else android.R.color.system_accent1_600
+                    )
+                }.getOrElse { if (dark) 0xFF0A84FF.toInt() else 0xFF007AFF.toInt() }
+            } else {
+                if (dark) 0xFF0A84FF.toInt() else 0xFF007AFF.toInt()
+            }
+        }
+    }
+
+    private fun withAlpha(rgb: Int, fraction: Float): Int {
+        val a = (fraction.coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255)
+        return ColorUtils.setAlphaComponent(rgb, a)
+    }
+
+    fun buildThemeColors(
+        themeName: String,
+        themeStyle: String,
+        hasBorders: Boolean,
+        ctx: Context,
+        prefs: SharedPreferences,
+        backgroundImage: Drawable?,
+    ): Colors {
+        val op = prefs.getFloat(Settings.PREF_GLASS_OPACITY, Defaults.PREF_GLASS_OPACITY).coerceIn(0.25f, 0.96f)
+        val tintId = prefs.getString(Settings.PREF_GLASS_TINT, Defaults.PREF_GLASS_TINT) ?: Defaults.PREF_GLASS_TINT
+        val blur = prefs.getFloat(Settings.PREF_GLASS_BLUR, Defaults.PREF_GLASS_BLUR).coerceIn(0f, 1f)
+        val canBlur = isCrossWindowBlurSupported(ctx) && blur > 0.05f
+        // Slightly lift base opacity when blur isn't active so keys remain legible
+        val bgFracClear = if (canBlur) (0.34f + op * 0.44f) else (0.56f + op * 0.34f)
+        val bgFracTint = (bgFracClear + 0.08f).coerceAtMost(0.94f)
+        val keyFrac = (0.54f + op * 0.38f).coerceAtMost(0.95f)
+        val fnFrac = (0.44f + op * 0.38f).coerceAtMost(0.90f)
+
+        return when (themeName) {
+            KeyboardTheme.THEME_LIQUID_CLEAR_LIGHT -> DefaultColors(
+                themeStyle, hasBorders,
+                0xFF007AFF.toInt(),
+                withAlpha(0xEEF2F8, bgFracClear),
+                withAlpha(0xFFFFFF, keyFrac),
+                withAlpha(0xD8E0EC, fnFrac),
+                withAlpha(0xFFFFFF, keyFrac),
+                0xFF0F141E.toInt(),
+                0xFF566070.toInt(),
+                keyboardBackground = backgroundImage,
+            )
+            KeyboardTheme.THEME_LIQUID_CLEAR_DARK -> DefaultColors(
+                themeStyle, hasBorders,
+                0xFF0A84FF.toInt(),
+                withAlpha(0x10131A, bgFracClear),
+                withAlpha(0x3A3F4B, keyFrac),
+                withAlpha(0x252933, fnFrac),
+                withAlpha(0x3A3F4B, keyFrac),
+                0xFFF7F9FC.toInt(),
+                0xFFA4ACB8.toInt(),
+                keyboardBackground = backgroundImage,
+            )
+            KeyboardTheme.THEME_LIQUID_TINT_LIGHT -> {
+                val accent = resolveTintAccent(ctx, tintId, false)
+                val bgBase = ColorUtils.blendARGB(0xFFEAF0F7.toInt(), accent, 0.16f)
+                val keyBase = ColorUtils.blendARGB(0xFFFFFFFF.toInt(), accent, 0.04f)
+                val fnBase = ColorUtils.blendARGB(0xFFD5DEE9.toInt(), accent, 0.18f)
+                DefaultColors(
+                    themeStyle, hasBorders,
+                    accent,
+                    withAlpha(bgBase, bgFracTint),
+                    withAlpha(keyBase, (keyFrac + 0.04f).coerceAtMost(0.96f)),
+                    withAlpha(fnBase, (fnFrac + 0.05f).coerceAtMost(0.92f)),
+                    withAlpha(keyBase, (keyFrac + 0.04f).coerceAtMost(0.96f)),
+                    0xFF10151F.toInt(),
+                    0xFF515C6E.toInt(),
+                    keyboardBackground = backgroundImage,
+                )
+            }
+            KeyboardTheme.THEME_LIQUID_TINT_DARK -> {
+                val accent = resolveTintAccent(ctx, tintId, true)
+                val bgBase = ColorUtils.blendARGB(0xFF0F1218.toInt(), accent, 0.18f)
+                val keyBase = ColorUtils.blendARGB(0xFF2B303B.toInt(), accent, 0.16f)
+                val fnBase = ColorUtils.blendARGB(0xFF1E222B.toInt(), accent, 0.22f)
+                DefaultColors(
+                    themeStyle, hasBorders,
+                    accent,
+                    withAlpha(bgBase, bgFracTint),
+                    withAlpha(keyBase, (keyFrac + 0.04f).coerceAtMost(0.94f)),
+                    withAlpha(fnBase, (fnFrac + 0.05f).coerceAtMost(0.90f)),
+                    withAlpha(keyBase, (keyFrac + 0.04f).coerceAtMost(0.94f)),
+                    0xFFF5F8FC.toInt(),
+                    0xFFA7B1C2.toInt(),
+                    keyboardBackground = backgroundImage,
+                )
+            }
+            KeyboardTheme.THEME_IOS_CERAMIC_LIGHT -> DefaultColors(
+                themeStyle, hasBorders,
+                0xFF007AFF.toInt(),
+                0xFFECEAE4.toInt(),
+                0xFFFFFEFB.toInt(),
+                0xFFDDD9D0.toInt(),
+                0xFFFFFEFB.toInt(),
+                0xFF1C1B18.toInt(),
+                0xFF726F68.toInt(),
+                keyboardBackground = backgroundImage,
+            )
+            else -> DefaultColors( // THEME_IOS_TITANIUM_DARK
+                themeStyle, hasBorders,
+                0xFF5A5650.toInt(),
+                0xFF181715.toInt(),
+                0xFF373531.toInt(),
+                0xFF2B2926.toInt(),
+                0xFF373531.toInt(),
+                0xFFF4F2EE.toInt(),
+                0xFF9F9B94.toInt(),
+                keyboardBackground = backgroundImage,
+            )
+        }
+    }
+
+    fun applyWindowBlur(ctx: Context, ime: LatinIME, cornerRadiusPx: Float, isFloating: Boolean) {
+        syncPrefs(ctx)
+        val win = ime.window?.window ?: return
+        val d = ctx.resources.displayMetrics.density
+        val theme = cachedTheme
+        val enableBlur = !isFloating && isBlurTheme(theme) && cachedBlur > 0.03f && isCrossWindowBlurSupported(ctx)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching {
+                if (enableBlur) {
+                    val blurPx = (cachedBlur * 34f * d).roundToInt().coerceIn(8, 108)
+                    val maskColor = if (isDarkThemeName(theme)) 0x05000000 else 0x05FFFFFF
+                    val bg = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        setColor(maskColor)
+                        if (cornerRadiusPx > 0f) {
+                            cornerRadii = floatArrayOf(
+                                cornerRadiusPx, cornerRadiusPx,
+                                cornerRadiusPx, cornerRadiusPx,
+                                0f, 0f, 0f, 0f
+                            )
+                        }
+                    }
+                    win.setBackgroundDrawable(bg)
+                    win.setBackgroundBlurRadius(blurPx)
+                } else {
+                    win.setBackgroundBlurRadius(0)
+                    win.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+                }
+            }
+        } else {
+            runCatching { win.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT)) }
+        }
+    }
+
+    @JvmStatic
+    fun resetFrameGlow() {
+        frameGlowActive = false
+    }
+
+    @JvmStatic
+    fun consumeFrameGlow(): Boolean {
+        val v = frameGlowActive
+        frameGlowActive = false
+        return v
+    }
+
+    @JvmStatic
+    fun drawKeyGlassOverlay(view: View, key: Key, canvas: Canvas, bgWidth: Int, bgHeight: Int) {
+        if (view !is MainKeyboardView || key.isSpacer || bgWidth <= 4 || bgHeight <= 4) return
+        if (!Settings.getValues().mColors.hasKeyBorders) return
+        val theme = cachedTheme
+        val doSpec = cachedSpecular && isSpecularTheme(theme)
+        val doGlow = cachedTouchGlow
+        if (!doSpec && !doGlow) return
+
+        val d = view.resources.displayMetrics.density
+        val insetH = 0.7f * d
+        val insetTop = 0.7f * d
+        val insetBot = 1.6f * d
+        val left = insetH
+        val top = insetTop
+        val right = bgWidth - insetH
+        val bottom = bgHeight - insetBot
+        if (right <= left + 2f || bottom <= top + 2f) return
+
+        val maxR = min(right - left, bottom - top) * 0.45f
+        val r = min(10.5f * d, maxR)
+        keyRect.set(left, top, right, bottom)
+        val dark = isDarkThemeName(theme)
+        val strongGlass = isBlurTheme(theme)
+
+        if (doSpec) {
+            val mult = if (strongGlass) 1.0f else 0.46f
+            // 1. Subtle upper glass sheen
+            val sheenAlpha = ((if (dark) 20f else 42f) * mult).roundToInt().coerceIn(0, 255)
+            if (sheenAlpha > 2) {
+                val shBot = top + (bottom - top) * 0.42f
+                sheenRect.set(left + 0.5f * d, top + 0.5f * d, right - 0.5f * d, shBot)
+                fillPaint.color = Color.argb(sheenAlpha, 255, 255, 255)
+                canvas.drawRoundRect(sheenRect, r * 0.86f, r * 0.72f, fillPaint)
+            }
+            // 2. Crisp glass outline rim
+            val rimAlpha = ((if (dark) 44f else 112f) * mult).roundToInt().coerceIn(0, 255)
+            strokePaint.strokeWidth = 0.85f * d
+            strokePaint.color = Color.argb(rimAlpha, 255, 255, 255)
+            canvas.drawRoundRect(keyRect, r, r, strokePaint)
+
+            // 3. Bright top specular edge reflection
+            val edgeInset = (r * 0.65f).coerceAtMost((right - left) * 0.35f)
+            val edgeAlpha = ((if (dark) 92f else 195f) * mult).roundToInt().coerceIn(0, 255)
+            linePaint.strokeWidth = 0.95f * d
+            linePaint.color = Color.argb(edgeAlpha, 255, 255, 255)
+            canvas.drawLine(left + edgeInset, top + 0.45f * d, right - edgeInset, top + 0.45f * d, linePaint)
+        }
+
+        if (doGlow) {
+            val t0 = key.mSmPressTime
+            if (t0 > 0L) {
+                val elapsed = SystemClock.uptimeMillis() - t0
+                if (elapsed in 0L until GLOW_DURATION_MS) {
+                    frameGlowActive = true
+                    val p = elapsed.toFloat() / GLOW_DURATION_MS.toFloat()
+                    val env = if (p < 0.16f) (p / 0.16f) else ((1f - (p - 0.16f) / 0.84f).let { it * it })
+                    val flashAlpha = (env * (if (dark) 74f else 92f)).roundToInt().coerceIn(0, 255)
+                    fillPaint.color = if (dark) Color.argb(flashAlpha, 255, 255, 255) else Color.argb(flashAlpha, 10, 132, 255)
+                    canvas.drawRoundRect(keyRect, r, r, fillPaint)
+
+                    val glowRim = (env * (if (dark) 168f else 150f)).roundToInt().coerceIn(0, 255)
+                    strokePaint.strokeWidth = 1.35f * d
+                    strokePaint.color = if (dark) Color.argb(glowRim, 255, 255, 255) else Color.argb(glowRim, 0, 122, 255)
+                    canvas.drawRoundRect(keyRect, r, r, strokePaint)
+                }
+            }
+        }
+    }
+}

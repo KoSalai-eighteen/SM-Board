@@ -150,6 +150,9 @@ import helium314.keyboard.latin.SMBoardFeedbackHelper
         val nightTheme = remember(prefTick) { prefs.getString(Settings.PREF_THEME_COLORS_NIGHT, Defaults.PREF_THEME_COLORS_NIGHT) ?: Defaults.PREF_THEME_COLORS_NIGHT }
         val activeTheme = if (autoDayNight && dark) nightTheme else dayTheme
         val activeAutoPair = when {
+        dayTheme == KeyboardTheme.THEME_LIQUID_CLEAR_LIGHT || nightTheme == KeyboardTheme.THEME_LIQUID_CLEAR_DARK -> "liquid_clear"
+        dayTheme == KeyboardTheme.THEME_LIQUID_TINT_LIGHT || nightTheme == KeyboardTheme.THEME_LIQUID_TINT_DARK -> "liquid_tint"
+        dayTheme == KeyboardTheme.THEME_IOS_CERAMIC_LIGHT || nightTheme == KeyboardTheme.THEME_IOS_TITANIUM_DARK -> "pro"
         dayTheme == KeyboardTheme.THEME_IOS27_LIGHT || nightTheme == KeyboardTheme.THEME_IOS27_DARK -> "ios27"
         dayTheme == KeyboardTheme.THEME_IOS_GLASS_LIGHT || nightTheme == KeyboardTheme.THEME_IOS_GLASS_DARK -> "glass"
         else -> "classic"
@@ -334,6 +337,48 @@ import helium314.keyboard.latin.SMBoardFeedbackHelper
                     Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ThemePresetCard(
+                                "Liquid Clear Light", "iOS 27 မှန်ကြည်", activeTheme == KeyboardTheme.THEME_LIQUID_CLEAR_LIGHT,
+                                isGlass = true, isDarkPreset = false,
+                                kbBg = Color(0x9CEEF2F8), keyBg = Color(0xE0FFFFFF), fnBg = Color(0xB8D8E0EC), accent = Color(0xFF007AFF),
+                                onClick = { pickTheme(KeyboardTheme.THEME_LIQUID_CLEAR_LIGHT) }, p = p, modifier = Modifier.weight(1f),
+                            )
+                            ThemePresetCard(
+                                "Liquid Clear Dark", "iOS 27 မှန်ကြည်နက်", activeTheme == KeyboardTheme.THEME_LIQUID_CLEAR_DARK,
+                                isGlass = true, isDarkPreset = true,
+                                kbBg = Color(0x9C10131A), keyBg = Color(0xCA3A3F4B), fnBg = Color(0xBC252933), accent = Color(0xFF0A84FF),
+                                onClick = { pickTheme(KeyboardTheme.THEME_LIQUID_CLEAR_DARK) }, p = p, modifier = Modifier.weight(1f),
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ThemePresetCard(
+                                "Liquid Tint Light", "အရောင်စွက် မှန်", activeTheme == KeyboardTheme.THEME_LIQUID_TINT_LIGHT,
+                                isGlass = true, isDarkPreset = false,
+                                kbBg = Color(0xB8DCE9FA), keyBg = Color(0xEBFAFCFF), fnBg = Color(0xC8C4D8F2), accent = Color(0xFF0A66E0),
+                                onClick = { pickTheme(KeyboardTheme.THEME_LIQUID_TINT_LIGHT) }, p = p, modifier = Modifier.weight(1f),
+                            )
+                            ThemePresetCard(
+                                "Liquid Tint Dark", "အရောင်စွက် မှန်နက်", activeTheme == KeyboardTheme.THEME_LIQUID_TINT_DARK,
+                                isGlass = true, isDarkPreset = true,
+                                kbBg = Color(0xB8142138), keyBg = Color(0xD02B3D5E), fnBg = Color(0xC81D2B45), accent = Color(0xFF389BFF),
+                                onClick = { pickTheme(KeyboardTheme.THEME_LIQUID_TINT_DARK) }, p = p, modifier = Modifier.weight(1f),
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ThemePresetCard(
+                                "Ceramic Pearl", "ကြွေဖြူ အလင်း", activeTheme == KeyboardTheme.THEME_IOS_CERAMIC_LIGHT,
+                                isGlass = false, isDarkPreset = false,
+                                kbBg = Color(0xFFECEAE4), keyBg = Color(0xFFFFFEFB), fnBg = Color(0xFFDDD9D0), accent = Color(0xFF007AFF),
+                                onClick = { pickTheme(KeyboardTheme.THEME_IOS_CERAMIC_LIGHT) }, p = p, modifier = Modifier.weight(1f),
+                            )
+                            ThemePresetCard(
+                                "Titanium Dark", "တိုက်တေနီယမ် အမှောင်", activeTheme == KeyboardTheme.THEME_IOS_TITANIUM_DARK,
+                                isGlass = false, isDarkPreset = true,
+                                kbBg = Color(0xFF181715), keyBg = Color(0xFF373531), fnBg = Color(0xFF2B2926), accent = Color(0xFF5A5650),
+                                onClick = { pickTheme(KeyboardTheme.THEME_IOS_TITANIUM_DARK) }, p = p, modifier = Modifier.weight(1f),
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ThemePresetCard(
                                 "iOS 27 Light", "မော်ဒန် အလင်း", activeTheme == KeyboardTheme.THEME_IOS27_LIGHT,
                                 isGlass = false, isDarkPreset = false,
                                 kbBg = Color(0xFFE4E6EB), keyBg = Color(0xFFFFFFFF), fnBg = Color(0xFFD4D7DE), accent = Color(0xFF007AFF),
@@ -385,15 +430,20 @@ import helium314.keyboard.latin.SMBoardFeedbackHelper
                             p,
                         )
                         AnimatedVisibility(visible = autoDayNight) {
-                            IosSegmentedPill(
-                                options = listOf("iOS 27" to "ios27", "Classic" to "classic", "Glass" to "glass"),
+                            IosAutoPairGrid(
                                 selected = activeAutoPair,
                                 onSelect = { applyAutoPair(it) },
                                 p = p,
-                                modifier = Modifier.padding(start = 58.dp, end = 14.dp, bottom = 12.dp),
                             )
                         }
                     }
+                    IosGlassStudioControls(
+                        prefs = prefs,
+                        activeTheme = activeTheme,
+                        prefTick = prefTick,
+                        p = p,
+                        onReload = { reloadKb() },
+                    )
                 }
 
                 // 2. Layout & Display

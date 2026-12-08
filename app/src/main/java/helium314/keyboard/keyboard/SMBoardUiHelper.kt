@@ -44,14 +44,15 @@ object SMBoardUiHelper {
             frame.clipToOutline = false
             frame.outlineProvider = ViewOutlineProvider.BACKGROUND
             frame.foreground = null
+            SMBoardGlassHelper.applyWindowBlur(ctx, ime, 0f, isFloating)
             return
         }
-        runCatching { ime.window?.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT)) }
-        val curTheme = ctx.prefs().getString(Settings.PREF_THEME_COLORS, Defaults.PREF_THEME_COLORS)
-        val curNight = ctx.prefs().getString(Settings.PREF_THEME_COLORS_NIGHT, Defaults.PREF_THEME_COLORS_NIGHT)
-        val isIos27 = curTheme == KeyboardTheme.THEME_IOS27_DARK || curTheme == KeyboardTheme.THEME_IOS27_LIGHT || curNight == KeyboardTheme.THEME_IOS27_DARK
+        val activeTheme = KeyboardTheme.resolveActiveThemeName(ctx)
+        val isIos27 = SMBoardGlassHelper.isIos27RadiusTheme(activeTheme)
+        val isGlass = SMBoardGlassHelper.isBlurTheme(activeTheme)
         val rDp = when { isFloating -> 22f; stripContainer.isVisible && isIos27 -> 26f; stripContainer.isVisible -> 22f; else -> 16f }
         val r = (rDp * d).toInt()
+        SMBoardGlassHelper.applyWindowBlur(ctx, ime, r.toFloat(), isFloating)
         frame.outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(v: View, outline: Outline) {
                 if (v.width <= 0 || v.height <= 0) return
@@ -63,7 +64,12 @@ object SMBoardUiHelper {
         val bg = Settings.getValues().mColors.get(ColorType.MAIN_BACKGROUND)
         val isDark = ColorUtils.calculateLuminance(bg or -0x1000000) < 0.45
         val strokePx = (1f * d).toInt().coerceAtLeast(1)
-        val strokeColor = if (isDark) (if (isIos27) 0x34FFFFFF else 0x26FFFFFF) else (if (isIos27) 0x20000000 else 0x18000000)
+        val strokeColor = when {
+            isGlass && isDark -> 0x4EFFFFFF
+            isGlass -> 0x8AFFFFFF.toInt()
+            isDark -> if (isIos27) 0x34FFFFFF else 0x26FFFFFF
+            else -> if (isIos27) 0x20000000 else 0x18000000
+        }
         val rf = r.toFloat()
         val gd = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE

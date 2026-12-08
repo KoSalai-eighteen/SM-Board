@@ -296,6 +296,8 @@ public class KeyboardView extends View {
         final boolean isHardwareAccelerated = canvas.isHardwareAccelerated();
         // TODO: Confirm if it's really required to draw all keys when hardware acceleration is on.
         SMBoardMotionHelper.syncPrefs(getContext());
+        SMBoardGlassHelper.syncPrefs(getContext());
+        SMBoardGlassHelper.resetFrameGlow();
         boolean smNeedsNextFrame = false;
         if (drawAllKeys || isHardwareAccelerated) {
             if (!isHardwareAccelerated && background != null) {
@@ -341,9 +343,10 @@ public class KeyboardView extends View {
             }
         }
 
+        final boolean smAnyAnim = smNeedsNextFrame || SMBoardGlassHelper.consumeFrameGlow();
         mInvalidatedKeys.clear();
-        mInvalidateAllKeys = smNeedsNextFrame && !isHardwareAccelerated;
-        if (smNeedsNextFrame) {
+        mInvalidateAllKeys = smAnyAnim && !isHardwareAccelerated;
+        if (smAnyAnim) {
             postInvalidateOnAnimation();
         }
     }
@@ -396,6 +399,7 @@ public class KeyboardView extends View {
         background.setBounds(0, 0, bgWidth, bgHeight);
         canvas.translate(bgX, bgY);
         background.draw(canvas);
+        SMBoardGlassHelper.drawKeyGlassOverlay(this, key, canvas, bgWidth, bgHeight);
         canvas.translate(-bgX, -bgY);
     }
 

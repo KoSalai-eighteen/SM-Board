@@ -65,6 +65,12 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
         const val THEME_PINK = "pink"
         const val THEME_SAND = "sand"
         const val THEME_VIOLETTE = "violette"
+        const val THEME_LIQUID_CLEAR_LIGHT = "liquid_clear_light"
+        const val THEME_LIQUID_CLEAR_DARK = "liquid_clear_dark"
+        const val THEME_LIQUID_TINT_LIGHT = "liquid_tint_light"
+        const val THEME_LIQUID_TINT_DARK = "liquid_tint_dark"
+        const val THEME_IOS_CERAMIC_LIGHT = "ios_ceramic_light"
+        const val THEME_IOS_TITANIUM_DARK = "ios_titanium_dark"
         const val THEME_IOS27_LIGHT = "ios27_light"
         const val THEME_IOS27_DARK = "ios27_dark"
         const val THEME_IOS_LIGHT = "ios_light"
@@ -72,6 +78,9 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
         const val THEME_IOS_GLASS_LIGHT = "ios_glass_light"
         const val THEME_IOS_GLASS_DARK = "ios_glass_dark"
         fun getAvailableDefaultColors(prefs: SharedPreferences, isNight: Boolean) = listOfNotNull(
+            if (!isNight) THEME_LIQUID_CLEAR_LIGHT else null, THEME_LIQUID_CLEAR_DARK,
+            if (!isNight) THEME_LIQUID_TINT_LIGHT else null, THEME_LIQUID_TINT_DARK,
+            if (!isNight) THEME_IOS_CERAMIC_LIGHT else null, THEME_IOS_TITANIUM_DARK,
             if (!isNight) THEME_IOS27_LIGHT else null, THEME_IOS27_DARK, if (!isNight) THEME_IOS_LIGHT else null, THEME_IOS_DARK, if (!isNight) THEME_IOS_GLASS_LIGHT else null, THEME_IOS_GLASS_DARK, if (!isNight) THEME_LIGHT else null, THEME_DARK,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) THEME_DYNAMIC else null,
             if (prefs.getString(Settings.PREF_THEME_STYLE, Defaults.PREF_THEME_STYLE) == STYLE_HOLO) THEME_HOLO_WHITE else null,
@@ -137,6 +146,18 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
         }
 
         @JvmStatic
+        fun resolveActiveThemeName(context: Context): String {
+            val prefs = context.prefs()
+            val isNight = SettingsActivity.forceNight
+                ?: (ResourceUtils.isNight(context.resources) && prefs.getBoolean(Settings.PREF_THEME_DAY_NIGHT, Defaults.PREF_THEME_DAY_NIGHT))
+            val name = SettingsActivity.forceTheme ?: if (isNight)
+                prefs.getString(Settings.PREF_THEME_COLORS_NIGHT, Defaults.PREF_THEME_COLORS_NIGHT)
+            else
+                prefs.getString(Settings.PREF_THEME_COLORS, Defaults.PREF_THEME_COLORS)
+            return name ?: THEME_IOS27_LIGHT
+        }
+
+        @JvmStatic
         fun getColorsForCurrentTheme(context: Context): Colors {
             val prefs = context.prefs()
             val isNight = SettingsActivity.forceNight
@@ -158,6 +179,10 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) DynamicColors(context, themeStyle, hasBorders, backgroundImage)
                     else getThemeColors(THEME_LIGHT, themeStyle, context, prefs, isNight)
                 }
+                THEME_LIQUID_CLEAR_LIGHT, THEME_LIQUID_CLEAR_DARK,
+                THEME_LIQUID_TINT_LIGHT, THEME_LIQUID_TINT_DARK,
+                THEME_IOS_CERAMIC_LIGHT, THEME_IOS_TITANIUM_DARK ->
+                    SMBoardGlassHelper.buildThemeColors(themeName, themeStyle, hasBorders, context, prefs, backgroundImage)
                 THEME_IOS27_LIGHT -> DefaultColors(themeStyle, hasBorders, 0xFF007AFF.toInt(), 0xFFE4E6EB.toInt(), 0xFFFFFFFF.toInt(), 0xFFD4D7DE.toInt(), 0xFFFFFFFF.toInt(), 0xFF111114.toInt(), 0xFF6E717A.toInt(), keyboardBackground = backgroundImage)
                 THEME_IOS27_DARK -> DefaultColors(themeStyle, hasBorders, 0xFF48484D.toInt(), 0xFF161618.toInt(), 0xFF3A3A3D.toInt(), 0xFF333336.toInt(), 0xFF3A3A3D.toInt(), 0xFFF5F5F7.toInt(), 0xFF98989E.toInt(), keyboardBackground = backgroundImage)
                 THEME_IOS_LIGHT -> DefaultColors(themeStyle, hasBorders, 0xFF007AFF.toInt(), 0xFFD1D3D9.toInt(), 0xFFFFFFFF.toInt(), 0xFFADB3BC.toInt(), 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), 0xFF6C6C70.toInt(), keyboardBackground = backgroundImage)

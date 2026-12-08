@@ -13,6 +13,7 @@ import android.graphics.drawable.LayerDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.HorizontalScrollView
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -284,6 +285,12 @@ object SMBoardToolbarHelper {
     private data class Swatch(val id: String, val outer: Int, val inner: Int, val label: String)
 
     private val SWATCHES = listOf(
+        Swatch(KeyboardTheme.THEME_LIQUID_CLEAR_LIGHT, 0xFFDCEBFF.toInt(), 0xFFFFFFFF.toInt(), "Liquid Clear Light"),
+        Swatch(KeyboardTheme.THEME_LIQUID_CLEAR_DARK, 0xFF121824.toInt(), 0xFF5D6B82.toInt(), "Liquid Clear Dark"),
+        Swatch(KeyboardTheme.THEME_LIQUID_TINT_LIGHT, 0xFFC5DCFF.toInt(), 0xFF007AFF.toInt(), "Liquid Tinted Light"),
+        Swatch(KeyboardTheme.THEME_LIQUID_TINT_DARK, 0xFF16243D.toInt(), 0xFF389BFF.toInt(), "Liquid Tinted Dark"),
+        Swatch(KeyboardTheme.THEME_IOS_CERAMIC_LIGHT, 0xFFECEAE4.toInt(), 0xFFFFFEFB.toInt(), "Ceramic Pearl"),
+        Swatch(KeyboardTheme.THEME_IOS_TITANIUM_DARK, 0xFF181715.toInt(), 0xFF5A5650.toInt(), "Titanium Dark"),
         Swatch(KeyboardTheme.THEME_IOS27_LIGHT, 0xFFE4E6EB.toInt(), 0xFFFFFFFF.toInt(), "iOS 27 Light"),
         Swatch(KeyboardTheme.THEME_IOS27_DARK, 0xFF161618.toInt(), 0xFF424246.toInt(), "iOS 27 Dark"),
         Swatch(KeyboardTheme.THEME_IOS_LIGHT, 0xFFD1D3D9.toInt(), 0xFF007AFF.toInt(), "iOS Light"),
@@ -332,11 +339,22 @@ object SMBoardToolbarHelper {
             isFocusable = true
         }
 
+        val hsv = HorizontalScrollView(ctx).apply {
+            isHorizontalScrollBarEnabled = false
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+        }
+        val swatchRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        }
+        hsv.addView(swatchRow)
+        row.addView(hsv)
         for (sw in SWATCHES) {
             val active = sw.id == current
             val slot = LinearLayout(ctx).apply {
                 gravity = Gravity.CENTER
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+                layoutParams = LinearLayout.LayoutParams((42 * d).toInt(), ViewGroup.LayoutParams.MATCH_PARENT)
                 contentDescription = sw.label
                 setOnClickListener { v ->
                     AudioAndHapticFeedbackManager.getInstance()
@@ -371,7 +389,7 @@ object SMBoardToolbarHelper {
                 }
             }
             slot.addView(circle)
-            row.addView(slot)
+            swatchRow.addView(slot)
         }
 
         val closeBtn = ImageButton(ctx).apply {
