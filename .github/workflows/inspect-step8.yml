@@ -1,4 +1,4 @@
-name: Inspect Step 8 (Text & Voice Translate)
+name: Inspect Step 8 Part 2
 
 on:
   workflow_dispatch:
@@ -9,37 +9,36 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Inspect Manifest, VoiceController & ToolbarKey hooks
+      - name: Inspect VoiceController, ToolbarKey branches & SSV listener
         run: |
           {
-            echo "### 1. MANIFEST & TOOLBAR KEY HOOKS"
+            echo "### 1. MYANMAR VOICE CONTROLLER"
             echo '```kotlin'
-            echo "--- AndroidManifest permissions ---"
-            grep -nE "uses-permission|application" app/src/main/AndroidManifest.xml | head -n 25 || true
-            echo "--- All ToolbarKey.THEME references ---"
-            grep -rn "ToolbarKey\.THEME\|\bTHEME\b" app/src/main/java/helium314/keyboard/ | grep -v "THEME_" | head -n 40 || true
-            echo "--- ToolbarKey enum ---"
-            TK=$(find app/src/main/java/helium314/keyboard -name "ToolbarKey.kt" -o -name "ToolbarUtils.kt" | sort)
-            for f in $TK; do
-              echo "FILE: $f"
-              grep -nE "enum class ToolbarKey|THEME|CLIPBOARD|VOICE|onClickToolbarKey|defaultToolbarPref" "$f" | head -n 25 || true
-            done
-            echo '```'
-
-            echo "### 2. MYANMAR VOICE CONTROLLER"
-            echo '```kotlin'
-            VF=$(find app/src/main/java/helium314/keyboard -name "MyanmarVoiceController.*" | head -n 1)
+            VF=$(grep -rl "object MyanmarVoiceController\|class MyanmarVoiceController" app/src/main/java/helium314/keyboard/ | head -n 1)
             echo "FILE: $VF"
             nl -ba "$VF" 2>/dev/null || true
             echo '```'
 
-            echo "### 3. SUGGESTIONS STRIP & SETTINGS HOOKS"
+            echo "### 2. ALL TOOLBARKEY EXHAUSTIVE BRANCHES"
             echo '```kotlin'
-            echo "--- suggestions_strip.xml ---"
-            cat app/src/main/res/layout/suggestions_strip.xml 2>/dev/null || true
-            echo "--- SettingsNavHost destinations ---"
-            grep -nE "VibrationSound|SettingsDestination" app/src/main/java/helium314/keyboard/settings/SettingsNavHost.kt | head -n 25 || true
-            echo "--- MainSettingsScreen VibrationSound row ---"
-            grep -n -B 2 -A 18 "onClickVibrationSound" app/src/main/java/helium314/keyboard/settings/screens/MainSettingsScreen.kt | head -n 30 || true
+            echo "--- Files referencing ToolbarKey.CLIPBOARD or ToolbarKey.VOICE ---"
+            grep -rn "ToolbarKey\.THEME\|THEME ->\|ToolbarKey\.EMOJI\|EMOJI ->" app/src/main/java/helium314/keyboard/ | head -n 45 || true
+            echo "--- ToolbarUtils.kt (55-145) ---"
+            sed -n '55,145p' app/src/main/java/helium314/keyboard/latin/utils/ToolbarUtils.kt || true
+            echo "--- SMBoardToolbarHelper.kt (1-145) ---"
+            sed -n '1,145p' app/src/main/java/helium314/keyboard/keyboard/SMBoardToolbarHelper.kt || true
+            echo '```'
+
+            echo "### 3. SSV LISTENER & LATINIME TEXT COMMIT"
+            echo '```kotlin'
+            SSV="app/src/main/java/helium314/keyboard/latin/suggestions/SuggestionStripView.kt"
+            grep -nE "interface Listener|lateinit var listener|fun setListener|SMBoardToolbarHelper\." "$SSV" | head -n 25 || true
+            echo "--- Listener interface in SSV ---"
+            LL=$(grep -n "interface Listener" "$SSV" | head -n 1 | cut -d: -f1)
+            if [ -n "$LL" ]; then sed -n "${LL},$((LL+22))p" "$SSV"; fi
+            echo "--- LatinIME onTextInput / SSV listener ---"
+            grep -nE "onTextInput\(|override fun onTextInput|public void onTextInput|mSuggestionStripView\.setListener|getCurrentInputConnection" app/src/main/java/helium314/keyboard/latin/LatinIME.java | head -n 20 || true
+            echo "--- LatinIME listener impl ---"
+            grep -n -A 15 "public void onTextInput(" app/src/main/java/helium314/keyboard/latin/LatinIME.java | head -n 20 || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
