@@ -357,14 +357,14 @@ object SMBoardToolbarHelper {
     private data class Swatch(val id: String, val outer: Int, val inner: Int, val label: String)
 
     private val SWATCHES = listOf(
-        Swatch(KeyboardTheme.THEME_LIQUID_CLEAR_LIGHT, 0xFFDCEBFF.toInt(), 0xFFFFFFFF.toInt(), "Liquid Clear Light"),
-        Swatch(KeyboardTheme.THEME_LIQUID_CLEAR_DARK, 0xFF121824.toInt(), 0xFF5D6B82.toInt(), "Liquid Clear Dark"),
+        Swatch(KeyboardTheme.THEME_LIQUID_CLEAR_LIGHT, 0xFFDCEBFF.toInt(), 0xFFFFFFFF.toInt(), "Ultra-Clear Glass"),
+        Swatch(KeyboardTheme.THEME_LIQUID_CLEAR_DARK, 0xFF090A0D.toInt(), 0xFF2D3038.toInt(), "Ultra Obsidian"),
         Swatch(KeyboardTheme.THEME_LIQUID_TINT_LIGHT, 0xFFC5DCFF.toInt(), 0xFF007AFF.toInt(), "Liquid Tinted Light"),
         Swatch(KeyboardTheme.THEME_LIQUID_TINT_DARK, 0xFF16243D.toInt(), 0xFF389BFF.toInt(), "Liquid Tinted Dark"),
         Swatch(KeyboardTheme.THEME_IOS_CERAMIC_LIGHT, 0xFFECEAE4.toInt(), 0xFFFFFEFB.toInt(), "Ceramic Pearl"),
         Swatch(KeyboardTheme.THEME_IOS_TITANIUM_DARK, 0xFF181715.toInt(), 0xFF5A5650.toInt(), "Titanium Dark"),
-        Swatch(KeyboardTheme.THEME_IOS27_LIGHT, 0xFFE4E6EB.toInt(), 0xFFFFFFFF.toInt(), "iOS 27 Light"),
-        Swatch(KeyboardTheme.THEME_IOS27_DARK, 0xFF161618.toInt(), 0xFF424246.toInt(), "iOS 27 Dark"),
+        Swatch(KeyboardTheme.THEME_IOS27_LIGHT, 0xFFE5E7EC.toInt(), 0xFFFFFFFF.toInt(), "iOS 27 Light Glass"),
+        Swatch(KeyboardTheme.THEME_IOS27_DARK, 0xFF1E1F23.toInt(), 0xFF4B4D54.toInt(), "iOS 27 Dark Glass"),
         Swatch(KeyboardTheme.THEME_IOS_LIGHT, 0xFFD1D3D9.toInt(), 0xFF007AFF.toInt(), "iOS Light"),
         Swatch(KeyboardTheme.THEME_IOS_DARK, 0xFF1C1C1E.toInt(), 0xFF0A84FF.toInt(), "iOS Dark"),
         Swatch(KeyboardTheme.THEME_IOS_GLASS_LIGHT, 0xFFBBD9FF.toInt(), 0xFFF2F6FC.toInt(), "Glass Light"),

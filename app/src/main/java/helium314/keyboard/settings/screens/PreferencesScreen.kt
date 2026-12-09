@@ -88,6 +88,7 @@ fun PreferencesScreen(
         Settings.PREF_SAVE_SUBTYPE_PER_APP,
         Settings.PREF_SHOW_EMOJI_DESCRIPTIONS,
         R.string.settings_category_additional_keys,
+        Settings.PREF_IPHONE_LAYOUT,
         Settings.PREF_IPHONE_BOTTOM_BAR,
         Settings.PREF_MYANMAR_4ROW,
         Settings.PREF_MYANGLISH_SPACE_CONVERT,
@@ -157,6 +158,12 @@ fun createPreferencesSettings(context: Context) = listOf(
     },
     Setting(context, Settings.PREF_SHOW_EMOJI_DESCRIPTIONS, R.string.show_emoji_descriptions) {
         SwitchPreferenceWithEmojiDictWarning(it, Defaults.PREF_SHOW_EMOJI_DESCRIPTIONS)
+    },
+    Setting(context, Settings.PREF_IPHONE_LAYOUT, R.string.smboard_iphone_layout, R.string.smboard_iphone_layout_summary) {
+        SwitchPreference(it, Defaults.PREF_IPHONE_LAYOUT) {
+            KeyboardLayoutSet.onSystemLocaleChanged()
+            KeyboardSwitcher.getInstance().setThemeNeedsReload()
+        }
     },
     Setting(context, Settings.PREF_IPHONE_BOTTOM_BAR, R.string.smboard_iphone_bottom_bar, R.string.smboard_iphone_bottom_bar_summary) {
         SwitchPreference(it, Defaults.PREF_IPHONE_BOTTOM_BAR) { KeyboardSwitcher.getInstance().setThemeNeedsReload() }

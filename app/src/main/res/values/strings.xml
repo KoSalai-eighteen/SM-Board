@@ -1344,4 +1344,6 @@ New dictionary:
     <string name="smboard_myanglish_custom_summary">Add or remove your own Myanglish shortcuts (e.g. mgb → မင်္ဂလာပါ)</string>
     <string name="smboard_myanglish_reset">Reset Myanglish learning</string>
     <string name="smboard_myanglish_reset_summary">Clear learned Myanglish word preferences (keeps custom shortcuts)</string>
+    <string name="smboard_iphone_layout">iPhone layout</string>
+    <string name="smboard_iphone_layout_summary">Clean iPhone bottom row (123 · Space · Return) and minimalist key labels</string>
 </resources>

@@ -263,7 +263,7 @@ import helium314.keyboard.latin.SMBoardFeedbackHelper
                             Color(0xFFAF52DE),
                             R.drawable.ic_settings_appearance,
                             "Appearance",
-                            "iOS Liquid Glass နှင့် နောက်ခံအရောင်များ",
+                            "iOS 27 Glass · iPhone Layout · Themes",
                             onClickAppearance,
                             p,
                         )

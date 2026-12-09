@@ -2,105 +2,924 @@
 package helium314.keyboard.settings.screens
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.Build
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.edit
+import helium314.keyboard.keyboard.KeyboardLayoutSet
 import helium314.keyboard.keyboard.KeyboardSwitcher
 import helium314.keyboard.keyboard.KeyboardTheme
+import helium314.keyboard.keyboard.SMBoardGlassHelper
 import helium314.keyboard.keyboard.internal.KeyboardIconsSet
 import helium314.keyboard.latin.R
 import helium314.keyboard.latin.settings.Defaults
+import helium314.keyboard.latin.settings.Settings
+import helium314.keyboard.latin.utils.FoldableUtils
 import helium314.keyboard.latin.utils.Log
+import helium314.keyboard.latin.utils.Theme
 import helium314.keyboard.latin.utils.getActivity
 import helium314.keyboard.latin.utils.getStringResourceOrName
 import helium314.keyboard.latin.utils.prefs
-import helium314.keyboard.settings.preferences.ListPreference
-import helium314.keyboard.settings.SettingsWithoutKey
-import helium314.keyboard.settings.Setting
-import helium314.keyboard.settings.preferences.Preference
+import helium314.keyboard.latin.utils.previewDark
 import helium314.keyboard.settings.SearchSettingsScreen
+import helium314.keyboard.settings.Setting
 import helium314.keyboard.settings.SettingsActivity
-import helium314.keyboard.settings.preferences.SliderPreference
-import helium314.keyboard.settings.preferences.SwitchPreference
-import helium314.keyboard.latin.utils.Theme
+import helium314.keyboard.settings.SettingsWithoutKey
 import helium314.keyboard.settings.dialogs.ColorThemePickerDialog
 import helium314.keyboard.settings.dialogs.CustomizeIconsDialog
+import helium314.keyboard.settings.dialogs.ThreeButtonAlertDialog
 import helium314.keyboard.settings.initPreview
 import helium314.keyboard.settings.preferences.BackgroundImagePref
 import helium314.keyboard.settings.preferences.CustomFontPreference
+import helium314.keyboard.settings.preferences.IosPillSwitch
 import helium314.keyboard.settings.preferences.KeyboardScalePreference
+import helium314.keyboard.settings.preferences.ListPreference
+import helium314.keyboard.settings.preferences.Preference
+import helium314.keyboard.settings.preferences.SliderPreference
+import helium314.keyboard.settings.preferences.SwitchPreference
 import helium314.keyboard.settings.preferences.TextInputPreference
-import helium314.keyboard.latin.utils.previewDark
-import androidx.core.content.edit
-import helium314.keyboard.latin.settings.Settings
-import helium314.keyboard.latin.utils.FoldableUtils
-import helium314.keyboard.settings.dialogs.ThreeButtonAlertDialog
 
+private data class VisualThemeCardData(
+    val id: String,
+    val title: String,
+    val isSplitAuto: Boolean,
+    val leftBg: Color,
+    val leftKey: Color,
+    val leftFn: Color,
+    val leftText: Color,
+    val rightBg: Color = leftBg,
+    val rightKey: Color = leftKey,
+    val rightFn: Color = leftFn,
+    val rightText: Color = leftText,
+    val accent: Color = Color(0xFF0A84FF),
+)
+
+private val VISUAL_THEME_CARDS = listOf(
+    VisualThemeCardData(
+        id = "ios27_auto",
+        title = "iOS 27 Auto",
+        isSplitAuto = true,
+        leftBg = Color(0xFFE5E7EC),
+        leftKey = Color(0xFFFFFFFF),
+        leftFn = Color(0xFFC8CCD4),
+        leftText = Color(0xFF0D0E12),
+        rightBg = Color(0xFF1E1F23),
+        rightKey = Color(0xFF4B4D54),
+        rightFn = Color(0xFF34363C),
+        rightText = Color(0xFFFFFFFF),
+        accent = Color(0xFF0A84FF),
+    ),
+    VisualThemeCardData(
+        id = "ultra_auto",
+        title = "Ultra Auto",
+        isSplitAuto = true,
+        leftBg = Color(0xFFD8E6FA),
+        leftKey = Color(0xE8FFFFFF),
+        leftFn = Color(0xFFC9D8EE),
+        leftText = Color(0xFF0D111A),
+        rightBg = Color(0xFF090A0D),
+        rightKey = Color(0xFF2D3038),
+        rightFn = Color(0xFF1B1D23),
+        rightText = Color(0xFFFFFFFF),
+        accent = Color(0xFF0A84FF),
+    ),
+    VisualThemeCardData(
+        id = KeyboardTheme.THEME_IOS27_LIGHT,
+        title = "Light Glass",
+        isSplitAuto = false,
+        leftBg = Color(0xFFE5E7EC),
+        leftKey = Color(0xFFFFFFFF),
+        leftFn = Color(0xFFC8CCD4),
+        leftText = Color(0xFF0D0E12),
+        accent = Color(0xFF007AFF),
+    ),
+    VisualThemeCardData(
+        id = KeyboardTheme.THEME_IOS27_DARK,
+        title = "Dark Glass",
+        isSplitAuto = false,
+        leftBg = Color(0xFF1E1F23),
+        leftKey = Color(0xFF4B4D54),
+        leftFn = Color(0xFF34363C),
+        leftText = Color(0xFFFFFFFF),
+        accent = Color(0xFF0A84FF),
+    ),
+    VisualThemeCardData(
+        id = KeyboardTheme.THEME_LIQUID_CLEAR_LIGHT,
+        title = "Ultra-Clear",
+        isSplitAuto = false,
+        leftBg = Color(0xFFD8E6FA),
+        leftKey = Color(0xECFFFFFF),
+        leftFn = Color(0xFFC9D8EE),
+        leftText = Color(0xFF0D111A),
+        accent = Color(0xFF007AFF),
+    ),
+    VisualThemeCardData(
+        id = KeyboardTheme.THEME_LIQUID_CLEAR_DARK,
+        title = "Obsidian",
+        isSplitAuto = false,
+        leftBg = Color(0xFF090A0D),
+        leftKey = Color(0xFF2D3038),
+        leftFn = Color(0xFF1B1D23),
+        leftText = Color(0xFFFFFFFF),
+        accent = Color(0xFF0A84FF),
+    ),
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppearanceScreen(
     onClickBack: () -> Unit,
 ) {
     val ctx = LocalContext.current
-    val prefs = ctx.prefs()
-    val b = (LocalContext.current.getActivity() as? SettingsActivity)?.prefChanged?.collectAsState()
+    val prefs = remember(ctx) { ctx.prefs() }
+    val dark = isSystemInDarkTheme()
+    var prefTick by remember { mutableIntStateOf(0) }
+    var testText by remember { mutableStateOf("") }
+    var showClassicAll by rememberSaveable { mutableStateOf(false) }
+    var showDayPicker by remember { mutableStateOf(false) }
+    var showNightPicker by remember { mutableStateOf(false) }
+    var activeSheet by remember { mutableStateOf<String?>(null) }
+
+    DisposableEffect(prefs) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> prefTick++ }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+
+    val b = (ctx.getActivity() as? SettingsActivity)?.prefChanged?.collectAsState()
     if ((b?.value ?: 0) < 0)
         Log.v("irrelevant", "stupid way to trigger recomposition on preference change")
-    val dayNightMode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && prefs.getBoolean(Settings.PREF_THEME_DAY_NIGHT, Defaults.PREF_THEME_DAY_NIGHT)
-    val items = listOf(
-        R.string.settings_screen_theme,
-        Settings.PREF_THEME_STYLE,
-        Settings.PREF_ICON_STYLE,
-        Settings.PREF_ACCENT_SHIFTED_ICON,
-        Settings.PREF_CUSTOM_ICON_NAMES,
-        Settings.PREF_THEME_KEY_BORDERS,
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
-            Settings.PREF_THEME_DAY_NIGHT else null,
-        Settings.PREF_THEME_COLORS,
-        if (dayNightMode) Settings.PREF_THEME_COLORS_NIGHT else null,
-        Settings.PREF_ROUNDED_CORNERS,
-        Settings.PREF_NAVBAR_COLOR,
-        SettingsWithoutKey.BACKGROUND_IMAGE,
-        SettingsWithoutKey.BACKGROUND_IMAGE_LANDSCAPE,
-        R.string.settings_category_miscellaneous,
-        Settings.PREF_ENABLE_SPLIT_KEYBOARD,
-        if (prefs.getBoolean(Settings.PREF_ENABLE_SPLIT_KEYBOARD_LANDSCAPE, Defaults.PREF_ENABLE_SPLIT_KEYBOARD)
-            || prefs.getBoolean(Settings.PREF_ENABLE_SPLIT_KEYBOARD, Defaults.PREF_ENABLE_SPLIT_KEYBOARD)
-            || prefs.getBoolean(Settings.PREF_ENABLE_SPLIT_KEYBOARD_FOLDED, Defaults.PREF_ENABLE_SPLIT_KEYBOARD)
-            || prefs.getBoolean(Settings.PREF_ENABLE_SPLIT_KEYBOARD_FOLDED_LANDSCAPE, Defaults.PREF_ENABLE_SPLIT_KEYBOARD)
+
+    val canAutoDayNight = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+    val dayNightMode = remember(prefTick) {
+        canAutoDayNight && prefs.getBoolean(Settings.PREF_THEME_DAY_NIGHT, Defaults.PREF_THEME_DAY_NIGHT)
+    }
+
+    if (showClassicAll) {
+        val items = listOf(
+            R.string.settings_screen_theme,
+            Settings.PREF_THEME_STYLE,
+            Settings.PREF_ICON_STYLE,
+            Settings.PREF_ACCENT_SHIFTED_ICON,
+            Settings.PREF_CUSTOM_ICON_NAMES,
+            Settings.PREF_THEME_KEY_BORDERS,
+            if (canAutoDayNight) Settings.PREF_THEME_DAY_NIGHT else null,
+            Settings.PREF_THEME_COLORS,
+            if (dayNightMode) Settings.PREF_THEME_COLORS_NIGHT else null,
+            Settings.PREF_ROUNDED_CORNERS,
+            Settings.PREF_NAVBAR_COLOR,
+            SettingsWithoutKey.BACKGROUND_IMAGE,
+            SettingsWithoutKey.BACKGROUND_IMAGE_LANDSCAPE,
+            R.string.settings_category_miscellaneous,
+            Settings.PREF_ENABLE_SPLIT_KEYBOARD,
+            if (prefs.getBoolean(Settings.PREF_ENABLE_SPLIT_KEYBOARD_LANDSCAPE, Defaults.PREF_ENABLE_SPLIT_KEYBOARD)
+                || prefs.getBoolean(Settings.PREF_ENABLE_SPLIT_KEYBOARD, Defaults.PREF_ENABLE_SPLIT_KEYBOARD)
+                || prefs.getBoolean(Settings.PREF_ENABLE_SPLIT_KEYBOARD_FOLDED, Defaults.PREF_ENABLE_SPLIT_KEYBOARD)
+                || prefs.getBoolean(Settings.PREF_ENABLE_SPLIT_KEYBOARD_FOLDED_LANDSCAPE, Defaults.PREF_ENABLE_SPLIT_KEYBOARD)
+            ) Settings.PREF_SPLIT_SPACER_SCALE_PREFIX else null,
+            if (prefs.getBoolean(Settings.PREF_THEME_KEY_BORDERS, Defaults.PREF_THEME_KEY_BORDERS))
+                Settings.PREF_KEY_GAP_SCALE_PREFIX else null,
+            Settings.PREF_KEYBOARD_HEIGHT_SCALE_PREFIX,
+            Settings.PREF_BOTTOM_ROW_SCALE_PREFIX,
+            Settings.PREF_BOTTOM_PADDING_SCALE_PREFIX,
+            Settings.PREF_SIDE_PADDING_SCALE_PREFIX,
+            Settings.PREF_SPACE_BAR_TEXT,
+            SettingsWithoutKey.CUSTOM_FONT,
+            Settings.PREF_FONT_SCALE,
+            if (prefs.getBoolean(Settings.PREF_SHOW_HINTS, Defaults.PREF_SHOW_HINTS)) Settings.PREF_HINT_FONT_SCALE else null,
+            SettingsWithoutKey.CUSTOM_EMOJI_FONT,
+            Settings.PREF_EMOJI_FONT_SCALE,
+            if (prefs.getFloat(Settings.PREF_EMOJI_FONT_SCALE, Defaults.PREF_EMOJI_FONT_SCALE) != 1f)
+                Settings.PREF_EMOJI_KEY_FIT else null,
+            if (prefs.getInt(Settings.PREF_EMOJI_MAX_SDK, 0) >= 24)
+                Settings.PREF_EMOJI_SKIN_TONE else null,
+        )
+        SearchSettingsScreen(
+            onClickBack = { showClassicAll = false },
+            title = "All Appearance Options",
+            settings = items
+        )
+        return
+    }
+
+    val dayTheme = remember(prefTick) { prefs.getString(Settings.PREF_THEME_COLORS, Defaults.PREF_THEME_COLORS) ?: Defaults.PREF_THEME_COLORS }
+    val nightTheme = remember(prefTick) { prefs.getString(Settings.PREF_THEME_COLORS_NIGHT, Defaults.PREF_THEME_COLORS_NIGHT) ?: Defaults.PREF_THEME_COLORS_NIGHT }
+    val iphoneLayout = remember(prefTick) { prefs.getBoolean(Settings.PREF_IPHONE_LAYOUT, Defaults.PREF_IPHONE_LAYOUT) }
+    val iphoneBottomBar = remember(prefTick) { prefs.getBoolean(Settings.PREF_IPHONE_BOTTOM_BAR, Defaults.PREF_IPHONE_BOTTOM_BAR) }
+    val roundedCorners = remember(prefTick) { prefs.getBoolean(Settings.PREF_ROUNDED_CORNERS, Defaults.PREF_ROUNDED_CORNERS) }
+    val keyBorders = remember(prefTick) { prefs.getBoolean(Settings.PREF_THEME_KEY_BORDERS, Defaults.PREF_THEME_KEY_BORDERS) }
+    val fontScale = remember(prefTick) { prefs.getFloat(Settings.PREF_FONT_SCALE, Defaults.PREF_FONT_SCALE) }
+    val emojiScale = remember(prefTick) { prefs.getFloat(Settings.PREF_EMOJI_FONT_SCALE, Defaults.PREF_EMOJI_FONT_SCALE) }
+    val hasCustomFont = remember(prefTick) { Settings.getCustomFontFile(ctx).exists() }
+
+    val selectedCardId = when {
+        dayNightMode && dayTheme == KeyboardTheme.THEME_IOS27_LIGHT && nightTheme == KeyboardTheme.THEME_IOS27_DARK -> "ios27_auto"
+        dayNightMode && dayTheme == KeyboardTheme.THEME_LIQUID_CLEAR_LIGHT && nightTheme == KeyboardTheme.THEME_LIQUID_CLEAR_DARK -> "ultra_auto"
+        !dayNightMode -> dayTheme
+        else -> ""
+    }
+
+    fun reloadKeyboardNow(rebuildLayout: Boolean = false) {
+        runCatching { SMBoardGlassHelper.invalidateCache() }
+        if (rebuildLayout) runCatching { KeyboardLayoutSet.onSystemLocaleChanged() }
+        runCatching { KeyboardSwitcher.getInstance().setThemeNeedsReload() }
+    }
+
+    fun applyVisualCard(cardId: String) {
+        prefs.edit {
+            putString(Settings.PREF_THEME_STYLE, KeyboardTheme.STYLE_ROUNDED)
+            putBoolean(Settings.PREF_THEME_KEY_BORDERS, true)
+            when (cardId) {
+                "ios27_auto" -> {
+                    putBoolean(Settings.PREF_THEME_DAY_NIGHT, true)
+                    putString(Settings.PREF_THEME_COLORS, KeyboardTheme.THEME_IOS27_LIGHT)
+                    putString(Settings.PREF_THEME_COLORS_NIGHT, KeyboardTheme.THEME_IOS27_DARK)
+                }
+                "ultra_auto" -> {
+                    putBoolean(Settings.PREF_THEME_DAY_NIGHT, true)
+                    putString(Settings.PREF_THEME_COLORS, KeyboardTheme.THEME_LIQUID_CLEAR_LIGHT)
+                    putString(Settings.PREF_THEME_COLORS_NIGHT, KeyboardTheme.THEME_LIQUID_CLEAR_DARK)
+                }
+                else -> {
+                    putBoolean(Settings.PREF_THEME_DAY_NIGHT, false)
+                    putString(Settings.PREF_THEME_COLORS, cardId)
+                }
+            }
+        }
+        reloadKeyboardNow()
+    }
+
+    val bgColor = if (dark) Color(0xFF000000) else Color(0xFFF2F2F7)
+    val cardColor = if (dark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
+    val cardBorder = if (dark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA)
+    val titleColor = if (dark) Color(0xFFFFFFFF) else Color(0xFF111114)
+    val subColor = if (dark) Color(0xFF8E8E93) else Color(0xFF6C6C70)
+    val divColor = if (dark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA)
+    val accentBlue = if (dark) Color(0xFF0A84FF) else Color(0xFF007AFF)
+
+    val emojiSizeLabel = when {
+        emojiScale >= 1.15f -> "Large"
+        emojiScale <= 0.85f -> "Small"
+        else -> "${(emojiScale * 100).toInt()}%"
+    }
+    val fontLabel = if (hasCustomFont) "Custom · ${(fontScale * 100).toInt()}%" else "System · ${(fontScale * 100).toInt()}%"
+    val themeSummary = if (dayNightMode) "Auto" else dayTheme.getStringResourceOrName("theme_name_", ctx)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(bgColor)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .imePadding()
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 18.dp)
+            ) {
+                // iOS Back Chevron
+                Box(
+                    modifier = Modifier
+                        .padding(top = 10.dp, bottom = 6.dp)
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onClickBack),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    Canvas(modifier = Modifier.size(20.dp)) {
+                        val p = Path().apply {
+                            moveTo(size.width * 0.65f, size.height * 0.14f)
+                            lineTo(size.width * 0.25f, size.height * 0.50f)
+                            lineTo(size.width * 0.65f, size.height * 0.86f)
+                        }
+                        drawPath(
+                            path = p,
+                            color = accentBlue,
+                            style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                        )
+                    }
+                }
+
+                // Large Title
+                Text(
+                    text = "Appearance",
+                    color = titleColor,
+                    fontSize = 32.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.6).sp,
+                    modifier = Modifier.padding(start = 2.dp, bottom = 18.dp)
+                )
+
+                // Section Label
+                Text(
+                    text = "THEMES & VISUALS",
+                    color = subColor,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.7.sp,
+                    modifier = Modifier.padding(start = 12.dp, bottom = 10.dp)
+                )
+
+                // Main Grouped Card (Preview Carousel + Core Appearance Controls)
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp),
+                    color = cardColor,
+                    border = BorderStroke(0.6.dp, cardBorder)
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        // Visual Theme Preview Cards Strip
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 14.dp, vertical = 14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            VISUAL_THEME_CARDS.forEach { card ->
+                                MiniKeyboardThemeCard(
+                                    data = card,
+                                    selected = selectedCardId == card.id,
+                                    accentBlue = accentBlue,
+                                    onClick = { applyVisualCard(card.id) }
+                                )
+                            }
+                        }
+
+                        HorizontalDivider(color = divColor, thickness = 0.6.dp)
+
+                        AppearanceNavRow(
+                            title = "All Themes & Background",
+                            valueText = themeSummary,
+                            titleColor = titleColor,
+                            subColor = subColor,
+                            onClick = { activeSheet = "themes" }
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(start = 16.dp), color = divColor, thickness = 0.6.dp)
+
+                        AppearanceNavRow(
+                            title = "Font & Key Text",
+                            valueText = fontLabel,
+                            titleColor = titleColor,
+                            subColor = subColor,
+                            onClick = { activeSheet = "font" }
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(start = 16.dp), color = divColor, thickness = 0.6.dp)
+
+                        AppearanceNavRow(
+                            title = "Emoji Style & Size",
+                            valueText = emojiSizeLabel,
+                            titleColor = titleColor,
+                            subColor = subColor,
+                            onClick = { activeSheet = "emoji" }
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(start = 16.dp), color = divColor, thickness = 0.6.dp)
+
+                        AppearanceToggleRow(
+                            title = "iPhone Layout",
+                            subtitle = "123 · Space · Return ရှင်းလင်းသောပုံစံ",
+                            checked = iphoneLayout,
+                            titleColor = titleColor,
+                            subColor = subColor,
+                            onToggle = { next ->
+                                prefs.edit {
+                                    putBoolean(Settings.PREF_IPHONE_LAYOUT, next)
+                                    if (next) {
+                                        putBoolean(Settings.PREF_IPHONE_BOTTOM_BAR, true)
+                                        putBoolean(Settings.PREF_ROUNDED_CORNERS, true)
+                                    }
+                                }
+                                reloadKeyboardNow(rebuildLayout = true)
+                            }
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(start = 16.dp), color = divColor, thickness = 0.6.dp)
+
+                        AppearanceToggleRow(
+                            title = "Premium Rounded Corners",
+                            subtitle = null,
+                            checked = roundedCorners,
+                            titleColor = titleColor,
+                            subColor = subColor,
+                            onToggle = { next ->
+                                prefs.edit { putBoolean(Settings.PREF_ROUNDED_CORNERS, next) }
+                                reloadKeyboardNow()
+                            }
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(16.dp))
+
+                // Second Compact Card for Extra Layout Switches & Classic Settings
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp),
+                    color = cardColor,
+                    border = BorderStroke(0.6.dp, cardBorder)
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        AppearanceToggleRow(
+                            title = "iPhone Bottom Bar",
+                            subtitle = "အောက်ခြေ Globe 🌐 နှင့် Mic 🎙️ ဘား",
+                            checked = iphoneBottomBar,
+                            titleColor = titleColor,
+                            subColor = subColor,
+                            onToggle = { next ->
+                                prefs.edit { putBoolean(Settings.PREF_IPHONE_BOTTOM_BAR, next) }
+                                reloadKeyboardNow()
+                            }
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(start = 16.dp), color = divColor, thickness = 0.6.dp)
+
+                        AppearanceToggleRow(
+                            title = "Key Borders",
+                            subtitle = "ခလုတ်အနားသတ်မျဉ်း",
+                            checked = keyBorders,
+                            titleColor = titleColor,
+                            subColor = subColor,
+                            onToggle = { next ->
+                                prefs.edit { putBoolean(Settings.PREF_THEME_KEY_BORDERS, next) }
+                                reloadKeyboardNow()
+                            }
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(start = 16.dp), color = divColor, thickness = 0.6.dp)
+
+                        AppearanceNavRow(
+                            title = "Height, Scale & More",
+                            valueText = "Customize",
+                            titleColor = titleColor,
+                            subColor = subColor,
+                            onClick = { showClassicAll = true }
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(20.dp))
+            }
+
+            // Pinned Floating Test Typing Bar
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                shape = RoundedCornerShape(24.dp),
+                color = cardColor,
+                border = BorderStroke(0.8.dp, cardBorder),
+                shadowElevation = if (dark) 0.dp else 4.dp
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    BasicTextField(
+                        value = testText,
+                        onValueChange = { testText = it },
+                        textStyle = TextStyle(color = titleColor, fontSize = 15.sp),
+                        cursorBrush = SolidColor(accentBlue),
+                        maxLines = 2,
+                        modifier = Modifier.weight(1f),
+                        decorationBox = { inner ->
+                            if (testText.isEmpty()) {
+                                Text(
+                                    text = "Tap to try your new theme...",
+                                    color = subColor.copy(alpha = 0.78f),
+                                    fontSize = 15.sp
+                                )
+                            }
+                            inner()
+                        }
+                    )
+                    if (testText.isNotEmpty()) {
+                        Spacer(Modifier.width(8.dp))
+                        Icon(
+                            painter = painterResource(R.drawable.ic_close_rounded),
+                            contentDescription = "Clear",
+                            tint = subColor,
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clickable { testText = "" }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showDayPicker) {
+        ColorThemePickerDialog(
+            onDismissRequest = { showDayPicker = false },
+            setting = Setting(ctx, Settings.PREF_THEME_COLORS, R.string.theme_colors) {},
+            isNight = false,
+            default = Defaults.PREF_THEME_COLORS
+        )
+    }
+    if (showNightPicker) {
+        ColorThemePickerDialog(
+            onDismissRequest = { showNightPicker = false },
+            setting = Setting(ctx, Settings.PREF_THEME_COLORS_NIGHT, R.string.theme_colors_night) {},
+            isNight = true,
+            default = Defaults.PREF_THEME_COLORS_NIGHT
+        )
+    }
+
+    if (activeSheet != null) {
+        ModalBottomSheet(
+            onDismissRequest = { activeSheet = null },
+            containerColor = if (dark) Color(0xFF1C1C1E) else Color(0xFFF2F2F7),
+            contentColor = titleColor
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 28.dp)
+            ) {
+                when (activeSheet) {
+                    "themes" -> {
+                        Text(
+                            text = "Themes & Background",
+                            color = titleColor,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(start = 6.dp, bottom = 12.dp)
+                        )
+                        if (canAutoDayNight) {
+                            SwitchPreference(
+                                name = stringResource(R.string.day_night_mode),
+                                description = stringResource(R.string.day_night_mode_summary),
+                                key = Settings.PREF_THEME_DAY_NIGHT,
+                                default = Defaults.PREF_THEME_DAY_NIGHT
+                            ) { reloadKeyboardNow() }
+                        }
+                        Preference(
+                            name = stringResource(R.string.theme_colors),
+                            description = dayTheme.getStringResourceOrName("theme_name_", ctx),
+                            onClick = { activeSheet = null; showDayPicker = true }
+                        )
+                        if (dayNightMode) {
+                            Preference(
+                                name = stringResource(R.string.theme_colors_night),
+                                description = nightTheme.getStringResourceOrName("theme_name_", ctx),
+                                onClick = { activeSheet = null; showNightPicker = true }
+                            )
+                        }
+                        BackgroundImagePref(
+                            Setting(ctx, SettingsWithoutKey.BACKGROUND_IMAGE, R.string.customize_background_image) {},
+                            false
+                        )
+                        BackgroundImagePref(
+                            Setting(ctx, SettingsWithoutKey.BACKGROUND_IMAGE_LANDSCAPE, R.string.customize_background_image_landscape) {},
+                            true
+                        )
+                    }
+                    "font" -> {
+                        Text(
+                            text = "Font & Key Text",
+                            color = titleColor,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(start = 6.dp, bottom = 12.dp)
+                        )
+                        CustomFontPreference(
+                            Setting(ctx, SettingsWithoutKey.CUSTOM_FONT, R.string.custom_font) {},
+                            Settings.getCustomFontFile(ctx),
+                            R.string.custom_font
+                        )
+                        SliderPreference(
+                            name = stringResource(R.string.prefs_font_scale),
+                            key = Settings.PREF_FONT_SCALE,
+                            default = Defaults.PREF_FONT_SCALE,
+                            range = 0.5f..1.5f,
+                            description = { "${(100 * it).toInt()}%" }
+                        ) { reloadKeyboardNow() }
+                    }
+                    "emoji" -> {
+                        Text(
+                            text = "Emoji Style & Size",
+                            color = titleColor,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(start = 6.dp, bottom = 12.dp)
+                        )
+                        CustomFontPreference(
+                            Setting(ctx, SettingsWithoutKey.CUSTOM_EMOJI_FONT, R.string.custom_emoji_font) {},
+                            Settings.getCustomEmojiFontFile(ctx),
+                            R.string.custom_emoji_font
+                        )
+                        SliderPreference(
+                            name = stringResource(R.string.prefs_emoji_font_scale),
+                            key = Settings.PREF_EMOJI_FONT_SCALE,
+                            default = Defaults.PREF_EMOJI_FONT_SCALE,
+                            range = 0.5f..1.5f,
+                            description = { "${(100 * it).toInt()}%" }
+                        ) { reloadKeyboardNow() }
+                        SwitchPreference(
+                            name = stringResource(R.string.prefs_emoji_key_fit),
+                            key = Settings.PREF_EMOJI_KEY_FIT,
+                            default = Defaults.PREF_EMOJI_KEY_FIT
+                        ) { reloadKeyboardNow() }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniKeyboardThemeCard(
+    data: VisualThemeCardData,
+    selected: Boolean,
+    accentBlue: Color,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(16.dp)
+    val borderStroke = if (selected) BorderStroke(2.2.dp, accentBlue) else BorderStroke(0.8.dp, Color.Gray.copy(alpha = 0.28f))
+    Box(
+        modifier = Modifier
+            .width(112.dp)
+            .height(114.dp)
+            .clip(shape)
+            .border(borderStroke, shape)
+            .clickable(onClick = onClick)
+    ) {
+        if (data.isSplitAuto) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                Box(modifier = Modifier.weight(1f).fillMaxHeight().background(data.leftBg))
+                Box(modifier = Modifier.weight(1f).fillMaxHeight().background(data.rightBg))
+            }
+        } else {
+            Box(modifier = Modifier.fillMaxSize().background(data.leftBg))
+        }
+
+        // Miniature Keyboard Layout Preview
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 5.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(3.5.dp)
+        ) {
+            // Mini suggestion strip
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("hello", color = data.leftText.copy(alpha = 0.72f), fontSize = 6.5.sp, maxLines = 1)
+                Text("hello", color = (if (data.isSplitAuto) data.rightText else data.leftText).copy(alpha = 0.85f), fontSize = 6.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                Text("Hello", color = (if (data.isSplitAuto) data.rightText else data.leftText).copy(alpha = 0.72f), fontSize = 6.5.sp, maxLines = 1)
+            }
+            val rows = listOf(
+                listOf("q", "w", "e", "r", "t", "y", "u"),
+                listOf("a", "s", "d", "f", "g", "h", "j"),
+                listOf("z", "x", "c", "v", "b", "n", "m"),
             )
-            Settings.PREF_SPLIT_SPACER_SCALE_PREFIX else null,
-        if (prefs.getBoolean(Settings.PREF_THEME_KEY_BORDERS, Defaults.PREF_THEME_KEY_BORDERS))
-            Settings.PREF_KEY_GAP_SCALE_PREFIX else null,
-        Settings.PREF_KEYBOARD_HEIGHT_SCALE_PREFIX,
-        Settings.PREF_BOTTOM_ROW_SCALE_PREFIX,
-        Settings.PREF_BOTTOM_PADDING_SCALE_PREFIX,
-        Settings.PREF_SIDE_PADDING_SCALE_PREFIX,
-        Settings.PREF_SPACE_BAR_TEXT,
-        SettingsWithoutKey.CUSTOM_FONT,
-        Settings.PREF_FONT_SCALE,
-        if (prefs.getBoolean(Settings.PREF_SHOW_HINTS, Defaults.PREF_SHOW_HINTS)) Settings.PREF_HINT_FONT_SCALE else null,
-        SettingsWithoutKey.CUSTOM_EMOJI_FONT,
-        Settings.PREF_EMOJI_FONT_SCALE,
-        if (prefs.getFloat(Settings.PREF_EMOJI_FONT_SCALE, Defaults.PREF_EMOJI_FONT_SCALE) != 1f)
-            Settings.PREF_EMOJI_KEY_FIT else null,
-        if (prefs.getInt(Settings.PREF_EMOJI_MAX_SDK, 0) >= 24)
-            Settings.PREF_EMOJI_SKIN_TONE else null,
-    )
-    SearchSettingsScreen(
-        onClickBack = onClickBack,
-        title = stringResource(R.string.settings_screen_appearance),
-        settings = items
-    )
+            rows.forEach { rowChars ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(2.5.dp)
+                ) {
+                    rowChars.forEachIndexed { idx, ch ->
+                        val useRight = data.isSplitAuto && idx >= 4
+                        val kBg = if (useRight) data.rightKey else data.leftKey
+                        val kTxt = if (useRight) data.rightText else data.leftText
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(14.dp)
+                                .clip(RoundedCornerShape(3.5.dp))
+                                .background(kBg),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(ch, color = kTxt, fontSize = 7.sp, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                }
+            }
+            // Mini iPhone bottom row [123] [space] [blue return]
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(2.5.dp)
+            ) {
+                Box(
+                    modifier = Modifier.weight(1.3f).height(13.dp).clip(RoundedCornerShape(3.5.dp)).background(data.leftFn),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("123", color = data.leftText, fontSize = 5.5.sp)
+                }
+                Box(
+                    modifier = Modifier.weight(3.2f).height(13.dp).clip(RoundedCornerShape(3.5.dp))
+                        .background(if (data.isSplitAuto) data.rightKey else data.leftKey)
+                )
+                Box(
+                    modifier = Modifier.weight(1.6f).height(13.dp).clip(RoundedCornerShape(3.5.dp)).background(data.accent)
+                )
+            }
+        }
+
+        // Bottom label scrim
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.68f))
+                    )
+                )
+                .padding(horizontal = 8.dp, vertical = 6.dp)
+        ) {
+            Text(
+                text = data.title,
+                color = Color.White,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        // Blue Checkmark Badge when selected
+        if (selected) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp)
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .background(accentBlue),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(modifier = Modifier.size(11.dp)) {
+                    val path = Path().apply {
+                        moveTo(size.width * 0.14f, size.height * 0.52f)
+                        lineTo(size.width * 0.42f, size.height * 0.80f)
+                        lineTo(size.width * 0.88f, size.height * 0.22f)
+                    }
+                    drawPath(
+                        path = path,
+                        color = Color.White,
+                        style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppearanceNavRow(
+    title: String,
+    valueText: String,
+    titleColor: Color,
+    subColor: Color,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title,
+            color = titleColor,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Normal,
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = valueText,
+            color = subColor,
+            fontSize = 15.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.width(6.dp))
+        Canvas(modifier = Modifier.size(12.dp)) {
+            val p = Path().apply {
+                moveTo(size.width * 0.30f, size.height * 0.14f)
+                lineTo(size.width * 0.72f, size.height * 0.50f)
+                lineTo(size.width * 0.30f, size.height * 0.86f)
+            }
+            drawPath(
+                path = p,
+                color = subColor.copy(alpha = 0.65f),
+                style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
+        }
+    }
+}
+
+@Composable
+private fun AppearanceToggleRow(
+    title: String,
+    subtitle: String?,
+    checked: Boolean,
+    titleColor: Color,
+    subColor: Color,
+    onToggle: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onToggle(!checked) }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = titleColor,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Normal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (!subtitle.isNullOrEmpty()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    color = subColor,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        IosPillSwitch(
+            checked = checked,
+            onCheckedChange = null
+        )
+    }
 }
 
 fun createAppearanceSettings(context: Context) = listOf(

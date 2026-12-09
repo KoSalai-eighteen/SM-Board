@@ -16,7 +16,9 @@ import helium314.keyboard.keyboard.internal.keyboard_parser.floris.SimplePopups
 import helium314.keyboard.keyboard.internal.keyboard_parser.floris.TextKeyData
 import helium314.keyboard.latin.common.isEmoji
 import helium314.keyboard.latin.define.DebugFlags
+import helium314.keyboard.latin.settings.Defaults
 import helium314.keyboard.latin.settings.Settings
+import helium314.keyboard.latin.utils.prefs
 import helium314.keyboard.latin.utils.LayoutType
 import helium314.keyboard.latin.utils.POPUP_KEYS_LAYOUT
 import helium314.keyboard.latin.utils.POPUP_KEYS_NUMBER
@@ -35,8 +37,12 @@ import kotlin.math.roundToInt
  * requirements of certain non-latin languages.
  */
 class KeyboardParser(private val params: KeyboardParams, private val context: Context) {
+    private val isIphoneLayout = context.prefs().getBoolean(Settings.PREF_IPHONE_LAYOUT, Defaults.PREF_IPHONE_LAYOUT)
     private val defaultLabelFlags = when {
-        params.mId.element.isAlphabet -> params.mLocaleKeyboardInfos.labelFlags
+        params.mId.element.isAlphabet -> if (isIphoneLayout && params.mId.locale.language != "my")
+            params.mLocaleKeyboardInfos.labelFlags or Key.LABEL_FLAGS_DISABLE_HINT_LABEL
+        else
+            params.mLocaleKeyboardInfos.labelFlags
         // reproduce the no-hints in symbol layouts
         // todo: add setting? or put it in TextKeyData to happen only if no label flags specified explicitly?
         params.mId.element.isAlphaOrSymbol -> Key.LABEL_FLAGS_DISABLE_HINT_LABEL
@@ -247,6 +253,15 @@ class KeyboardParser(private val params: KeyboardParams, private val context: Co
                 { newPeriod.copy(newGroupId = 2, newType = newPeriod.type, newLabelFlags = it.labelFlags or newPeriod.labelFlags) }
             )
             baseKeys.removeAt(baseKeys.lastIndex)
+        }
+        // iPhone Layout: clean bottom row [123] [space] [return] on alphabet layouts
+        if (isIphoneLayout && params.mId.element.isAlphabet) {
+            functionalKeysBottom.removeAll {
+                it.label == KeyLabel.COMMA ||
+                it.label == KeyLabel.PERIOD ||
+                it.label == KeyLabel.LANGUAGE_SWITCH ||
+                it.label == "emoji"
+            }
         }
         // add zwnj key next to space if necessary
         val spaceIndex = functionalKeysBottom.indexOfFirst { it.label == KeyLabel.SPACE && it.width <= 0 } // width could be 0 or -1

@@ -183,8 +183,8 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
                 THEME_LIQUID_TINT_LIGHT, THEME_LIQUID_TINT_DARK,
                 THEME_IOS_CERAMIC_LIGHT, THEME_IOS_TITANIUM_DARK ->
                     SMBoardGlassHelper.buildThemeColors(themeName, themeStyle, hasBorders, context, prefs, backgroundImage)
-                THEME_IOS27_LIGHT -> DefaultColors(themeStyle, hasBorders, 0xFF007AFF.toInt(), 0xFFE4E6EB.toInt(), 0xFFFFFFFF.toInt(), 0xFFD4D7DE.toInt(), 0xFFFFFFFF.toInt(), 0xFF111114.toInt(), 0xFF6E717A.toInt(), keyboardBackground = backgroundImage)
-                THEME_IOS27_DARK -> DefaultColors(themeStyle, hasBorders, 0xFF48484D.toInt(), 0xFF161618.toInt(), 0xFF3A3A3D.toInt(), 0xFF333336.toInt(), 0xFF3A3A3D.toInt(), 0xFFF5F5F7.toInt(), 0xFF98989E.toInt(), keyboardBackground = backgroundImage)
+                THEME_IOS27_LIGHT -> DefaultColors(themeStyle, hasBorders, 0xFF007AFF.toInt(), 0xFFE5E7EC.toInt(), 0xFFFFFFFF.toInt(), 0xFFC8CCD4.toInt(), 0xFFFFFFFF.toInt(), 0xFF0D0E12.toInt(), 0xFF6C707A.toInt(), keyboardBackground = backgroundImage)
+                THEME_IOS27_DARK -> DefaultColors(themeStyle, hasBorders, 0xFF0A84FF.toInt(), 0xFF1E1F23.toInt(), 0xFF4B4D54.toInt(), 0xFF34363C.toInt(), 0xFF4B4D54.toInt(), 0xFFFFFFFF.toInt(), 0xFFA0A4AE.toInt(), keyboardBackground = backgroundImage)
                 THEME_IOS_LIGHT -> DefaultColors(themeStyle, hasBorders, 0xFF007AFF.toInt(), 0xFFD1D3D9.toInt(), 0xFFFFFFFF.toInt(), 0xFFADB3BC.toInt(), 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), 0xFF6C6C70.toInt(), keyboardBackground = backgroundImage)
                 THEME_IOS_DARK -> DefaultColors(themeStyle, hasBorders, 0xFF0A84FF.toInt(), 0xFF1C1C1E.toInt(), 0xFF5A5A5E.toInt(), 0xFF3A3A3C.toInt(), 0xFF5A5A5E.toInt(), 0xFFFFFFFF.toInt(), 0xFFAEAEB2.toInt(), keyboardBackground = backgroundImage)
                 THEME_IOS_GLASS_LIGHT -> DefaultColors(themeStyle, hasBorders, 0xFF007AFF.toInt(), 0xCCE5E9F0.toInt(), 0xD9FFFFFF.toInt(), 0xB8C7D0DC.toInt(), 0xD9FFFFFF.toInt(), 0xFF111827.toInt(), 0xFF526071.toInt(), keyboardBackground = backgroundImage)
