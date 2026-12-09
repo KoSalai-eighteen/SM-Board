@@ -1,4 +1,4 @@
-name: Inspect SM-Board v1.6.0 (Bug Fix + 4 Features)
+name: Inspect SM-Board v1.6.0 Final Hooks
 
 on:
   workflow_dispatch:
@@ -9,43 +9,33 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Inspect Gesture Bug, Text Expansion/OTP hooks, Manifest Icons & Sub-Screen UI
+      - name: Inspect Touch/Input Bug, SearchScreen, Clipboard OTP & Text Expansion hooks
         run: |
           {
-            echo "### 1. SMBOARDGESTUREHELPER.KT & CALLERS"
-            echo '```kotlin'
-            GH=$(find app/src/main/java -name "SMBoardGestureHelper.*" | head -n 1)
-            echo "FILE: $GH"
-            if [ -n "$GH" ]; then cat "$GH"; fi
-            echo "--- Callers ---"
-            grep -rn -C 8 "SMBoardGestureHelper" app/src/main/java/ 2>/dev/null | head -n 90 || true
+            echo "### 1. MAINKEYBOARDVIEW & POINTERTRACKER & LATINIME ONCODEINPUT"
+            echo '```java'
+            echo "--- MainKeyboardView.java onTouchEvent (lines 580-645) ---"
+            sed -n '580,645p' app/src/main/java/helium314/keyboard/keyboard/MainKeyboardView.java || true
+            echo "--- PointerTracker cancelAllPointerTrackers ---"
+            grep -n -C 10 "cancelAllPointerTrackers" app/src/main/java/helium314/keyboard/keyboard/PointerTracker.java || true
+            echo "--- LatinIME.java onCodeInput (first 55 lines) ---"
+            grep -n -A 55 "public void onCodeInput(" app/src/main/java/helium314/keyboard/latin/LatinIME.java | head -n 60 || true
             echo '```'
 
-            echo "### 2. ANDROIDMANIFEST.XML (LAUNCHER & ACTIVITIES)"
-            echo '```xml'
-            cat app/src/main/AndroidManifest.xml || true
-            echo "--- Launcher mipmap/drawable files ---"
-            find app/src/main/res -name "*ic_launcher*" | sort || true
+            echo "### 2. SEARCHSCREEN.KT (SUB-SCREEN BASE UI)"
+            echo '```kotlin'
+            cat app/src/main/java/helium314/keyboard/settings/SearchScreen.kt || true
             echo '```'
 
-            echo "### 3. SUB-SCREEN BASE UI (SearchSettingsScreen & Preference)"
+            echo "### 3. CLIPBOARDHISTORYMANAGER.KT (lines 100-240)"
             echo '```kotlin'
-            SS=$(find app/src/main/java/helium314/keyboard/settings -name "SearchSettingsScreen.*" | head -n 1)
-            echo "FILE: $SS"
-            if [ -n "$SS" ]; then sed -n '1,130p' "$SS"; fi
-            echo "--- Preference.kt ---"
-            PR=$(find app/src/main/java/helium314/keyboard/settings -name "Preference.kt" | head -n 1)
-            echo "FILE: $PR"
-            if [ -n "$PR" ]; then cat "$PR"; fi
-            echo "--- PreferenceCategory / SettingsContainer ---"
-            find app/src/main/java/helium314/keyboard/settings -maxdepth 2 -name "*.kt" | sort || true
+            sed -n '100,240p' app/src/main/java/helium314/keyboard/latin/ClipboardHistoryManager.kt || true
             echo '```'
 
-            echo "### 4. TEXT EXPANSION & OTP CHIP HOOKS"
-            echo '```kotlin'
-            echo "--- Myanglish / InputLogic hooks ---"
-            grep -rn -C 5 "SMBoardMyanglish\|Myanglish" app/src/main/java/helium314/keyboard/latin/LatinIME.* app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.* 2>/dev/null | head -n 65 || true
-            echo "--- Clipboard / SuggestionStripView clipboard chip ---"
-            grep -rn -C 6 "clipboard\|setClipboard\|ClipboardSuggestion\|showClipboard" app/src/main/java/helium314/keyboard/latin/suggestions/SuggestionStripView.* app/src/main/java/helium314/keyboard/latin/ClipboardHistoryManager.* 2>/dev/null | head -n 75 || true
+            echo "### 4. INPUTLOGIC SEPARATOR & PREFERENCESSCREEN SHORTCUTS"
+            echo '```java'
+            sed -n '1180,1235p' app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java || true
+            echo "--- PreferencesScreen Myanglish lines ---"
+            grep -n -C 6 "Myanglish\|shortcut" app/src/main/java/helium314/keyboard/settings/screens/PreferencesScreen.kt | head -n 55 || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
