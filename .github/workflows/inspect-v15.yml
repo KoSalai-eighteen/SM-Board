@@ -1,4 +1,4 @@
-name: Inspect One-Handed Root Cause
+name: Inspect SM-Board v1.6.0 (Bug Fix + 4 Features)
 
 on:
   workflow_dispatch:
@@ -9,21 +9,43 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Inspect Settings writeOneHandedModeEnabled, LatinIME onCodeInput & KeyboardSwitcher loadKeyboard
+      - name: Inspect Gesture Bug, Text Expansion/OTP hooks, Manifest Icons & Sub-Screen UI
         run: |
           {
-            echo "### 1. SETTINGS.JAVA ONE-HANDED METHODS (lines 410-475)"
-            echo '```java'
-            sed -n '410,475p' app/src/main/java/helium314/keyboard/latin/settings/Settings.java || true
-            echo '```'
-
-            echo "### 2. KEYBOARDSWITCHER.KT loadKeyboard (lines 265-330)"
+            echo "### 1. SMBOARDGESTUREHELPER.KT & CALLERS"
             echo '```kotlin'
-            sed -n '265,330p' app/src/main/java/helium314/keyboard/keyboard/KeyboardSwitcher.kt || true
+            GH=$(find app/src/main/java -name "SMBoardGestureHelper.*" | head -n 1)
+            echo "FILE: $GH"
+            if [ -n "$GH" ]; then cat "$GH"; fi
+            echo "--- Callers ---"
+            grep -rn -C 8 "SMBoardGestureHelper" app/src/main/java/ 2>/dev/null | head -n 90 || true
             echo '```'
 
-            echo "### 3. LATINIME & INPUTLOGIC TOGGLE_ONE_HANDED_MODE"
+            echo "### 2. ANDROIDMANIFEST.XML (LAUNCHER & ACTIVITIES)"
+            echo '```xml'
+            cat app/src/main/AndroidManifest.xml || true
+            echo "--- Launcher mipmap/drawable files ---"
+            find app/src/main/res -name "*ic_launcher*" | sort || true
             echo '```'
-            grep -rn -C 6 "TOGGLE_ONE_HANDED_MODE\|SWITCH_ONE_HANDED_MODE\|setOneHandedModeEnabled" app/src/main/java/helium314/keyboard/latin/ 2>/dev/null | head -n 60 || true
+
+            echo "### 3. SUB-SCREEN BASE UI (SearchSettingsScreen & Preference)"
+            echo '```kotlin'
+            SS=$(find app/src/main/java/helium314/keyboard/settings -name "SearchSettingsScreen.*" | head -n 1)
+            echo "FILE: $SS"
+            if [ -n "$SS" ]; then sed -n '1,130p' "$SS"; fi
+            echo "--- Preference.kt ---"
+            PR=$(find app/src/main/java/helium314/keyboard/settings -name "Preference.kt" | head -n 1)
+            echo "FILE: $PR"
+            if [ -n "$PR" ]; then cat "$PR"; fi
+            echo "--- PreferenceCategory / SettingsContainer ---"
+            find app/src/main/java/helium314/keyboard/settings -maxdepth 2 -name "*.kt" | sort || true
+            echo '```'
+
+            echo "### 4. TEXT EXPANSION & OTP CHIP HOOKS"
+            echo '```kotlin'
+            echo "--- Myanglish / InputLogic hooks ---"
+            grep -rn -C 5 "SMBoardMyanglish\|Myanglish" app/src/main/java/helium314/keyboard/latin/LatinIME.* app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.* 2>/dev/null | head -n 65 || true
+            echo "--- Clipboard / SuggestionStripView clipboard chip ---"
+            grep -rn -C 6 "clipboard\|setClipboard\|ClipboardSuggestion\|showClipboard" app/src/main/java/helium314/keyboard/latin/suggestions/SuggestionStripView.* app/src/main/java/helium314/keyboard/latin/ClipboardHistoryManager.* 2>/dev/null | head -n 75 || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
