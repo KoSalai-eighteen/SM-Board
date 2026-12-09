@@ -9,31 +9,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Inspect InputLogic suggestion gating & commitChosenWord
+      - name: Inspect SettingsValues, InputLogic 1085-1155 & LatinIME strip visibility
         run: |
           {
-            echo "### 1. INPUTLOGIC performUpdateSuggestionStripSync"
+            echo "### 1. SETTINGSVALUES.JAVA (lines 255-365)"
             echo '```java'
-            IL=app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java
-            LN=$(grep -n "void performUpdateSuggestionStripSync(" "$IL" | head -n 1 | cut -d: -f1)
-            if [ -n "$LN" ]; then sed -n "${LN},$((LN+65))p" "$IL"; fi
+            sed -n '255,365p' app/src/main/java/helium314/keyboard/latin/settings/SettingsValues.java || true
             echo '```'
 
-            echo "### 2. INPUTLOGIC handleNonSpecialCharacterEvent / isComposing"
+            echo "### 2. INPUTLOGIC.JAVA (lines 1085-1155)"
             echo '```java'
-            grep -nE "needsToLookupSuggestions|mShouldShowSuggestions|handleNonSpecialCharacterEvent|isSuggestionsEnabled" "$IL" | head -n 30 || true
-            LN2=$(grep -n "void handleNonSpecialCharacterEvent(" "$IL" | head -n 1 | cut -d: -f1)
-            if [ -n "$LN2" ]; then sed -n "${LN2},$((LN2+55))p" "$IL"; fi
+            sed -n '1085,1155p' app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java || true
             echo '```'
 
-            echo "### 3. INPUTLOGIC commitChosenWord (wordToReplace handling)"
+            echo "### 3. LATINIME.JAVA (setSuggestions & strip visibility)"
             echo '```java'
-            LN3=$(grep -n "void commitChosenWord(" "$IL" | head -n 1 | cut -d: -f1)
-            if [ -n "$LN3" ]; then sed -n "${LN3},$((LN3+75))p" "$IL"; fi
-            echo '```'
-
-            echo "### 4. INPUTATTRIBUTES / SETTINGSVALUES needsToLookupSuggestions"
-            echo '```java'
-            grep -rn "needsToLookupSuggestions\|mShouldShowSuggestions" app/src/main/java/helium314/keyboard/latin/settings/ 2>/dev/null | head -n 25 || true
+            grep -nE "setSuggestions|isSuggestionsStripVisible|mSuggestionStripView\.setSuggestions|showSuggestionStrip|needsToLookupSuggestions" app/src/main/java/helium314/keyboard/latin/LatinIME.java | head -n 30 || true
+            LN=$(grep -n "void setSuggestions(" app/src/main/java/helium314/keyboard/latin/LatinIME.java | head -n 1 | cut -d: -f1)
+            if [ -n "$LN" ]; then sed -n "${LN},$((LN+25))p" app/src/main/java/helium314/keyboard/latin/LatinIME.java; fi
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
