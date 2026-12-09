@@ -80,14 +80,14 @@ object SMBoardSwipeEngine {
         inputStyle: InputStyle,
         sequenceNumber: Int
     ): SuggestedWords {
-        if (keyboard == null) return SuggestedWords.getEmptyBatchInstance()
-        val pointers: InputPointers = composer.inputPointers ?: return SuggestedWords.getEmptyBatchInstance()
+        if (keyboard == null) return SuggestedWords.emptyBatchInstance
+        val pointers: InputPointers = composer.inputPointers ?: return SuggestedWords.emptyBatchInstance
 
         // Throttle live UPDATE_BATCH slightly for buttery-smooth preview
         if (inputStyle == InputStyle.UPDATE_BATCH) {
             val now = SystemClock.uptimeMillis()
             if (now - lastUpdateMs < 55L) {
-                return SuggestedWords.getEmptyBatchInstance()
+                return SuggestedWords.emptyBatchInstance
             }
             lastUpdateMs = now
         }
@@ -97,7 +97,7 @@ object SMBoardSwipeEngine {
         val rawXs = pointers.xCoordinates
         val rawYs = pointers.yCoordinates
         val nRaw = min(rawSize, min(rawXs.size, rawYs.size))
-        if (nRaw < 2) return SuggestedWords.getEmptyBatchInstance()
+        if (nRaw < 2) return SuggestedWords.emptyBatchInstance
 
         val xs = FloatArray(nRaw)
         val ys = FloatArray(nRaw)
@@ -107,7 +107,7 @@ object SMBoardSwipeEngine {
         }
 
         val mode = detectMode(context, keyboard)
-        val idx = getOrBuildIndex(context, keyboard, mode) ?: return SuggestedWords.getEmptyBatchInstance()
+        val idx = getOrBuildIndex(context, keyboard, mode) ?: return SuggestedWords.emptyBatchInstance
         val kw = idx.keyWidth.coerceAtLeast(1f)
 
         // Filter tiny micro-drags
@@ -128,7 +128,7 @@ object SMBoardSwipeEngine {
                 }
             }
         }
-        if (cLen < 2 || totalDist < 0.50f) return SuggestedWords.getEmptyBatchInstance()
+        if (cLen < 2 || totalDist < 0.50f) return SuggestedWords.emptyBatchInstance
 
         val isTail = (inputStyle == InputStyle.TAIL_BATCH)
         val samples = if (isTail) 20 else 12
@@ -146,7 +146,7 @@ object SMBoardSwipeEngine {
         val maxNear = if (isTail) 4 else 3
         val nearStart = findNearestKeys(idx, startX, startY, maxNear, 1.85f)
         val nearEnd = findNearestKeys(idx, endX, endY, maxNear, 1.85f)
-        if (nearStart.isEmpty() || nearEnd.isEmpty()) return SuggestedWords.getEmptyBatchInstance()
+        if (nearStart.isEmpty() || nearEnd.isEmpty()) return SuggestedWords.emptyBatchInstance
 
         val rejected = composer.rejectedBatchModeSuggestion
         val prevMm = if (mode == Mode.MYANGLISH) extractPrevBurmeseTail(textBeforeCursor) else null
@@ -243,7 +243,7 @@ object SMBoardSwipeEngine {
             }
         }
 
-        if (bestMap.isEmpty()) return SuggestedWords.getEmptyBatchInstance()
+        if (bestMap.isEmpty()) return SuggestedWords.emptyBatchInstance
 
         // For Myanglish mode, enrich top matched Latin key with context-aware Burmese candidates
         val ranked = bestMap.entries.sortedBy { it.value }.take(if (isTail) 5 else 3)
