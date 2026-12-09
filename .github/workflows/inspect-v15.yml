@@ -1,4 +1,4 @@
-name: Inspect SM-Board v1.5.0 Exact Hooks
+name: Inspect One-Handed Mode
 
 on:
   workflow_dispatch:
@@ -9,29 +9,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Inspect KeyboardParser, SMBoardGlassHelper & Appearance helpers
+      - name: Inspect One-Handed Mode buttons & KeyboardSwitcher
         run: |
           {
-            echo "### 1. KEYBOARDPARSER.KT (lines 1-65) & KEYLABEL / TEXTKEYDATA"
-            echo '```kotlin'
-            sed -n '1,65p' app/src/main/java/helium314/keyboard/keyboard/internal/keyboard_parser/KeyboardParser.kt || true
-            echo "--- KeyLabel.kt ---"
-            sed -n '1,55p' app/src/main/java/helium314/keyboard/keyboard/internal/keyboard_parser/floris/KeyLabel.kt || true
-            echo "--- TextKeyData.kt copy/width ---"
-            grep -nE "class TextKeyData|var width|val width|fun copy\(" app/src/main/java/helium314/keyboard/keyboard/internal/keyboard_parser/floris/TextKeyData.kt || true
+            echo "### 1. ONE-HANDED REFERENCES IN KEYBOARDSWITCHER & INPUTVIEW"
+            echo '```'
+            grep -rn -i "one_handed\|oneHanded" app/src/main/java/helium314/keyboard/keyboard/ app/src/main/res/layout/ 2>/dev/null | head -n 55 || true
             echo '```'
 
-            echo "### 2. SMBOARDGLASSHELPER.KT (lines 130-265)"
-            echo '```kotlin'
-            sed -n '130,265p' app/src/main/java/helium314/keyboard/keyboard/SMBoardGlassHelper.kt || true
+            echo "### 2. MAIN_KEYBOARD_FRAME.XML (ONE-HANDED BUTTONS)"
+            echo '```xml'
+            cat app/src/main/res/layout/main_keyboard_frame.xml 2>/dev/null || true
             echo '```'
 
-            echo "### 3. APPEARANCESCREEN.KT (lines 305-end) & IOS PALETTE VISIBILITY"
+            echo "### 3. KEYBOARDVIEW / SWITCHER ONE-HANDED HANDLERS"
             echo '```kotlin'
-            sed -n '305,450p' app/src/main/java/helium314/keyboard/settings/screens/AppearanceScreen.kt || true
-            echo "--- MainSettingsScreen helper visibility ---"
-            grep -nE "fun iosPalette|fun IosFrostedCard|fun IosNavRow|fun IosInsetDivider" app/src/main/java/helium314/keyboard/settings/screens/MainSettingsScreen.kt || true
-            echo "--- ColorThemePickerDialog & CustomFontPreference & BackgroundImagePref ---"
-            grep -n "fun ColorThemePickerDialog\|fun CustomFontPreference\|fun BackgroundImagePref" app/src/main/java/helium314/keyboard/settings/dialogs/ColorThemePickerDialog.kt app/src/main/java/helium314/keyboard/settings/preferences/CustomFontPreference.kt app/src/main/java/helium314/keyboard/settings/preferences/BackgroundImagePreference.kt 2>/dev/null || true
+            KS=app/src/main/java/helium314/keyboard/keyboard/KeyboardSwitcher.kt
+            grep -n -C 10 -i "oneHanded\|floating" "$KS" | head -n 90 || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
