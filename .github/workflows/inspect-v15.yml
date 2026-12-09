@@ -1,4 +1,4 @@
-name: Inspect One-Handed Mode
+name: Inspect One-Handed Touch Bug
 
 on:
   workflow_dispatch:
@@ -9,22 +9,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Inspect One-Handed Mode buttons & KeyboardSwitcher
+      - name: Inspect KeyboardSwitcher insets/one-handed & KeyboardWrapperView
         run: |
           {
-            echo "### 1. ONE-HANDED REFERENCES IN KEYBOARDSWITCHER & INPUTVIEW"
-            echo '```'
-            grep -rn -i "one_handed\|oneHanded" app/src/main/java/helium314/keyboard/keyboard/ app/src/main/res/layout/ 2>/dev/null | head -n 55 || true
-            echo '```'
-
-            echo "### 2. MAIN_KEYBOARD_FRAME.XML (ONE-HANDED BUTTONS)"
-            echo '```xml'
-            cat app/src/main/res/layout/main_keyboard_frame.xml 2>/dev/null || true
-            echo '```'
-
-            echo "### 3. KEYBOARDVIEW / SWITCHER ONE-HANDED HANDLERS"
+            echo "### 1. KEYBOARDSWITCHER.KT (lines 200-265 & 350-395)"
             echo '```kotlin'
             KS=app/src/main/java/helium314/keyboard/keyboard/KeyboardSwitcher.kt
-            grep -n -C 10 -i "oneHanded\|floating" "$KS" | head -n 90 || true
+            sed -n '200,265p' "$KS" || true
+            echo "--- lines 350-395 ---"
+            sed -n '350,395p' "$KS" || true
+            echo '```'
+
+            echo "### 2. KEYBOARDWRAPPERVIEW.KT"
+            echo '```kotlin'
+            KW=$(find app/src/main/java -name "KeyboardWrapperView.*" | head -n 1)
+            echo "FILE: $KW"
+            if [ -n "$KW" ]; then cat "$KW"; fi
+            echo '```'
+
+            echo "### 3. SETTINGS ONE-HANDED KEYS"
+            echo '```'
+            grep -rn "writeOneHandedModeEnabled\|PREF_ONE_HANDED_MODE" app/src/main/java/helium314/keyboard/latin/settings/ 2>/dev/null | head -n 20 || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
