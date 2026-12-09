@@ -37,6 +37,7 @@ object SMBoardMyanglishHelper {
     )
 
     @Volatile private var isSuppressedField: Boolean = false
+    @Volatile private var lastToggleEnabled: Boolean = false
     @Volatile private var dedicatedPaused: Boolean = false
     @Volatile private var currentSubtypeRef: RichInputMethodSubtype? = null
     @Volatile private var lastUndo: UndoState? = null
@@ -71,8 +72,19 @@ object SMBoardMyanglishHelper {
     }
 
     @JvmStatic
-    fun isToggleEnabled(context: Context): Boolean =
-        context.prefs().getBoolean(Settings.PREF_MYANGLISH_ENABLED, Defaults.PREF_MYANGLISH_ENABLED)
+    fun isToggleEnabled(context: Context): Boolean {
+        val enabled = context.prefs().getBoolean(Settings.PREF_MYANGLISH_ENABLED, Defaults.PREF_MYANGLISH_ENABLED)
+        lastToggleEnabled = enabled
+        return enabled
+    }
+
+    @JvmStatic
+    fun isActiveNoContext(keyboard: Keyboard?): Boolean {
+        if (isSuppressedField || keyboard == null) return false
+        if (isDedicatedMyanglishKeyboard(keyboard)) return !dedicatedPaused
+        if (keyboard.mId.locale.language == "my") return false
+        return lastToggleEnabled
+    }
 
     @JvmStatic
     fun isSpaceConvertEnabled(context: Context): Boolean =
@@ -99,6 +111,7 @@ object SMBoardMyanglishHelper {
     fun onStartInput(context: Context, editorInfo: EditorInfo?, subtype: RichInputMethodSubtype?) {
         currentSubtypeRef = subtype
         isSuppressedField = shouldSuppressForEditor(editorInfo)
+        isToggleEnabled(context)
         lastUndo = null
         suppressedAsciiOnce = null
         if (isActiveForSubtype(context, subtype)) {

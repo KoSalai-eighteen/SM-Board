@@ -485,7 +485,7 @@ object SMBoardMyanglishEngine {
 
     fun convertSentence(context: Context, text: String): String {
         ensureLoaded(context)
-        val tokens = text.split(Regex("(?<=\s)|(?=\s)"))
+        val tokens = text.split(Regex("(?<=\\s)|(?=\\s)"))
         val sb = StringBuilder(text.length * 2)
         var prevMm: String? = null
         for (tok in tokens) {

@@ -39,7 +39,7 @@ object MBoardSuggestionHelper {
     fun shouldBypassNoBigramCheck(keyboard: Keyboard?, textBeforeCursor: CharSequence?): Boolean {
         if (textBeforeCursor.isNullOrEmpty()) return false
         if (keyboard?.mId?.locale?.language == "my") return true
-        if (keyboard != null && (SMBoardMyanglishHelper.isDedicatedMyanglishKeyboard(keyboard) || SMBoardMyanglishHelper.isActiveForSubtype(keyboard.mId.mSubtype?.let { null } ?: return true, null))) return true
+        if (keyboard != null && SMBoardMyanglishHelper.isActiveNoContext(keyboard)) return true
         if (isBurmeseLetter(textBeforeCursor[textBeforeCursor.length - 1])) return true
         return MBoardSuggestionEngine.evaluateInlineCalculation(textBeforeCursor) != null
     }
