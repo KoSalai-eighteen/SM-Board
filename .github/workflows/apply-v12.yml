@@ -1,4 +1,4 @@
-name: Fix SM-Board v1.2.0 Compile
+name: Fix Myanglish Chat/Web Boxes (v1.2.1)
 
 on:
   workflow_dispatch:
@@ -7,91 +7,239 @@ permissions:
   contents: write
 
 jobs:
-  fix-v12:
+  fix-chat-box:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Fix MBoardSuggestionHelper, SMBoardMyanglishHelper & SMBoardMyanglishEngine
+      - name: Force Myanglish suggestions in NO_SUGGESTIONS / WEB_EDIT_TEXT fields & bump v1.2.1
         run: |
           python3 - <<'PYEOF'
-          import re, sys
+          import re, sys, textwrap
           from pathlib import Path
 
-          # 1. Add context-free isActiveNoContext() to SMBoardMyanglishHelper.kt
+          def must_replace(path_str: str, old: str, new: str, label: str, already_marker: str = None):
+              p = Path(path_str)
+              txt = p.read_text("utf-8")
+              if already_marker and already_marker in txt:
+                  print(f"SKIP (already present): {label}")
+                  return
+              if old not in txt:
+                  sys.exit(f"PATCH FAILED [{label}]: pattern not found in {path_str}\n--- EXPECTED ---\n{old[:350]}")
+              p.write_text(txt.replace(old, new, 1), "utf-8")
+              print(f"OK: {label}")
+
+          # ------------------------------------------------------------------
+          # 1. SMBoardMyanglishHelper.kt: add shouldForceSuggestions / isActiveLive
+          # ------------------------------------------------------------------
           hp = Path("app/src/main/java/helium314/keyboard/latin/suggestions/SMBoardMyanglishHelper.kt")
           htxt = hp.read_text("utf-8")
 
-          if "lastToggleEnabled" not in htxt:
+          if "import java.util.Locale" not in htxt:
               htxt = htxt.replace(
-                  "@Volatile private var isSuppressedField: Boolean = false",
-                  "@Volatile private var isSuppressedField: Boolean = false\n    @Volatile private var lastToggleEnabled: Boolean = false",
+                  "import java.lang.ref.WeakReference",
+                  "import java.lang.ref.WeakReference\nimport java.util.Locale",
                   1
               )
-              old_tog = (
-                  "    @JvmStatic\n"
-                  "    fun isToggleEnabled(context: Context): Boolean =\n"
-                  "        context.prefs().getBoolean(Settings.PREF_MYANGLISH_ENABLED, Defaults.PREF_MYANGLISH_ENABLED)"
-              )
-              new_tog = (
-                  "    @JvmStatic\n"
-                  "    fun isToggleEnabled(context: Context): Boolean {\n"
-                  "        val enabled = context.prefs().getBoolean(Settings.PREF_MYANGLISH_ENABLED, Defaults.PREF_MYANGLISH_ENABLED)\n"
-                  "        lastToggleEnabled = enabled\n"
-                  "        return enabled\n"
-                  "    }\n\n"
-                  "    @JvmStatic\n"
-                  "    fun isActiveNoContext(keyboard: Keyboard?): Boolean {\n"
-                  "        if (isSuppressedField || keyboard == null) return false\n"
-                  "        if (isDedicatedMyanglishKeyboard(keyboard)) return !dedicatedPaused\n"
-                  "        if (keyboard.mId.locale.language == \"my\") return false\n"
-                  "        return lastToggleEnabled\n"
-                  "    }"
-              )
-              if old_tog not in htxt:
-                  sys.exit("ERROR: isToggleEnabled not found in SMBoardMyanglishHelper.kt")
-              htxt = htxt.replace(old_tog, new_tog, 1)
-              htxt = htxt.replace(
-                  "        isSuppressedField = shouldSuppressForEditor(editorInfo)",
-                  "        isSuppressedField = shouldSuppressForEditor(editorInfo)\n        isToggleEnabled(context)",
-                  1
-              )
+
+          if "shouldForceSuggestionsLive" not in htxt:
+              old_suppress = textwrap.dedent("""\
+                  private fun shouldSuppressForEditor(editorInfo: EditorInfo?): Boolean {
+                      if (editorInfo == null) return false
+                      val inputType = editorInfo.inputType
+                      val cls = inputType and InputType.TYPE_MASK_CLASS
+                      if (cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE || cls == InputType.TYPE_CLASS_DATETIME) {
+                          return true
+                      }
+                      if (cls == InputType.TYPE_CLASS_TEXT) {
+                          val variation = inputType and InputType.TYPE_MASK_VARIATION
+                          if (variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                              variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+                              variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
+                              variation == InputType.TYPE_TEXT_VARIATION_URI ||
+                              variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
+                              variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS
+                          ) {
+                              return true
+                          }
+                      }
+                      return false
+                  }""")
+              indented_old = "\n".join(("    " + ln if ln.strip() else "") for ln in old_suppress.splitlines())
+              if indented_old not in htxt:
+                  sys.exit("PATCH FAILED: shouldSuppressForEditor block not found in SMBoardMyanglishHelper.kt")
+
+              new_suppress = textwrap.dedent("""\
+                  private fun shouldSuppressForEditor(editorInfo: EditorInfo?): Boolean {
+                      if (editorInfo == null) return false
+                      return shouldSuppressInputType(editorInfo.inputType)
+                  }
+
+                  @JvmStatic
+                  fun shouldSuppressInputType(inputType: Int): Boolean {
+                      val cls = inputType and InputType.TYPE_MASK_CLASS
+                      if (cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE || cls == InputType.TYPE_CLASS_DATETIME) {
+                          return true
+                      }
+                      if (cls == InputType.TYPE_CLASS_TEXT) {
+                          val variation = inputType and InputType.TYPE_MASK_VARIATION
+                          if (variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                              variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+                              variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
+                              variation == InputType.TYPE_TEXT_VARIATION_URI ||
+                              variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
+                              variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS
+                          ) {
+                              return true
+                          }
+                      }
+                      return false
+                  }
+
+                  @JvmStatic
+                  fun isActiveLive(): Boolean {
+                      if (isSuppressedField) return false
+                      val sub = currentSubtypeRef
+                      if (isDedicatedMyanglishSubtype(sub)) return !dedicatedPaused
+                      if (isStandardBurmeseKeyboard(sub)) return false
+                      return lastToggleEnabled
+                  }
+
+                  @JvmStatic
+                  fun shouldForceSuggestions(context: Context, inputType: Int, locale: Locale?, extraValue: String?): Boolean {
+                      if (shouldSuppressInputType(inputType)) return false
+                      val isDedicated = (locale != null && locale.language == "my" &&
+                          (locale.script.equals("Latn", ignoreCase = true) || locale.country.equals("ZZ", ignoreCase = true))) ||
+                          (extraValue != null && extraValue.contains("MAIN:myanglish"))
+                      if (isDedicated) return !dedicatedPaused
+                      if (locale != null && locale.language == "my") return false
+                      return isToggleEnabled(context)
+                  }
+
+                  @JvmStatic
+                  fun shouldForceSuggestionsLive(inputType: Int, locale: Locale?): Boolean {
+                      if (shouldSuppressInputType(inputType)) return false
+                      if (locale != null && locale.language == "my") {
+                          val isDedicated = locale.script.equals("Latn", ignoreCase = true) ||
+                              locale.country.equals("ZZ", ignoreCase = true) ||
+                              isDedicatedMyanglishSubtype(currentSubtypeRef)
+                          return if (isDedicated) !dedicatedPaused else false
+                      }
+                      return lastToggleEnabled
+                  }""")
+              indented_new = "\n".join(("    " + ln if ln.strip() else "") for ln in new_suppress.splitlines())
+              htxt = htxt.replace(indented_old, indented_new, 1)
               hp.write_text(htxt, "utf-8")
-              print("OK: SMBoardMyanglishHelper.kt isActiveNoContext() added")
+              print("OK: SMBoardMyanglishHelper.kt force-suggestion helpers added")
           else:
               print("SKIP: SMBoardMyanglishHelper.kt already updated")
 
-          # 2. Fix broken line 42 in MBoardSuggestionHelper.kt
-          mp = Path("app/src/main/java/helium314/keyboard/latin/suggestions/MBoardSuggestionHelper.kt")
-          mtxt = mp.read_text("utf-8")
-          mtxt_new, n_m = re.subn(
-              r'^[ \t]*if \(keyboard != null && .*SMBoardMyanglishHelper.*return true$',
-              '        if (keyboard != null && SMBoardMyanglishHelper.isActiveNoContext(keyboard)) return true',
-              mtxt,
-              count=1,
-              flags=re.M
+          # ------------------------------------------------------------------
+          # 2. SettingsValues.java: force mSuggestionsEnabled & needsToLookupSuggestions
+          # ------------------------------------------------------------------
+          sv_path = Path("app/src/main/java/helium314/keyboard/latin/settings/SettingsValues.java")
+          sv_txt = sv_path.read_text("utf-8")
+          # Sanity check: ensure mLocale is assigned before mSuggestionsEnabled
+          idx_loc = sv_txt.find("mLocale =")
+          idx_sug = sv_txt.find("mSuggestionsEnabled =")
+          if idx_loc < 0 or idx_sug < 0 or idx_loc > idx_sug:
+              sys.exit(f"SANITY CHECK FAILED: mLocale ({idx_loc}) vs mSuggestionsEnabled ({idx_sug}) in SettingsValues.java")
+
+          must_replace(
+              "app/src/main/java/helium314/keyboard/latin/settings/SettingsValues.java",
+              '        mSuggestionsEnabled = prefs.getBoolean(Settings.PREF_SHOW_SUGGESTIONS, Defaults.PREF_SHOW_SUGGESTIONS)\n'
+              '            && (mInputAttributes.mShouldShowSuggestions || mOverrideShowingSuggestions) && !mSuggestionStripHiddenPerUserSettings;',
+              '        final boolean smForceMyanglish = helium314.keyboard.latin.suggestions.SMBoardMyanglishHelper.shouldForceSuggestions(\n'
+              '                context, inputAttributes.mInputType, mLocale, selectedSubtype.getExtraValue());\n'
+              '        mSuggestionsEnabled = (smForceMyanglish || (prefs.getBoolean(Settings.PREF_SHOW_SUGGESTIONS, Defaults.PREF_SHOW_SUGGESTIONS)\n'
+              '            && (mInputAttributes.mShouldShowSuggestions || mOverrideShowingSuggestions))) && !mSuggestionStripHiddenPerUserSettings;',
+              "SettingsValues.java mSuggestionsEnabled Myanglish force",
+              already_marker="smForceMyanglish"
           )
-          if n_m != 1:
-              sys.exit("ERROR: Myanglish bypass line not found in MBoardSuggestionHelper.kt")
-          mp.write_text(mtxt_new, "utf-8")
-          print("OK: MBoardSuggestionHelper.kt line 42 fixed")
 
-          # 3. Fix unsupported \s escape sequence in SMBoardMyanglishEngine.kt
-          ep = Path("app/src/main/java/helium314/keyboard/latin/suggestions/SMBoardMyanglishEngine.kt")
-          etxt = ep.read_text("utf-8")
-          bad_regex = r'val tokens = text.split(Regex("(?<=\s)|(?=\s)"))'
-          good_regex = r'val tokens = text.split(Regex("(?<=\\s)|(?=\\s)"))'
-          if bad_regex in etxt:
-              etxt = etxt.replace(bad_regex, good_regex, 1)
-              ep.write_text(etxt, "utf-8")
-              print("OK: SMBoardMyanglishEngine.kt regex escape fixed")
-          elif good_regex in etxt:
-              print("SKIP: SMBoardMyanglishEngine.kt regex already valid")
-          else:
-              sys.exit("ERROR: split(Regex(...)) line not found in SMBoardMyanglishEngine.kt")
+          must_replace(
+              "app/src/main/java/helium314/keyboard/latin/settings/SettingsValues.java",
+              '    public boolean needsToLookupSuggestions() {\n'
+              '        return (mInputAttributes.mShouldShowSuggestions || mOverrideShowingSuggestions)\n'
+              '                && (mAutoCorrectEnabled || mSuggestionsEnabled);\n'
+              '    }',
+              '    public boolean needsToLookupSuggestions() {\n'
+              '        if (!mSuggestionStripHiddenPerUserSettings\n'
+              '                && helium314.keyboard.latin.suggestions.SMBoardMyanglishHelper.shouldForceSuggestionsLive(mInputAttributes.mInputType, mLocale)) {\n'
+              '            return true;\n'
+              '        }\n'
+              '        return (mInputAttributes.mShouldShowSuggestions || mOverrideShowingSuggestions)\n'
+              '                && (mAutoCorrectEnabled || mSuggestionsEnabled);\n'
+              '    }',
+              "SettingsValues.java needsToLookupSuggestions Myanglish force",
+              already_marker="shouldForceSuggestionsLive"
+          )
 
-          assert good_regex in ep.read_text("utf-8")
-          print("ALL FIXES VERIFIED.")
+          # ------------------------------------------------------------------
+          # 3. InputLogic.java: start composing smoothly right after Burmese chars
+          # ------------------------------------------------------------------
+          must_replace(
+              "app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java",
+              '    private boolean isCursorAtStartOrAfterSeparator(SettingsValues settingsValues) {\n'
+              '        var codePointBeforeCursor = mConnection.getCodePointBeforeCursor();\n'
+              '        return codePointBeforeCursor == Constants.NOT_A_CODE\n'
+              '                || settingsValues.mSpacingAndPunctuations.isWordSeparator(codePointBeforeCursor);\n'
+              '    }',
+              '    private boolean isCursorAtStartOrAfterSeparator(SettingsValues settingsValues) {\n'
+              '        var codePointBeforeCursor = mConnection.getCodePointBeforeCursor();\n'
+              '        return codePointBeforeCursor == Constants.NOT_A_CODE\n'
+              '                || settingsValues.mSpacingAndPunctuations.isWordSeparator(codePointBeforeCursor)\n'
+              '                || (helium314.keyboard.latin.suggestions.SMBoardMyanglishHelper.isActiveLive()\n'
+              '                        && codePointBeforeCursor >= 0x1000 && codePointBeforeCursor <= 0x109F\n'
+              '                        && MBoardSuggestionHelper.isBurmeseLetter((char) codePointBeforeCursor));\n'
+              '    }',
+              "InputLogic.java compose after Burmese char in Myanglish",
+              already_marker="SMBoardMyanglishHelper.isActiveLive()"
+          )
+
+          # ------------------------------------------------------------------
+          # 4. SuggestionStripView.kt: auto-hide toolbar when Myanglish suggestions arrive
+          # ------------------------------------------------------------------
+          must_replace(
+              "app/src/main/java/helium314/keyboard/latin/suggestions/SuggestionStripView.kt",
+              '        val autoHide = sv.mAutoHideToolbar || SMBoardUiHelper.shouldAutoShowToolbar(context)',
+              '        val autoHide = sv.mAutoHideToolbar || SMBoardUiHelper.shouldAutoShowToolbar(context) || SMBoardMyanglishHelper.isActiveLive()',
+              "SuggestionStripView.kt autoHide toolbar for Myanglish",
+              already_marker="SMBoardMyanglishHelper.isActiveLive()"
+          )
+
+          # ------------------------------------------------------------------
+          # 5. LatinIME.java: ensure isSuggestionsStripVisible / setSuggestions never blocks active Myanglish
+          # ------------------------------------------------------------------
+          ime_path = Path("app/src/main/java/helium314/keyboard/latin/LatinIME.java")
+          ime_txt = ime_path.read_text("utf-8")
+          if "SMBoardMyanglishHelper.isActiveLive()" not in ime_txt:
+              # Check if LatinIME has isSuggestionsStripVisible() checking mSuggestionsEnabled
+              m_vis = re.search(
+                  r'(private|public)\s+boolean\s+isSuggestionsStripVisible\s*\(\s*\)\s*\{\s*return\s+([^;]+);',
+                  ime_txt
+              )
+              if m_vis and "mSuggestionsEnabled" in m_vis.group(2):
+                  old_ret = m_vis.group(0)
+                  new_ret = f"{m_vis.group(1)} boolean isSuggestionsStripVisible() {{\n        if (helium314.keyboard.latin.suggestions.SMBoardMyanglishHelper.isActiveLive()) return true;\n        return {m_vis.group(2)};"
+                  ime_txt = ime_txt.replace(old_ret, new_ret, 1)
+                  ime_path.write_text(ime_txt, "utf-8")
+                  print("OK: LatinIME.java isSuggestionsStripVisible() allows active Myanglish")
+              else:
+                  print("INFO: LatinIME.java has no mSuggestionsEnabled-gated isSuggestionsStripVisible()")
+
+          # ------------------------------------------------------------------
+          # 6. Bump versionCode 4600 -> 4601 & versionName 1.2.0 -> 1.2.1
+          # ------------------------------------------------------------------
+          must_replace(
+              "app/build.gradle.kts",
+              '        versionCode = 4600\n        versionName = "1.2.0"',
+              '        versionCode = 4601\n        versionName = "1.2.1"',
+              "build.gradle.kts bump v1.2.1",
+              already_marker='versionName = "1.2.1"'
+          )
+
+          print("ALL v1.2.1 CHAT-BOX FIXES PASSED.")
           PYEOF
 
       - name: Commit, push and summarize
@@ -100,13 +248,14 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           {
-            echo "### v1.2.0 COMPILE FIX SUMMARY"
-            echo '```kotlin'
-            grep -n "isActiveNoContext" app/src/main/java/helium314/keyboard/latin/suggestions/MBoardSuggestionHelper.kt
-            grep -n "split(Regex" app/src/main/java/helium314/keyboard/latin/suggestions/SMBoardMyanglishEngine.kt
+            echo "### SM-BOARD v1.2.1 CHAT-BOX FIX SUMMARY"
+            echo '```'
+            git status --short
+            grep -nE "versionCode|versionName" app/build.gradle.kts
+            grep -n "mSuggestionsEnabled" app/src/main/java/helium314/keyboard/latin/LatinIME.java || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           if ! git diff --cached --quiet; then
-            git commit -m "Fix v1.2.0 Kotlin compile errors [skip ci]"
+            git commit -m "SM-Board v1.2.1: Fix Myanglish in NO_SUGGESTIONS & Web/Chat input boxes [skip ci]"
             git push
           fi
