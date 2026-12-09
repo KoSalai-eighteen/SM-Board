@@ -1151,7 +1151,10 @@ public final class InputLogic {
     private boolean isCursorAtStartOrAfterSeparator(SettingsValues settingsValues) {
         var codePointBeforeCursor = mConnection.getCodePointBeforeCursor();
         return codePointBeforeCursor == Constants.NOT_A_CODE
-                || settingsValues.mSpacingAndPunctuations.isWordSeparator(codePointBeforeCursor);
+                || settingsValues.mSpacingAndPunctuations.isWordSeparator(codePointBeforeCursor)
+                || (helium314.keyboard.latin.suggestions.SMBoardMyanglishHelper.isActiveLive()
+                        && codePointBeforeCursor >= 0x1000 && codePointBeforeCursor <= 0x109F
+                        && MBoardSuggestionHelper.isBurmeseLetter((char) codePointBeforeCursor));
     }
 
     /**

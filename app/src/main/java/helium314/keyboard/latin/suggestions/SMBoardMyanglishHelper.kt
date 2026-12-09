@@ -24,6 +24,7 @@ import helium314.keyboard.latin.settings.Settings
 import helium314.keyboard.latin.utils.ToolbarKey
 import helium314.keyboard.latin.utils.prefs
 import java.lang.ref.WeakReference
+import java.util.Locale
 
 object SMBoardMyanglishHelper {
 
@@ -134,7 +135,11 @@ object SMBoardMyanglishHelper {
 
     private fun shouldSuppressForEditor(editorInfo: EditorInfo?): Boolean {
         if (editorInfo == null) return false
-        val inputType = editorInfo.inputType
+        return shouldSuppressInputType(editorInfo.inputType)
+    }
+
+    @JvmStatic
+    fun shouldSuppressInputType(inputType: Int): Boolean {
         val cls = inputType and InputType.TYPE_MASK_CLASS
         if (cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE || cls == InputType.TYPE_CLASS_DATETIME) {
             return true
@@ -152,6 +157,38 @@ object SMBoardMyanglishHelper {
             }
         }
         return false
+    }
+
+    @JvmStatic
+    fun isActiveLive(): Boolean {
+        if (isSuppressedField) return false
+        val sub = currentSubtypeRef
+        if (isDedicatedMyanglishSubtype(sub)) return !dedicatedPaused
+        if (isStandardBurmeseKeyboard(sub)) return false
+        return lastToggleEnabled
+    }
+
+    @JvmStatic
+    fun shouldForceSuggestions(context: Context, inputType: Int, locale: Locale?, extraValue: String?): Boolean {
+        if (shouldSuppressInputType(inputType)) return false
+        val isDedicated = (locale != null && locale.language == "my" &&
+            (locale.script.equals("Latn", ignoreCase = true) || locale.country.equals("ZZ", ignoreCase = true))) ||
+            (extraValue != null && extraValue.contains("MAIN:myanglish"))
+        if (isDedicated) return !dedicatedPaused
+        if (locale != null && locale.language == "my") return false
+        return isToggleEnabled(context)
+    }
+
+    @JvmStatic
+    fun shouldForceSuggestionsLive(inputType: Int, locale: Locale?): Boolean {
+        if (shouldSuppressInputType(inputType)) return false
+        if (locale != null && locale.language == "my") {
+            val isDedicated = locale.script.equals("Latn", ignoreCase = true) ||
+                locale.country.equals("ZZ", ignoreCase = true) ||
+                isDedicatedMyanglishSubtype(currentSubtypeRef)
+            return if (isDedicated) !dedicatedPaused else false
+        }
+        return lastToggleEnabled
     }
 
     @JvmStatic

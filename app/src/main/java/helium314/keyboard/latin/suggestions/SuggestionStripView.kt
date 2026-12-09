@@ -263,7 +263,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         suggestedWords = suggestions
         isExternalSuggestionVisible = false
         val sv = Settings.getValues()
-        val autoHide = sv.mAutoHideToolbar || SMBoardUiHelper.shouldAutoShowToolbar(context)
+        val autoHide = sv.mAutoHideToolbar || SMBoardUiHelper.shouldAutoShowToolbar(context) || SMBoardMyanglishHelper.isActiveLive()
         if (!suggestions.isEmpty() && sv.mToolbarMode == ToolbarMode.EXPANDABLE && autoHide && toolbarContainer.visibility == VISIBLE) {
             setToolbarVisibility(false)
         }
