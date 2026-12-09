@@ -9,43 +9,45 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Inspect Gesture, PointerTracker, InputLogicHandler & Layouts
+      - name: Inspect WordComposer, LatinIME gesture setup, Settings UI & English wordlists
         run: |
           {
-            echo "### 1. JNIUTILS & GESTURE ENABLED GATES"
-            echo '```'
-            grep -rn "sHaveGestureLib\|mGestureInputEnabled\|PREF_GESTURE_INPUT" app/src/main/java/ 2>/dev/null | head -n 40 || true
-            echo '```'
-
-            echo "### 2. INPUTLOGICHANDLER & BATCH INPUT FLOW"
+            echo "### 1. WORDCOMPOSER BATCH / POINTERS API"
             echo '```java'
-            ILH=$(find app/src/main/java -name "*InputLogicHandler*" | head -n 1)
-            echo "FILE: $ILH"
-            if [ -n "$ILH" ]; then sed -n '1,130p' "$ILH"; fi
+            WC=$(find app/src/main/java -name "WordComposer.*" | head -n 1)
+            echo "WC FILE: $WC"
+            grep -nE "InputPointers|Batch|batch|mInputPointers|getInputPointers|setBatch" "$WC" | head -n 35 || true
             echo '```'
 
-            echo "### 3. INPUTLOGIC (onStartBatchInput / onUpdateBatchInput / onEndBatchInput)"
+            echo "### 2. LATINIME GESTURE SETUP (lines 895-945 & showGesturePreview)"
             echo '```java'
-            IL=app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java
-            LN=$(grep -n "void onStartBatchInput(" "$IL" | head -n 1 | cut -d: -f1)
-            if [ -n "$LN" ]; then sed -n "${LN},$((LN+55))p" "$IL"; fi
+            IME=app/src/main/java/helium314/keyboard/latin/LatinIME.java
+            sed -n '895,945p' "$IME" || true
+            echo "--- showGesturePreviewAndSetSuggestions ---"
+            LN_GP=$(grep -n "void showGesturePreviewAndSetSuggestions(" "$IME" | head -n 1 | cut -d: -f1)
+            if [ -n "$LN_GP" ]; then sed -n "${LN_GP},$((LN_GP+30))p" "$IME"; fi
             echo '```'
 
-            echo "### 4. INPUTPOINTERS & KEYBOARD KEY GEOMETRY"
+            echo "### 3. SETTINGS UI GATES (MainSettingsScreen, SettingsContainer, GestureTypingScreen)"
+            echo '```kotlin'
+            echo "--- MainSettingsScreen.kt around 786 ---"
+            sed -n '775,805p' app/src/main/java/helium314/keyboard/settings/screens/MainSettingsScreen.kt || true
+            echo "--- SettingsContainer.kt around 68 ---"
+            sed -n '55,80p' app/src/main/java/helium314/keyboard/settings/SettingsContainer.kt || true
+            echo "--- GestureTypingScreen.kt ---"
+            sed -n '1,80p' app/src/main/java/helium314/keyboard/settings/screens/GestureTypingScreen.kt || true
+            echo '```'
+
+            echo "### 4. ENGLISH ASSETS / RAW DICTIONARIES"
+            echo '```'
+            ls -lh app/src/main/assets/mboard/ app/src/main/res/raw/ 2>/dev/null || true
+            echo "--- EnglishNextWords.tsv sample ---"
+            wc -l app/src/main/assets/mboard/EnglishNextWords.tsv 2>/dev/null || true
+            head -n 15 app/src/main/assets/mboard/EnglishNextWords.tsv 2>/dev/null || true
+            echo '```'
+
+            echo "### 5. POINTERTRACKER / MAINKEYBOARDVIEW GESTURE CHECKS"
             echo '```java'
-            IP=$(find app/src/main/java -name "InputPointers.*" | head -n 1)
-            echo "IP FILE: $IP"
-            if [ -n "$IP" ]; then grep -nE "public |fun |getXCoordinates|getYCoordinates|getPointerSize" "$IP" | head -n 25; fi
-            KB=app/src/main/java/helium314/keyboard/keyboard/Keyboard.java
-            grep -nE "getSortedKeys|mOccupiedWidth|mOccupiedHeight|mId" "$KB" | head -n 20 || true
-            KEY=app/src/main/java/helium314/keyboard/keyboard/Key.java
-            grep -nE "getX\(|getY\(|getWidth\(|getHeight\(|getCode\(|getLabel\(|getOutputText\(" "$KEY" | head -n 20 || true
-            echo '```'
-
-            echo "### 5. MYANMAR LAYOUT JSON SAMPLE & GESTURE SETTINGS UI"
-            echo '```'
-            head -n 55 app/src/main/assets/layouts/main/myanmar_gboard.json || true
-            echo "--- Gesture Settings Screen ---"
-            grep -rn "PREF_GESTURE_INPUT\|LoadGestureLib" app/src/main/java/helium314/keyboard/settings/ 2>/dev/null | head -n 25 || true
+            grep -rn "mGestureInputEnabled\|setGestureHandlingEnabledByUser\|sHaveGestureLib" app/src/main/java/helium314/keyboard/keyboard/ 2>/dev/null | head -n 25 || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
