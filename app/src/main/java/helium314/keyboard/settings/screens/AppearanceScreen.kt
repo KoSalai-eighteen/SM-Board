@@ -76,6 +76,7 @@ import helium314.keyboard.keyboard.internal.KeyboardIconsSet
 import helium314.keyboard.latin.R
 import helium314.keyboard.latin.settings.Defaults
 import helium314.keyboard.latin.settings.Settings
+import helium314.keyboard.latin.settings.createPrefKeyForBooleanSettings
 import helium314.keyboard.latin.utils.FoldableUtils
 import helium314.keyboard.latin.utils.Log
 import helium314.keyboard.latin.utils.Theme
@@ -268,6 +269,11 @@ fun AppearanceScreen(
     val nightTheme = remember(prefTick) { prefs.getString(Settings.PREF_THEME_COLORS_NIGHT, Defaults.PREF_THEME_COLORS_NIGHT) ?: Defaults.PREF_THEME_COLORS_NIGHT }
     val iphoneLayout = remember(prefTick) { prefs.getBoolean(Settings.PREF_IPHONE_LAYOUT, Defaults.PREF_IPHONE_LAYOUT) }
     val iphoneBottomBar = remember(prefTick) { prefs.getBoolean(Settings.PREF_IPHONE_BOTTOM_BAR, Defaults.PREF_IPHONE_BOTTOM_BAR) }
+    val oneHandedOn = remember(prefTick) {
+        (0 until 8).any { idx ->
+            prefs.getBoolean(createPrefKeyForBooleanSettings(Settings.PREF_ONE_HANDED_MODE_PREFIX, idx, 3), false)
+        }
+    }
     val roundedCorners = remember(prefTick) { prefs.getBoolean(Settings.PREF_ROUNDED_CORNERS, Defaults.PREF_ROUNDED_CORNERS) }
     val keyBorders = remember(prefTick) { prefs.getBoolean(Settings.PREF_THEME_KEY_BORDERS, Defaults.PREF_THEME_KEY_BORDERS) }
     val fontScale = remember(prefTick) { prefs.getFloat(Settings.PREF_FONT_SCALE, Defaults.PREF_FONT_SCALE) }
@@ -482,6 +488,29 @@ fun AppearanceScreen(
                     border = BorderStroke(0.6.dp, cardBorder)
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
+                        AppearanceToggleRow(
+                            title = "One-Handed Mode",
+                            subtitle = "ကီးဘုတ်တစ်ခြမ်းကပ်ခြင်း (အပြည့်ပြန်ချဲ့ရန် ပိတ်ပါ)",
+                            checked = oneHandedOn,
+                            titleColor = titleColor,
+                            subColor = subColor,
+                            onToggle = { next ->
+                                prefs.edit {
+                                    if (next) {
+                                        putBoolean(createPrefKeyForBooleanSettings(Settings.PREF_ONE_HANDED_MODE_PREFIX, 0, 3), true)
+                                    } else {
+                                        for (idx in 0 until 8) {
+                                            putBoolean(createPrefKeyForBooleanSettings(Settings.PREF_ONE_HANDED_MODE_PREFIX, idx, 3), false)
+                                        }
+                                    }
+                                }
+                                runCatching { Settings.getInstance().writeOneHandedModeEnabled(next) }
+                                runCatching { KeyboardSwitcher.getInstance().setOneHandedModeEnabled(next, true) }
+                                reloadKeyboardNow()
+                            }
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(start = 16.dp), color = divColor, thickness = 0.6.dp)
+
                         AppearanceToggleRow(
                             title = "iPhone Bottom Bar",
                             subtitle = "အောက်ခြေ Globe 🌐 နှင့် Mic 🎙️ ဘား",

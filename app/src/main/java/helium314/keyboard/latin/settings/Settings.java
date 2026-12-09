@@ -429,10 +429,19 @@ public final class Settings implements SharedPreferences.OnSharedPreferenceChang
     }
 
     public void writeOneHandedModeEnabled(final boolean enabled) {
-        final boolean landscape = mSettingsValues.mDisplayOrientation == Configuration.ORIENTATION_LANDSCAPE;
-        int index = SettingsKt.findIndexOfDefaultSetting(landscape, mSettingsValues.mIsSplitKeyboardEnabled, FoldableUtils.INSTANCE.isFolded());
-        String key = SettingsKt.createPrefKeyForBooleanSettings(PREF_ONE_HANDED_MODE_PREFIX, index, 3);
-        mPrefs.edit().putBoolean(key, enabled).apply();
+        final SharedPreferences.Editor editor = mPrefs.edit();
+        if (!enabled) {
+            for (int i = 0; i < 8; i++) {
+                editor.putBoolean(SettingsKt.createPrefKeyForBooleanSettings(PREF_ONE_HANDED_MODE_PREFIX, i, 3), false);
+            }
+        } else {
+            final boolean landscape = mSettingsValues != null && mSettingsValues.mDisplayOrientation == Configuration.ORIENTATION_LANDSCAPE;
+            final boolean split = mSettingsValues != null && mSettingsValues.mIsSplitKeyboardEnabled;
+            int index = SettingsKt.findIndexOfDefaultSetting(landscape, split, FoldableUtils.INSTANCE.isFolded());
+            String key = SettingsKt.createPrefKeyForBooleanSettings(PREF_ONE_HANDED_MODE_PREFIX, index, 3);
+            editor.putBoolean(key, true);
+        }
+        editor.commit();
     }
 
     public static float readOneHandedModeScale(SharedPreferences prefs, boolean landscape, boolean split, boolean folded) {

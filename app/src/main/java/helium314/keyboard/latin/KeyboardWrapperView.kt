@@ -110,6 +110,11 @@ class KeyboardWrapperView @JvmOverloads constructor(
         stopOneHandedModeBtn.visibility = if (oneHandedModeEnabled) VISIBLE else GONE
         switchOneHandedModeBtn.visibility = if (oneHandedModeEnabled) VISIBLE else GONE
         resizeOneHandedModeBtn.visibility = if (oneHandedModeEnabled) VISIBLE else GONE
+        if (oneHandedModeEnabled) {
+            stopOneHandedModeBtn.bringToFront()
+            switchOneHandedModeBtn.bringToFront()
+            resizeOneHandedModeBtn.bringToFront()
+        }
     }
 
     @SuppressLint("RtlHardcoded")
@@ -119,13 +124,11 @@ class KeyboardWrapperView @JvmOverloads constructor(
 
     override fun onClick(view: View) {
         if (view === stopOneHandedModeBtn) {
-            keyboardActionListener?.onCodeInput(KeyCode.TOGGLE_ONE_HANDED_MODE,
-                Constants.NOT_A_COORDINATE, Constants.NOT_A_COORDINATE,
-                false /* isKeyRepeat */)
+            KeyboardSwitcher.getInstance().setOneHandedModeEnabled(false, true)
         } else if (view === switchOneHandedModeBtn) {
-            keyboardActionListener?.onCodeInput(KeyCode.SWITCH_ONE_HANDED_MODE,
-                Constants.NOT_A_COORDINATE, Constants.NOT_A_COORDINATE,
-                false /* isKeyRepeat */)
+            switchOneHandedModeSide()
+            Settings.getInstance().writeOneHandedModeGravity(oneHandedGravity)
+            KeyboardSwitcher.getInstance().setOneHandedModeEnabled(true, true)
         }
     }
 

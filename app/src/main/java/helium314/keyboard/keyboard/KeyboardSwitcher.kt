@@ -243,7 +243,7 @@ class KeyboardSwitcher private constructor() {
         if (visibleKeyboardView.isShown || (Settings.getValues().mIsFloatingKeyboard && inputView.root.isShown)) {
             var touchLeft = 0
             var touchTop = if (isShowingPopupKeysPanel) 0 else visibleTopY
-            var touchRight = visibleKeyboardView.width
+            var touchRight = maxOf(visibleKeyboardView.width, inputView.root.width)
             var touchBottom = inputHeight + EXTENDED_TOUCHABLE_REGION_HEIGHT // Extend touchable region below the keyboard.
             if (Settings.getValues().mIsFloatingKeyboard) {
                 val xy = FloatingKeyboardUtils.readPosition(themeContext, Int.MAX_VALUE, Int.MAX_VALUE)
@@ -355,16 +355,21 @@ class KeyboardSwitcher private constructor() {
     }
 
     fun setOneHandedModeEnabled(enabled: Boolean, force: Boolean) {
+        val settings = Settings.getInstance()
+        if (!enabled) {
+            settings.writeOneHandedModeEnabled(false)
+        }
         if (inputView == null) return
-        if (!force && inputView?.wrapperView?.oneHandedModeEnabled == enabled) {
+        if (!force && inputView?.wrapperView?.oneHandedModeEnabled == enabled && (!enabled || settings.current.mOneHandedModeEnabled)) {
             return
         }
-        val settings = Settings.getInstance()
         inputView?.wrapperView?.oneHandedModeEnabled = enabled
         inputView?.wrapperView?.oneHandedGravity = settings.current.mOneHandedModeGravity
 
         // oneHandeMode is always disabled when floating, and we shouldn't mess up the setting
-        if (enabled != settings.current.mOneHandedModeEnabled) settings.writeOneHandedModeEnabled(enabled)
+        if (enabled && enabled != settings.current.mOneHandedModeEnabled) {
+            settings.writeOneHandedModeEnabled(true)
+        }
         reloadKeyboard()
     }
 
