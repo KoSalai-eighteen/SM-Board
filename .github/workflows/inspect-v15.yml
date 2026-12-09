@@ -1,4 +1,4 @@
-name: Inspect One-Handed Touch Bug
+name: Inspect One-Handed Root Cause
 
 on:
   workflow_dispatch:
@@ -9,26 +9,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Inspect KeyboardSwitcher insets/one-handed & KeyboardWrapperView
+      - name: Inspect Settings writeOneHandedModeEnabled, LatinIME onCodeInput & KeyboardSwitcher loadKeyboard
         run: |
           {
-            echo "### 1. KEYBOARDSWITCHER.KT (lines 200-265 & 350-395)"
-            echo '```kotlin'
-            KS=app/src/main/java/helium314/keyboard/keyboard/KeyboardSwitcher.kt
-            sed -n '200,265p' "$KS" || true
-            echo "--- lines 350-395 ---"
-            sed -n '350,395p' "$KS" || true
+            echo "### 1. SETTINGS.JAVA ONE-HANDED METHODS (lines 410-475)"
+            echo '```java'
+            sed -n '410,475p' app/src/main/java/helium314/keyboard/latin/settings/Settings.java || true
             echo '```'
 
-            echo "### 2. KEYBOARDWRAPPERVIEW.KT"
+            echo "### 2. KEYBOARDSWITCHER.KT loadKeyboard (lines 265-330)"
             echo '```kotlin'
-            KW=$(find app/src/main/java -name "KeyboardWrapperView.*" | head -n 1)
-            echo "FILE: $KW"
-            if [ -n "$KW" ]; then cat "$KW"; fi
+            sed -n '265,330p' app/src/main/java/helium314/keyboard/keyboard/KeyboardSwitcher.kt || true
             echo '```'
 
-            echo "### 3. SETTINGS ONE-HANDED KEYS"
+            echo "### 3. LATINIME & INPUTLOGIC TOGGLE_ONE_HANDED_MODE"
             echo '```'
-            grep -rn "writeOneHandedModeEnabled\|PREF_ONE_HANDED_MODE" app/src/main/java/helium314/keyboard/latin/settings/ 2>/dev/null | head -n 20 || true
+            grep -rn -C 6 "TOGGLE_ONE_HANDED_MODE\|SWITCH_ONE_HANDED_MODE\|setOneHandedModeEnabled" app/src/main/java/helium314/keyboard/latin/ 2>/dev/null | head -n 60 || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
