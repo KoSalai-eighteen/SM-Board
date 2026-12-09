@@ -7,13 +7,13 @@ import helium314.keyboard.latin.settings.Settings
 import helium314.keyboard.latin.utils.prefs
 
 object SMBoardOtpHelper {
-    private val PURE_OTP_REGEX = Regex("^\d{4,8}$")
-    private val SPLIT_6_REGEX = Regex("^(\d{3})[-\s](\d{3})$")
-    private val G_CODE_REGEX = Regex("(?i)\bG[-\s]?(\d{4,8})\b")
+    private val PURE_OTP_REGEX = Regex("^\\d{4,8}$")
+    private val SPLIT_6_REGEX = Regex("^(\\d{3})[-\\s](\\d{3})$")
+    private val G_CODE_REGEX = Regex("(?i)\\bG[-\\s]?(\\d{4,8})\\b")
     private val KEYWORD_REGEX = Regex(
-        "(?i)(otp|verification|verify|code|passcode|pin|auth|login|confirm|security|one[-\s]?time|2fa|รหัส|ยืนยัน|ကုဒ်|လျှို့ဝှက်|အတည်ပြု)"
+        "(?i)(otp|verification|verify|code|passcode|pin|auth|login|confirm|security|one[-\\s]?time|2fa|รหัส|ยืนยัน|ကုဒ်|လျှို့ဝှက်|အတည်ပြု)"
     )
-    private val CANDIDATE_REGEX = Regex("(?<![\d.,+$฿€£¥])(\d{4,8}|\d{3}-\d{3})(?![\d.,%฿:])")
+    private val CANDIDATE_REGEX = Regex("(?<![\\d.,+\$฿€£¥])(\\d{4,8}|\\d{3}-\\d{3})(?![\\d.,%฿:])")
 
     fun isEnabled(ctx: Context): Boolean =
         ctx.prefs().getBoolean(Settings.PREF_SMART_OTP_CHIP, Defaults.PREF_SMART_OTP_CHIP)
@@ -35,7 +35,6 @@ object SMBoardOtpHelper {
             .filter { it.length in 4..8 }
             .toList()
         if (candidates.isEmpty()) return null
-        // Prefer 6-digit OTPs, then 5/4/7/8-digit
         return candidates.firstOrNull { it.length == 6 }
             ?: candidates.firstOrNull { it.length == 4 || it.length == 5 }
             ?: candidates.first()
