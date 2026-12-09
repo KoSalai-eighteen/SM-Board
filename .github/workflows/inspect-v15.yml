@@ -1,0 +1,48 @@
+name: Inspect SM-Board v1.5.0 Theme, Appearance & iPhone Layout
+
+on:
+  workflow_dispatch:
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Inspect Theme Colors, AppearanceScreen & iPhone Layout hooks
+        run: |
+          {
+            echo "### 1. KEYBOARDTHEME.KT (iOS themes & color lookup)"
+            echo '```kotlin'
+            KT=app/src/main/java/helium314/keyboard/keyboard/KeyboardTheme.kt
+            grep -n -C 6 "THEME_IOS27\|THEME_LIQUID_CLEAR" "$KT" | head -n 95 || true
+            echo '```'
+
+            echo "### 2. GLASS / KEY COLOR PALETTES"
+            echo '```kotlin'
+            DC=$(grep -rln "THEME_IOS27_LIGHT" app/src/main/java/helium314/keyboard/latin/common/ app/src/main/java/helium314/keyboard/keyboard/ 2>/dev/null | grep -v "KeyboardTheme.kt" | head -n 2)
+            for f in $DC; do
+              echo "--- $f ---"
+              grep -n -A 28 "THEME_IOS27_LIGHT\|THEME_LIQUID_CLEAR_LIGHT" "$f" | head -n 100 || true
+            done
+            echo '```'
+
+            echo "### 3. APPEARANCESCREEN.KT (lines 1-160)"
+            echo '```kotlin'
+            sed -n '1,160p' app/src/main/java/helium314/keyboard/settings/screens/AppearanceScreen.kt || true
+            echo '```'
+
+            echo "### 4. APPEARANCESCREEN.KT SETTINGS LIST (lines 161-310)"
+            echo '```kotlin'
+            sed -n '161,310p' app/src/main/java/helium314/keyboard/settings/screens/AppearanceScreen.kt || true
+            echo '```'
+
+            echo "### 5. IPHONE BOTTOM BAR & KEYBOARDPARSER BOTTOM ROW"
+            echo '```'
+            grep -rn "PREF_IPHONE_BOTTOM_BAR\|mIphoneBottomBar\|iphoneBottomBar" app/src/main/java/ 2>/dev/null | head -n 20 || true
+            echo "--- functional_keys.json ---"
+            cat app/src/main/assets/layouts/functional/functional_keys.json || true
+            echo "--- KeyboardParser.kt bottom row (lines 225-295) ---"
+            sed -n '225,295p' app/src/main/java/helium314/keyboard/keyboard/internal/keyboard_parser/KeyboardParser.kt || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
