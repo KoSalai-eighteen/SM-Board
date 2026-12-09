@@ -783,10 +783,8 @@ import helium314.keyboard.latin.SMBoardFeedbackHelper
                         IosNavRow(Color(0xFF30B0C7), R.drawable.ic_settings_layout, "Secondary Layouts", "သင်္ကေတနှင့် ဂဏန်းအပြင်အဆင်", { showMoreSheet = false; onClickLayouts() }, p)
                         IosInsetDivider(p)
                         IosNavRow(Color(0xFFFF9500), R.drawable.ic_settings_preferences, "All Typing Preferences", "အသေးစိတ် စာရိုက်ဆက်တင်များ", { showMoreSheet = false; onClickPreferences() }, p)
-                        if (JniUtils.sHaveGestureLib) {
-                            IosInsetDivider(p)
-                            IosNavRow(Color(0xFF5856D6), R.drawable.ic_settings_gesture, "Gesture Typing", "လက်ဆွဲစာရိုက်စနစ်", { showMoreSheet = false; onClickGestureTyping() }, p)
-                        }
+                        IosInsetDivider(p)
+                        IosNavRow(Color(0xFF5856D6), R.drawable.ic_settings_gesture, "Gesture Typing", "လက်ဆွဲစာရိုက်စနစ် (EN · MY · Myanglish)", { showMoreSheet = false; onClickGestureTyping() }, p)
                         IosInsetDivider(p)
                         IosNavRow(Color(0xFF636366), R.drawable.ic_settings_advanced, "Backup & Advanced", "ဆက်တင်သိမ်းဆည်းခြင်းနှင့် အဆင့်မြင့်", { showMoreSheet = false; onClickAdvanced() }, p)
                         IosInsetDivider(p)

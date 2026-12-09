@@ -1181,7 +1181,7 @@ public final class InputLogic {
                     mConnection.getExpectedSelectionEnd(), true /* clearSuggestionStrip */);
         }
         // isComposingWord() may have changed since we stored wasComposing
-        if (!isInlineEmojiSearchAction()
+        if (!isInlineEmojiSearchAction() && !mWordComposer.isBatchMode()
                 && helium314.keyboard.latin.suggestions.SMBoardMyanglishHelper.shouldCommitOnSeparator(
                         mLatinIME, codePoint, mWordComposer.getTypedWord(), mConnection.getTextBeforeCursor(48, 0), mSuggestedWords)) {
             final SuggestedWordInfo smMyanglishTop =
@@ -2606,16 +2606,31 @@ public final class InputLogic {
                     // a word, it's whatever is *before* the half-committed word in the buffer,
                     // hence 2; if we aren't, we should just skip whitespace if any, so 1.
                     composerCopy.isComposingWord() ? 2 : 1);
-            SuggestedWords suggestedWords = mSuggest.getSuggestedWords(
-                    composerCopy,
-                    textAtCursor,
-                    ngramContext,
-                    keyboard,
-                    settingsValues.mSettingsValuesForSuggestion,
-                    settingsValues.mAutoCorrectEnabled,
-                    inputStyle, sequenceNumber);
             final CharSequence beforeCursor = mConnection.getTextBeforeCursor(64, 0);
-            if (inputStyle != InputStyle.UPDATE_BATCH && inputStyle != InputStyle.TAIL_BATCH) {
+            final boolean smIsBatch = (inputStyle == InputStyle.UPDATE_BATCH || inputStyle == InputStyle.TAIL_BATCH);
+            SuggestedWords suggestedWords;
+            if (smIsBatch) {
+                final boolean smUseBuiltInSwipe = !helium314.keyboard.latin.utils.JniUtils.sHaveGestureLib
+                        || "my".equals(keyboard.mId.getLocale().getLanguage())
+                        || helium314.keyboard.latin.suggestions.SMBoardMyanglishHelper.isActive(mLatinIME, keyboard);
+                if (smUseBuiltInSwipe) {
+                    suggestedWords = helium314.keyboard.latin.suggestions.SMBoardSwipeEngine.decodeBatch(
+                            mLatinIME, composerCopy, keyboard, beforeCursor, ngramContext, inputStyle, sequenceNumber);
+                } else {
+                    suggestedWords = mSuggest.getSuggestedWords(
+                            composerCopy, textAtCursor, ngramContext, keyboard,
+                            settingsValues.mSettingsValuesForSuggestion, settingsValues.mAutoCorrectEnabled,
+                            inputStyle, sequenceNumber);
+                    if (suggestedWords.isEmpty()) {
+                        suggestedWords = helium314.keyboard.latin.suggestions.SMBoardSwipeEngine.decodeBatch(
+                                mLatinIME, composerCopy, keyboard, beforeCursor, ngramContext, inputStyle, sequenceNumber);
+                    }
+                }
+            } else {
+                suggestedWords = mSuggest.getSuggestedWords(
+                        composerCopy, textAtCursor, ngramContext, keyboard,
+                        settingsValues.mSettingsValuesForSuggestion, settingsValues.mAutoCorrectEnabled,
+                        inputStyle, sequenceNumber);
                 suggestedWords = MBoardSuggestionHelper.augmentSuggestedWords(
                         mLatinIME,
                         suggestedWords,
@@ -2624,14 +2639,6 @@ public final class InputLogic {
                         beforeCursor,
                         ngramContext,
                         mSpaceState == SpaceState.PHANTOM,
-                        sequenceNumber);
-            } else if (helium314.keyboard.latin.suggestions.SMBoardMyanglishHelper.isActive(mLatinIME, keyboard)) {
-                suggestedWords = helium314.keyboard.latin.suggestions.SMBoardMyanglishHelper.augmentBatchSuggestions(
-                        mLatinIME,
-                        suggestedWords,
-                        keyboard,
-                        beforeCursor,
-                        inputStyle,
                         sequenceNumber);
             }
             callback.onGetSuggestedWords(suggestedWords);

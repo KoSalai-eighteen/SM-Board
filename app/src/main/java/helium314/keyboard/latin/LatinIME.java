@@ -537,7 +537,7 @@ public class LatinIME extends InputMethodService implements
     public void onUpdateMainDictionaryAvailability(final boolean isMainDictionaryAvailable) {
         final MainKeyboardView mainKeyboardView = mKeyboardSwitcher.getMainKeyboardView();
         if (mainKeyboardView != null) {
-            mainKeyboardView.setMainDictionaryAvailability(isMainDictionaryAvailable);
+            mainKeyboardView.setMainDictionaryAvailability((isMainDictionaryAvailable) || mSettings.getCurrent().mGestureInputEnabled);
         }
         if (mHandler.hasPendingWaitForDictionaryLoad()) {
             mHandler.cancelWaitForDictionaryLoad();
@@ -909,7 +909,10 @@ public class LatinIME extends InputMethodService implements
             }
         }
 
-        mainKeyboardView.setMainDictionaryAvailability(mDictionaryFacilitator.hasAtLeastOneInitializedMainDictionary());
+        mainKeyboardView.setMainDictionaryAvailability(mDictionaryFacilitator.hasAtLeastOneInitializedMainDictionary() || currentSettingsValues.mGestureInputEnabled);
+        if (currentSettingsValues.mGestureInputEnabled) {
+            helium314.keyboard.latin.suggestions.SMBoardSwipeEngine.INSTANCE.preloadAsync(this);
+        }
         mainKeyboardView.setKeyPreviewPopupEnabled(currentSettingsValues.mKeyPreviewPopupOn);
         mainKeyboardView.setSlidingKeyInputPreviewEnabled(currentSettingsValues.mSlidingKeyInputPreviewEnabled);
         mainKeyboardView.setGestureHandlingEnabledByUser(
