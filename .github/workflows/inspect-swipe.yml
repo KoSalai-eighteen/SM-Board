@@ -1,0 +1,51 @@
+name: Inspect Swipe Typing Hooks (v1.3.0)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Inspect Gesture, PointerTracker, InputLogicHandler & Layouts
+        run: |
+          {
+            echo "### 1. JNIUTILS & GESTURE ENABLED GATES"
+            echo '```'
+            grep -rn "sHaveGestureLib\|mGestureInputEnabled\|PREF_GESTURE_INPUT" app/src/main/java/ 2>/dev/null | head -n 40 || true
+            echo '```'
+
+            echo "### 2. INPUTLOGICHANDLER & BATCH INPUT FLOW"
+            echo '```java'
+            ILH=$(find app/src/main/java -name "*InputLogicHandler*" | head -n 1)
+            echo "FILE: $ILH"
+            if [ -n "$ILH" ]; then sed -n '1,130p' "$ILH"; fi
+            echo '```'
+
+            echo "### 3. INPUTLOGIC (onStartBatchInput / onUpdateBatchInput / onEndBatchInput)"
+            echo '```java'
+            IL=app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java
+            LN=$(grep -n "void onStartBatchInput(" "$IL" | head -n 1 | cut -d: -f1)
+            if [ -n "$LN" ]; then sed -n "${LN},$((LN+55))p" "$IL"; fi
+            echo '```'
+
+            echo "### 4. INPUTPOINTERS & KEYBOARD KEY GEOMETRY"
+            echo '```java'
+            IP=$(find app/src/main/java -name "InputPointers.*" | head -n 1)
+            echo "IP FILE: $IP"
+            if [ -n "$IP" ]; then grep -nE "public |fun |getXCoordinates|getYCoordinates|getPointerSize" "$IP" | head -n 25; fi
+            KB=app/src/main/java/helium314/keyboard/keyboard/Keyboard.java
+            grep -nE "getSortedKeys|mOccupiedWidth|mOccupiedHeight|mId" "$KB" | head -n 20 || true
+            KEY=app/src/main/java/helium314/keyboard/keyboard/Key.java
+            grep -nE "getX\(|getY\(|getWidth\(|getHeight\(|getCode\(|getLabel\(|getOutputText\(" "$KEY" | head -n 20 || true
+            echo '```'
+
+            echo "### 5. MYANMAR LAYOUT JSON SAMPLE & GESTURE SETTINGS UI"
+            echo '```'
+            head -n 55 app/src/main/assets/layouts/main/myanmar_gboard.json || true
+            echo "--- Gesture Settings Screen ---"
+            grep -rn "PREF_GESTURE_INPUT\|LoadGestureLib" app/src/main/java/helium314/keyboard/settings/ 2>/dev/null | head -n 25 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
