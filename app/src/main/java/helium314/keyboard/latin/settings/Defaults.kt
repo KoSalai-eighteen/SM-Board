@@ -81,6 +81,9 @@ object Defaults {
     const val PREF_SHOW_EMOJI_KEY = true
     const val PREF_IPHONE_BOTTOM_BAR = true
     const val PREF_IPHONE_LAYOUT = true
+    const val PREF_TEXT_EXPANSION_ENABLED = true
+    const val PREF_SMART_OTP_CHIP = true
+    const val PREF_APP_ICON = "default"
     const val PREF_MYANMAR_4ROW = false
     const val PREF_MYANGLISH_ENABLED = false
     const val PREF_MYANGLISH_SPACE_CONVERT = true

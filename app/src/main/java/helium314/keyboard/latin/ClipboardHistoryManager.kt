@@ -184,7 +184,9 @@ class ClipboardHistoryManager(
         clipboardSuggestionView = null
 
         // get the content, or return null
-        if (!latinIME.mSettings.current.mSuggestClipboardContent) return null
+        val suggestClip = latinIME.mSettings.current.mSuggestClipboardContent
+        val smartOtpEnabled = SMBoardOtpHelper.isEnabled(latinIME)
+        if (!suggestClip && !smartOtpEnabled) return null
         if (dontShowCurrentSuggestion) return null
         if (parent == null) return null
         val clipData = clipboardManager.primaryClip ?: return null
@@ -196,6 +198,10 @@ class ClipboardHistoryManager(
         val timeStamp = ClipboardManagerCompat.getClipTimestamp(clipData)
         if (System.currentTimeMillis() - timeStamp > RECENT_TIME_MILLIS) return null
         val content = clipItem.coerceToText(latinIME)
+        val detectedOtp = if (hasText && smartOtpEnabled && !TextUtils.isEmpty(content)) {
+            SMBoardOtpHelper.extractOtp(content.toString())
+        } else null
+        if (!suggestClip && detectedOtp == null) return null
 
         // create the view
         val binding = ClipboardSuggestionBinding.inflate(LayoutInflater.from(latinIME), parent, false)
@@ -206,14 +212,18 @@ class ClipboardHistoryManager(
         val inputType = editorInfo?.inputType ?: InputType.TYPE_NULL
         if (hasText) {
             if (TextUtils.isEmpty(content)) return null
-            if (InputTypeUtils.isNumberInputType(inputType) && !content.isValidNumber()) return null
-            val shortenedContent = content.take(200) // for display only
+            if (detectedOtp == null && InputTypeUtils.isNumberInputType(inputType) && !content.isValidNumber()) return null
             KeyboardTypeface.applyToTextView(textView)
-            textView.text = (if (isClipSensitive(inputType)) "*".repeat(shortenedContent.length) else shortenedContent)
+            if (detectedOtp != null) {
+                textView.text = "OTP · $detectedOtp"
+            } else {
+                val shortenedContent = content.take(200) // for display only
+                textView.text = (if (isClipSensitive(inputType)) "*".repeat(shortenedContent.length) else shortenedContent)
+            }
         }
         val onClickListener = View.OnClickListener {
             dontShowCurrentSuggestion = true
-            if (hasText) latinIME.onTextInput(content.toString())
+            if (hasText) latinIME.onTextInput(detectedOtp ?: content.toString())
             else latinIME.onEvent(Event.createSoftwareKeypressEvent(KeyCode.CLIPBOARD_PASTE, 0,
                 Constants.NOT_A_COORDINATE, Constants.NOT_A_COORDINATE, false))
             AudioAndHapticFeedbackManager.getInstance().performHapticAndAudioFeedback(KeyCode.NOT_SPECIFIED, it, HapticEvent.KEY_PRESS)

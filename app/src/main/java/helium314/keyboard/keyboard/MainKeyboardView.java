@@ -619,7 +619,7 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         mGestureFloatingTextDrawingPreview.dismissGestureFloatingPreviewText();
         mSlidingKeyInputDrawingPreview.dismissSlidingKeyInputPreview();
         PointerTracker.dismissAllPopupKeysPanels();
-        PointerTracker.cancelAllPointerTrackers();
+        PointerTracker.forceResetGestureAndTrackers();
     }
 
     public void closing() {
@@ -628,6 +628,8 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
     }
 
     public void onHideWindow() {
+        SMBoardGestureHelper.resetState();
+        PointerTracker.forceResetGestureAndTrackers();
         onDismissPopupKeysPanel();
         final MainKeyboardAccessibilityDelegate accessibilityDelegate = mAccessibilityDelegate;
         if (accessibilityDelegate != null

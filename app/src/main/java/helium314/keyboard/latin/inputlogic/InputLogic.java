@@ -1180,6 +1180,25 @@ public final class InputLogic {
             resetEntireInputState(mConnection.getExpectedSelectionStart(),
                     mConnection.getExpectedSelectionEnd(), true /* clearSuggestionStrip */);
         }
+        // Offline Text Expansion (;;addr, ;;pay, etc.) across all layouts
+        if (!isInlineEmojiSearchAction() && !mWordComposer.isBatchMode()
+                && (Constants.CODE_SPACE == codePoint || Constants.CODE_ENTER == codePoint)) {
+            final kotlin.Pair<Integer, String> smExp =
+                    helium314.keyboard.latin.suggestions.SMBoardTextExpansion.findMatch(
+                            mLatinIME, mConnection.getTextBeforeCursor(64, 0));
+            if (smExp != null) {
+                mConnection.finishComposingText();
+                mWordComposer.reset();
+                mConnection.deleteTextBeforeCursor(smExp.getFirst());
+                final String smOut = smExp.getSecond() + (Constants.CODE_SPACE == codePoint ? " " : "\n");
+                mConnection.commitText(smOut, 1);
+                mSpaceState = SpaceState.NONE;
+                inputTransaction.setDidAffectContents();
+                inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
+                handler.postUpdateSuggestionStrip(InputStyle.NONE);
+                return;
+            }
+        }
         // isComposingWord() may have changed since we stored wasComposing
         if (!isInlineEmojiSearchAction() && !mWordComposer.isBatchMode()
                 && helium314.keyboard.latin.suggestions.SMBoardMyanglishHelper.shouldCommitOnSeparator(

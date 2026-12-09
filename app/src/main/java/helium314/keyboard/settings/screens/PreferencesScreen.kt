@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import helium314.keyboard.latin.suggestions.SMBoardMyanglishEngine
+import helium314.keyboard.latin.suggestions.SMBoardTextExpansion
 import helium314.keyboard.settings.preferences.Preference
 import android.media.AudioManager
 import androidx.compose.material3.Surface
@@ -93,6 +94,9 @@ fun PreferencesScreen(
         Settings.PREF_MYANMAR_4ROW,
         Settings.PREF_MYANGLISH_SPACE_CONVERT,
         Settings.PREF_MYANGLISH_CUSTOM,
+        Settings.PREF_TEXT_EXPANSION_ENABLED,
+        Settings.PREF_TEXT_EXPANSION_DATA,
+        Settings.PREF_SMART_OTP_CHIP,
         Settings.PREF_MYANGLISH_RESET,
         Settings.PREF_SHOW_NUMBER_ROW,
         if (SubtypeSettings.getEnabledSubtypes(true).any { it.locale().language in localesWithLocalizedNumberRow })
@@ -170,6 +174,97 @@ fun createPreferencesSettings(context: Context) = listOf(
     },
     Setting(context, Settings.PREF_MYANMAR_4ROW, R.string.smboard_myanmar_4row, R.string.smboard_myanmar_4row_summary) {
         SwitchPreference(it, Defaults.PREF_MYANMAR_4ROW) { KeyboardSwitcher.getInstance().setThemeNeedsReload() }
+    },
+    Setting(context, Settings.PREF_TEXT_EXPANSION_ENABLED, R.string.smboard_text_expansion, R.string.smboard_text_expansion_summary) {
+        SwitchPreference(it, Defaults.PREF_TEXT_EXPANSION_ENABLED)
+    },
+    Setting(context, Settings.PREF_TEXT_EXPANSION_DATA, R.string.smboard_text_expansion_manage, R.string.smboard_text_expansion_manage_summary) {
+        val ctx = LocalContext.current
+        var showDialog by remember { mutableStateOf(false) }
+        var items by remember { mutableStateOf(SMBoardTextExpansion.getAll(ctx)) }
+        Preference(
+            name = stringResource(R.string.smboard_text_expansion_manage),
+            description = "${stringResource(R.string.smboard_text_expansion_manage_summary)} (${items.size})",
+            onClick = {
+                items = SMBoardTextExpansion.getAll(ctx)
+                showDialog = true
+            }
+        )
+        if (showDialog) {
+            var trigInput by remember { mutableStateOf("") }
+            var expInput by remember { mutableStateOf("") }
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { showDialog = false },
+                title = { androidx.compose.material3.Text(stringResource(R.string.smboard_text_expansion_manage)) },
+                text = {
+                    androidx.compose.foundation.layout.Column(modifier = Modifier.fillMaxWidth()) {
+                        androidx.compose.material3.OutlinedTextField(
+                            value = trigInput,
+                            onValueChange = { trigInput = it },
+                            label = { androidx.compose.material3.Text("Trigger (e.g. ;;addr, ;;pay)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        androidx.compose.foundation.layout.Spacer(Modifier.height(6.dp))
+                        androidx.compose.material3.OutlinedTextField(
+                            value = expInput,
+                            onValueChange = { expInput = it },
+                            label = { androidx.compose.material3.Text("Expanded text") },
+                            maxLines = 4,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        androidx.compose.foundation.layout.Spacer(Modifier.height(6.dp))
+                        androidx.compose.material3.TextButton(
+                            onClick = {
+                                if (SMBoardTextExpansion.addOrUpdate(ctx, trigInput, expInput)) {
+                                    trigInput = ""
+                                    expInput = ""
+                                    items = SMBoardTextExpansion.getAll(ctx)
+                                }
+                            }
+                        ) {
+                            androidx.compose.material3.Text("+ Add Snippet")
+                        }
+                        androidx.compose.foundation.layout.Spacer(Modifier.height(4.dp))
+                        androidx.compose.foundation.layout.Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 180.dp)
+                                .verticalScroll(rememberScrollState())
+                        ) {
+                            items.forEach { (k, v) ->
+                                androidx.compose.foundation.layout.Row(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    androidx.compose.material3.Text(
+                                        "$k → $v",
+                                        modifier = Modifier.weight(1f),
+                                        maxLines = 2
+                                    )
+                                    androidx.compose.material3.TextButton(
+                                        onClick = {
+                                            SMBoardTextExpansion.remove(ctx, k)
+                                            items = SMBoardTextExpansion.getAll(ctx)
+                                        }
+                                    ) {
+                                        androidx.compose.material3.Text("×")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = { showDialog = false }) {
+                        androidx.compose.material3.Text("Done")
+                    }
+                }
+            )
+        }
+    },
+    Setting(context, Settings.PREF_SMART_OTP_CHIP, R.string.smboard_smart_otp_chip, R.string.smboard_smart_otp_chip_summary) {
+        SwitchPreference(it, Defaults.PREF_SMART_OTP_CHIP)
     },
     Setting(context, Settings.PREF_MYANGLISH_SPACE_CONVERT, R.string.smboard_myanglish_space_convert, R.string.smboard_myanglish_space_convert_summary) {
         SwitchPreference(it, Defaults.PREF_MYANGLISH_SPACE_CONVERT)

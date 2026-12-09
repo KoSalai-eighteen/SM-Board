@@ -30,6 +30,7 @@ object SMBoardGestureHelper {
 
     private var tracking = false
     private var triggered = false
+    private var triggeredAtMs = 0L
     private var aborted = false
     private var id0 = -1
     private var id1 = -1
@@ -37,6 +38,16 @@ object SMBoardGestureHelper {
     private var sy0 = 0f
     private var sx1 = 0f
     private var sy1 = 0f
+
+    @JvmStatic
+    fun resetState() {
+        tracking = false
+        triggered = false
+        triggeredAtMs = 0L
+        aborted = false
+        id0 = -1
+        id1 = -1
+    }
 
     fun syncPrefs(ctx: Context) {
         val now = SystemClock.uptimeMillis()
@@ -84,12 +95,17 @@ object SMBoardGestureHelper {
     @JvmStatic
     fun onTouchEvent(view: MainKeyboardView, event: MotionEvent, listener: KeyboardActionListener): Boolean {
         syncPrefs(view.context)
-        if (upAction == ACT_NONE && downAction == ACT_NONE) return false
+        if (upAction == ACT_NONE && downAction == ACT_NONE) {
+            if (triggered || tracking) resetState()
+            return false
+        }
+        if (triggered && SystemClock.uptimeMillis() - triggeredAtMs > 2500L) {
+            resetState()
+        }
 
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                tracking = false; triggered = false; aborted = false
-                id0 = -1; id1 = -1
+                resetState()
                 return false
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
@@ -130,12 +146,17 @@ object SMBoardGestureHelper {
                         return false
                     }
                     triggered = true
+                    triggeredAtMs = SystemClock.uptimeMillis()
                     tracking = false
                     view.cancelAllOngoingEvents()
-                    runCatching { PointerTracker.cancelAllPointerTrackers() }
+                    runCatching { PointerTracker.forceResetGestureAndTrackers() }
                     AudioAndHapticFeedbackManager.getInstance()
                         .performHapticAndAudioFeedback(KeyCode.NOT_SPECIFIED, view, HapticEvent.KEY_LONG_PRESS)
-                    listener.onCodeInput(code, Constants.NOT_A_COORDINATE, Constants.NOT_A_COORDINATE, false)
+                    view.post {
+                        runCatching {
+                            listener.onCodeInput(code, Constants.NOT_A_COORDINATE, Constants.NOT_A_COORDINATE, false)
+                        }
+                    }
                     SMBoardUiHelper.showQuickBadge(view, "✓ ${labelFor(act)}")
                     return true
                 }
@@ -147,8 +168,10 @@ object SMBoardGestureHelper {
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 val was = triggered
-                tracking = false; triggered = false; aborted = false
-                id0 = -1; id1 = -1
+                resetState()
+                if (was) {
+                    runCatching { PointerTracker.forceResetGestureAndTrackers() }
+                }
                 return was
             }
         }

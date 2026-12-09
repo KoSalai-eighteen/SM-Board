@@ -1346,4 +1346,10 @@ New dictionary:
     <string name="smboard_myanglish_reset_summary">Clear learned Myanglish word preferences (keeps custom shortcuts)</string>
     <string name="smboard_iphone_layout">iPhone layout</string>
     <string name="smboard_iphone_layout_summary">Clean iPhone bottom row (123 · Space · Return) and minimalist key labels</string>
+    <string name="smboard_text_expansion">Offline Text Expansion</string>
+    <string name="smboard_text_expansion_summary">Expand custom triggers like ;;addr or ;;pay on Space/Enter across all layouts</string>
+    <string name="smboard_text_expansion_manage">Text Expansion Shortcuts</string>
+    <string name="smboard_text_expansion_manage_summary">Add or manage quick text snippets</string>
+    <string name="smboard_smart_otp_chip">Smart OTP Chip</string>
+    <string name="smboard_smart_otp_chip_summary">Detect 4–8 digit verification codes in clipboard for 1-tap paste</string>
 </resources>

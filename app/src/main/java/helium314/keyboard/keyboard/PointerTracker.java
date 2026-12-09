@@ -233,6 +233,17 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         sPointerTrackerQueue.cancelAllPointerTrackers();
     }
 
+    public static void forceResetGestureAndTrackers() {
+        sPointerTrackerQueue.cancelAllPointerTrackers();
+        sPointerTrackerQueue.releaseAllPointers(android.os.SystemClock.uptimeMillis());
+        if (sInGesture) {
+            sInGesture = false;
+            if (sListener != null) {
+                sListener.onCancelBatchInput();
+            }
+        }
+    }
+
     public static void suppressShiftLongPress() {
         sIsShiftLongPressSuppressed = true;
     }

@@ -84,6 +84,7 @@ import helium314.keyboard.latin.utils.getActivity
 import helium314.keyboard.latin.utils.getStringResourceOrName
 import helium314.keyboard.latin.utils.prefs
 import helium314.keyboard.latin.utils.previewDark
+import helium314.keyboard.settings.SMBoardAppIconHelper
 import helium314.keyboard.settings.SearchSettingsScreen
 import helium314.keyboard.settings.Setting
 import helium314.keyboard.settings.SettingsActivity
@@ -279,6 +280,7 @@ fun AppearanceScreen(
     val fontScale = remember(prefTick) { prefs.getFloat(Settings.PREF_FONT_SCALE, Defaults.PREF_FONT_SCALE) }
     val emojiScale = remember(prefTick) { prefs.getFloat(Settings.PREF_EMOJI_FONT_SCALE, Defaults.PREF_EMOJI_FONT_SCALE) }
     val hasCustomFont = remember(prefTick) { Settings.getCustomFontFile(ctx).exists() }
+    val selectedAppIcon = remember(prefTick) { SMBoardAppIconHelper.currentIcon(ctx) }
 
     val selectedCardId = when {
         dayNightMode && dayTheme == KeyboardTheme.THEME_IOS27_LIGHT && nightTheme == KeyboardTheme.THEME_IOS27_DARK -> "ios27_auto"
@@ -544,6 +546,74 @@ fun AppearanceScreen(
                             subColor = subColor,
                             onClick = { showClassicAll = true }
                         )
+                    }
+                }
+
+                Spacer(Modifier.height(18.dp))
+
+                Text(
+                    text = "APP ICON",
+                    color = subColor,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.7.sp,
+                    modifier = Modifier.padding(start = 12.dp, bottom = 10.dp)
+                )
+
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp),
+                    color = cardColor,
+                    border = BorderStroke(0.6.dp, cardBorder)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        val iconChoices = listOf(
+                            Triple(SMBoardAppIconHelper.ICON_DEFAULT, "Default", Pair(Color(0xFF007AFF), Color(0xFFFFFFFF))),
+                            Triple(SMBoardAppIconHelper.ICON_OBSIDIAN, "Obsidian", Pair(Color(0xFF0B0C10), Color(0xFF0A84FF))),
+                            Triple(SMBoardAppIconHelper.ICON_GLASS, "Glass", Pair(Color(0xFFDCE9FA), Color(0xFF1E2532))),
+                            Triple(SMBoardAppIconHelper.ICON_EMERALD, "Emerald", Pair(Color(0xFF34C759), Color(0xFFFFFFFF))),
+                        )
+                        iconChoices.forEach { (id, label, cols) ->
+                            val isSel = selectedAppIcon == id
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable { SMBoardAppIconHelper.applyIcon(ctx, id) }
+                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(52.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(cols.first)
+                                        .border(
+                                            if (isSel) BorderStroke(2.2.dp, accentBlue) else BorderStroke(0.8.dp, cardBorder),
+                                            RoundedCornerShape(14.dp)
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "SM",
+                                        color = cols.second,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = label,
+                                    color = if (isSel) accentBlue else subColor,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal
+                                )
+                            }
+                        }
                     }
                 }
 

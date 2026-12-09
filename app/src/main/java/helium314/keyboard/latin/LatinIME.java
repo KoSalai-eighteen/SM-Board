@@ -808,6 +808,8 @@ public class LatinIME extends InputMethodService implements
             }
             return;
         }
+        helium314.keyboard.keyboard.SMBoardGestureHelper.resetState();
+        helium314.keyboard.keyboard.PointerTracker.forceResetGestureAndTrackers();
         helium314.keyboard.latin.suggestions.SMBoardMyanglishHelper.onStartInput(this, editorInfo, mRichImm.getCurrentSubtype());
         Log.i(TAG, (restarting ? "Res" : "S") +"tarting input. Cursor position = " + editorInfo.initialSelStart + "," + editorInfo.initialSelEnd);
         if (DebugFlags.DEBUG_ENABLED) {
