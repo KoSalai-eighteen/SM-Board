@@ -1,4 +1,4 @@
-name: Inspect SM-Board v1.2.0 Hooks
+name: Inspect Myanglish Chat Box Bug
 
 on:
   workflow_dispatch:
@@ -9,50 +9,31 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Inspect exact code blocks for v1.2.0
+      - name: Inspect InputLogic suggestion gating & commitChosenWord
         run: |
           {
-            echo "### 1. LOCALE PUNCTUATION & KEY TEXTS"
-            echo '```'
-            ls -la app/src/main/assets/language_key_texts/ 2>/dev/null | grep -iE "my|en|th|default" || true
-            cat app/src/main/assets/language_key_texts/my.txt 2>/dev/null || echo "NO_MY_KEY_TEXT"
-            echo "--- LocaleKeyboardInfos.kt (lines 1-60) ---"
-            sed -n '1,60p' app/src/main/java/helium314/keyboard/keyboard/internal/keyboard_parser/LocaleKeyboardInfos.kt || true
-            echo '```'
-
-            echo "### 2. TRANSLATE ENGINE & HELPER (GEMINI + TEXT BUTTON)"
-            echo '```kotlin'
-            TE=app/src/main/java/helium314/keyboard/keyboard/SMBoardTranslateEngine.kt
-            sed -n '95,175p' "$TE" || true
-            echo "--- callGeminiText ---"
-            LN_GT=$(grep -n "fun callGeminiText" "$TE" | head -n 1 | cut -d: -f1)
-            if [ -n "$LN_GT" ]; then sed -n "${LN_GT},$((LN_GT+45))p" "$TE"; fi
-            echo "--- SMBoardTranslateHelper text translate (lines 430-505) ---"
-            sed -n '430,505p' app/src/main/java/helium314/keyboard/keyboard/SMBoardTranslateHelper.kt || true
-            echo '```'
-
-            echo "### 3. INPUTLOGIC (BACKSPACE, BATCH & SEPARATOR)"
+            echo "### 1. INPUTLOGIC performUpdateSuggestionStripSync"
             echo '```java'
             IL=app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java
-            echo "--- handleSeparatorEvent (lines 1165-1205) ---"
-            sed -n '1165,1205p' "$IL" || true
-            echo "--- handleBackspaceEvent tail (lines 1345-1395) ---"
-            sed -n '1345,1395p' "$IL" || true
-            echo "--- onEndBatchInput (lines 624-655) ---"
-            sed -n '624,655p' "$IL" || true
-            echo "--- performUpdateSuggestionStrip batch check (lines 2560-2605) ---"
-            sed -n '2560,2605p' "$IL" || true
+            LN=$(grep -n "void performUpdateSuggestionStripSync(" "$IL" | head -n 1 | cut -d: -f1)
+            if [ -n "$LN" ]; then sed -n "${LN},$((LN+65))p" "$IL"; fi
             echo '```'
 
-            echo "### 4. MBOARDSUGGESTIONENGINE (BURMESE NEXT WORDS)"
-            echo '```kotlin'
-            sed -n '1,90p' app/src/main/java/helium314/keyboard/latin/utils/MBoardSuggestionEngine.kt || true
+            echo "### 2. INPUTLOGIC handleNonSpecialCharacterEvent / isComposing"
+            echo '```java'
+            grep -nE "needsToLookupSuggestions|mShouldShowSuggestions|handleNonSpecialCharacterEvent|isSuggestionsEnabled" "$IL" | head -n 30 || true
+            LN2=$(grep -n "void handleNonSpecialCharacterEvent(" "$IL" | head -n 1 | cut -d: -f1)
+            if [ -n "$LN2" ]; then sed -n "${LN2},$((LN2+55))p" "$IL"; fi
             echo '```'
 
-            echo "### 5. PREFERENCESSCREEN TOP & PREFERENCE.KT"
-            echo '```kotlin'
-            sed -n '1,70p' app/src/main/java/helium314/keyboard/settings/screens/PreferencesScreen.kt || true
-            echo "--- Preference.kt ---"
-            sed -n '1,60p' app/src/main/java/helium314/keyboard/settings/preferences/Preference.kt || true
+            echo "### 3. INPUTLOGIC commitChosenWord (wordToReplace handling)"
+            echo '```java'
+            LN3=$(grep -n "void commitChosenWord(" "$IL" | head -n 1 | cut -d: -f1)
+            if [ -n "$LN3" ]; then sed -n "${LN3},$((LN3+75))p" "$IL"; fi
+            echo '```'
+
+            echo "### 4. INPUTATTRIBUTES / SETTINGSVALUES needsToLookupSuggestions"
+            echo '```java'
+            grep -rn "needsToLookupSuggestions\|mShouldShowSuggestions" app/src/main/java/helium314/keyboard/latin/settings/ 2>/dev/null | head -n 25 || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
