@@ -1,0 +1,64 @@
+name: Inspect SM-Board v1.2.0 Hooks
+
+on:
+  workflow_dispatch:
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Inspect Translate, Swipe, Backspace, NextWord & Settings hooks
+        run: |
+          {
+            echo "### 1. LAYOUTS & BURMESEWORDS"
+            echo '```'
+            cat app/src/main/assets/layouts/main/myanglish.txt || true
+            echo "--- assets/layouts subfolders ---"
+            ls -la app/src/main/assets/layouts/ || true
+            ls -la app/src/main/assets/layouts/functional/ 2>/dev/null | head -n 15 || true
+            echo "--- BurmeseWords.txt stats ---"
+            wc -l app/src/main/assets/mboard/BurmeseWords.txt || true
+            head -n 15 app/src/main/assets/mboard/BurmeseWords.txt || true
+            echo '```'
+
+            echo "### 2. TRANSLATE ENGINE & HELPER"
+            echo '```kotlin'
+            TE=app/src/main/java/helium314/keyboard/keyboard/SMBoardTranslateEngine.kt
+            sed -n '55,95p' "$TE" || true
+            grep -nE "fun translate|prompt|Gemini|buildPrompt|srcCode|tgtCode" "$TE" | head -n 25 || true
+            echo "--- SMBoardTranslateHelper pair UI ---"
+            TH=app/src/main/java/helium314/keyboard/keyboard/SMBoardTranslateHelper.kt
+            grep -nE "PAIRS|activePair|pair|Myanglish|translate" "$TH" | head -n 20 || true
+            echo '```'
+
+            echo "### 3. INPUTLOGIC (BACKSPACE & SWIPE/BATCH)"
+            echo '```java'
+            IL=app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java
+            grep -nE "handleBackspaceEvent|onUpdateTailBatchInputCompleted|onEndBatchInput|revertCommit|TAIL_BATCH|UPDATE_BATCH|isBatchMode" "$IL" | head -n 30 || true
+            echo "--- handleBackspaceEvent ---"
+            LN_BS=$(grep -n "void handleBackspaceEvent(" "$IL" | head -n 1 | cut -d: -f1)
+            if [ -n "$LN_BS" ]; then sed -n "${LN_BS},$((LN_BS+42))p" "$IL"; fi
+            echo "--- onUpdateTailBatchInputCompleted ---"
+            LN_BT=$(grep -n "void onUpdateTailBatchInputCompleted(" "$IL" | head -n 1 | cut -d: -f1)
+            if [ -n "$LN_BT" ]; then sed -n "${LN_BT},$((LN_BT+35))p" "$IL"; fi
+            echo '```'
+
+            echo "### 4. MBOARDSUGGESTIONENGINE (NEXT WORD)"
+            echo '```kotlin'
+            MSE=app/src/main/java/helium314/keyboard/latin/utils/MBoardSuggestionEngine.kt
+            grep -n "fun " "$MSE" || true
+            LN_NW=$(grep -n "fun suggestBurmeseNextWords" "$MSE" | head -n 1 | cut -d: -f1)
+            if [ -n "$LN_NW" ]; then sed -n "${LN_NW},$((LN_NW+35))p" "$MSE"; fi
+            echo '```'
+
+            echo "### 5. PREFERENCESSCREEN & SETTINGS UI COMPONENTS"
+            echo '```kotlin'
+            sed -n '120,165p' app/src/main/java/helium314/keyboard/settings/screens/PreferencesScreen.kt || true
+            echo "--- settings/preferences files ---"
+            ls app/src/main/java/helium314/keyboard/settings/preferences/ 2>/dev/null || true
+            echo "--- KeyboardParser punctuation / bottom row ---"
+            grep -rn "myanglish\|myanmar_gboard\|period\|comma" app/src/main/java/helium314/keyboard/keyboard/internal/keyboard_parser/ 2>/dev/null | head -n 20 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
