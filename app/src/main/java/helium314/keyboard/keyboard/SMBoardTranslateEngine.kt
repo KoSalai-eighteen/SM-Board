@@ -67,6 +67,7 @@ object SMBoardTranslateEngine {
         TranslatePair("th_my", "th", "my", "TH → MY", "ထိုင်း → မြန်မာ", "Thai", "Burmese"),
         TranslatePair("en_my", "en", "my", "EN → MY", "English → မြန်မာ", "English", "Burmese"),
         TranslatePair("my_zh", "my", "zh-CN", "MY → 中文", "မြန်မာ → တရုတ်", "Burmese", "Simplified Chinese"),
+        TranslatePair("myanglish_my", "my-Latn", "my", "abc → မြန်မာ", "Myanglish → မြန်မာ (AI)", "Romanized Burmese (Myanglish)", "Burmese Unicode"),
     )
 
     private const val RATE = 16000
@@ -97,6 +98,7 @@ object SMBoardTranslateEngine {
         "th_my" -> pairById("my_th")
         "my_en" -> pairById("en_my")
         "en_my" -> pairById("my_en")
+        "myanglish_my" -> pairById("myanglish_my")
         else -> pairById("my_th")
     }
 
@@ -154,7 +156,20 @@ object SMBoardTranslateEngine {
         busy.set(true)
         exec.execute {
             try {
-                val res = if (eng == ENGINE_GEMINI && apiKey.isNotEmpty()) {
+                val res = if (srcCode == "my-Latn") {
+                    if (eng == ENGINE_GEMINI && apiKey.isNotEmpty()) {
+                        try {
+                            val out = callGeminiText(apiKey, model, clean, srcNameEn, tgtNameEn, tgtCode, tone)
+                            TranslateResult(clean, out, tgtCode, "AI")
+                        } catch (_: Throwable) {
+                            val out = helium314.keyboard.latin.suggestions.SMBoardMyanglishEngine.convertSentence(app, clean)
+                            TranslateResult(clean, out, tgtCode, "Offline")
+                        }
+                    } else {
+                        val out = helium314.keyboard.latin.suggestions.SMBoardMyanglishEngine.convertSentence(app, clean)
+                        TranslateResult(clean, out, tgtCode, "Offline")
+                    }
+                } else if (eng == ENGINE_GEMINI && apiKey.isNotEmpty()) {
                     try {
                         val out = callGeminiText(apiKey, model, clean, srcNameEn, tgtNameEn, tgtCode, tone)
                         TranslateResult(clean, out, tgtCode, "AI")
@@ -444,9 +459,14 @@ object SMBoardTranslateEngine {
         tgtCode: String,
         tone: String,
     ): String {
-        val prompt = "Translate the following $srcNameEn text into $tgtNameEn. " +
-            toneInstruction(tgtCode, tone) + " " +
-            "Return ONLY the translated text with no quotes, explanation, or markdown.\n\n$text"
+        val prompt = if (srcNameEn.contains("Myanglish")) {
+            "Convert the following Romanized Burmese (Myanglish / informal Myanmar chat slang written in English letters) into natural, accurate Burmese Unicode script. " +
+                "Preserve the exact meaning and casual/polite tone. Return ONLY the Burmese Unicode text with no quotes, explanation, or markdown.\n\n$text"
+        } else {
+            "Translate the following $srcNameEn text into $tgtNameEn. " +
+                toneInstruction(tgtCode, tone) + " " +
+                "Return ONLY the translated text with no quotes, explanation, or markdown.\n\n$text"
+        }
         val parts = JSONArray().put(JSONObject().put("text", prompt))
         val out = postGemini(apiKey, model, parts, wantJson = false).trim()
         if (out.isEmpty()) throw IllegalStateException("Gemini ပြန်စာ အလွတ်ဖြစ်နေပါသည်")

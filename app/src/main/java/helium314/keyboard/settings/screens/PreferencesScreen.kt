@@ -2,6 +2,31 @@
 package helium314.keyboard.settings.screens
 
 import android.content.Context
+import android.widget.Toast
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import helium314.keyboard.latin.suggestions.SMBoardMyanglishEngine
+import helium314.keyboard.settings.preferences.Preference
 import android.media.AudioManager
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -66,6 +91,8 @@ fun PreferencesScreen(
         Settings.PREF_IPHONE_BOTTOM_BAR,
         Settings.PREF_MYANMAR_4ROW,
         Settings.PREF_MYANGLISH_SPACE_CONVERT,
+        Settings.PREF_MYANGLISH_CUSTOM,
+        Settings.PREF_MYANGLISH_RESET,
         Settings.PREF_SHOW_NUMBER_ROW,
         if (SubtypeSettings.getEnabledSubtypes(true).any { it.locale().language in localesWithLocalizedNumberRow })
             Settings.PREF_LOCALIZED_NUMBER_ROW else null,
@@ -139,6 +166,112 @@ fun createPreferencesSettings(context: Context) = listOf(
     },
     Setting(context, Settings.PREF_MYANGLISH_SPACE_CONVERT, R.string.smboard_myanglish_space_convert, R.string.smboard_myanglish_space_convert_summary) {
         SwitchPreference(it, Defaults.PREF_MYANGLISH_SPACE_CONVERT)
+    },
+    Setting(context, Settings.PREF_MYANGLISH_CUSTOM, R.string.smboard_myanglish_custom, R.string.smboard_myanglish_custom_summary) {
+        val ctx = LocalContext.current
+        var showDialog by remember { mutableStateOf(false) }
+        var shortcuts by remember { mutableStateOf(SMBoardMyanglishEngine.getCustomShortcuts(ctx)) }
+        Preference(
+            name = stringResource(R.string.smboard_myanglish_custom),
+            description = "${stringResource(R.string.smboard_myanglish_custom_summary)} (${shortcuts.size})",
+            onClick = {
+                shortcuts = SMBoardMyanglishEngine.getCustomShortcuts(ctx)
+                showDialog = true
+            }
+        )
+        if (showDialog) {
+            var keyInput by remember { mutableStateOf("") }
+            var valInput by remember { mutableStateOf("") }
+            AlertDialog(
+                onDismissRequest = { showDialog = false },
+                title = { Text(stringResource(R.string.smboard_myanglish_custom)) },
+                text = {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = keyInput,
+                            onValueChange = { keyInput = it },
+                            label = { Text("Myanglish (e.g. mgb)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        OutlinedTextField(
+                            value = valInput,
+                            onValueChange = { valInput = it },
+                            label = { Text("မြန်မာစာ (e.g. မင်္ဂလာပါ)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        TextButton(
+                            onClick = {
+                                if (SMBoardMyanglishEngine.addCustomShortcut(ctx, keyInput, valInput)) {
+                                    keyInput = ""
+                                    valInput = ""
+                                    shortcuts = SMBoardMyanglishEngine.getCustomShortcuts(ctx)
+                                }
+                            }
+                        ) { Text("+ Add Shortcut") }
+                        if (shortcuts.isNotEmpty()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 180.dp)
+                                    .verticalScroll(rememberScrollState())
+                            ) {
+                                shortcuts.forEach { (k, v) ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("$k → $v")
+                                        TextButton(onClick = {
+                                            SMBoardMyanglishEngine.removeCustomShortcut(ctx, k)
+                                            shortcuts = SMBoardMyanglishEngine.getCustomShortcuts(ctx)
+                                        }) { Text("✕") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showDialog = false }) { Text("Done") }
+                }
+            )
+        }
+    },
+    Setting(context, Settings.PREF_MYANGLISH_RESET, R.string.smboard_myanglish_reset, R.string.smboard_myanglish_reset_summary) {
+        val ctx = LocalContext.current
+        var showConfirm by remember { mutableStateOf(false) }
+        var learnedCount by remember { mutableIntStateOf(SMBoardMyanglishEngine.getLearnedCount(ctx)) }
+        Preference(
+            name = stringResource(R.string.smboard_myanglish_reset),
+            description = "${stringResource(R.string.smboard_myanglish_reset_summary)} ($learnedCount saved)",
+            onClick = {
+                learnedCount = SMBoardMyanglishEngine.getLearnedCount(ctx)
+                showConfirm = true
+            }
+        )
+        if (showConfirm) {
+            AlertDialog(
+                onDismissRequest = { showConfirm = false },
+                title = { Text(stringResource(R.string.smboard_myanglish_reset)) },
+                text = { Text("မှတ်သားထားသော Myanglish စာလုံး ($learnedCount) ခုကို ဖျက်ရှင်းမည်လား? (Custom Shortcuts များ မပျောက်ပါ)") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        SMBoardMyanglishEngine.clearUserLearning(ctx)
+                        learnedCount = 0
+                        showConfirm = false
+                        Toast.makeText(ctx, "Myanglish learning ရှင်းပြီးပါပြီ", Toast.LENGTH_SHORT).show()
+                    }) { Text("Reset") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showConfirm = false }) { Text("Cancel") }
+                }
+            )
+        }
     },
     Setting(context, Settings.PREF_SHOW_NUMBER_ROW, R.string.number_row, R.string.number_row_summary) {
         SwitchPreference(it, Defaults.PREF_SHOW_NUMBER_ROW) { KeyboardSwitcher.getInstance().setThemeNeedsReload() }

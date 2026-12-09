@@ -50,6 +50,14 @@ class LocaleKeyboardInfos(dataStream: InputStream?, locale: Locale) {
 
     init {
         readStream(dataStream, false, true)
+        if (locale.language == "my" && (locale.script.equals("Latn", ignoreCase = true) || locale.country.equals("ZZ", ignoreCase = true))) {
+            labelComma = "၊"
+            labelPeriod = "။"
+            popupKeys["၊"] = mutableListOf(",", "?", "!", ";", ":")
+            popupKeys["။"] = mutableListOf(".", "?", "!", "…", "၊")
+            popupKeys[","] = mutableListOf("၊", "?", "!")
+            popupKeys["."] = mutableListOf("။", "?", "!", "…")
+        }
         // set default quote popupKeys if necessary
         // should this also be done with punctuation popupKeys?
         // todo: those defaults should not be in here

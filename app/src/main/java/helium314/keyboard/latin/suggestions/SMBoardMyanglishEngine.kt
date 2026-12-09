@@ -4,20 +4,37 @@ import android.content.Context
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
+/**
+ * SM-Board v1.2.0 Pro Offline Myanglish Engine:
+ * 1. User Custom Shortcuts (highest priority, editable in Settings)
+ * 2. User Learning (per-word & bigram frequency, resettable in Settings)
+ * 3. Curated Chat/Slang Dictionary (assets/smboard/myanglish_dict.tsv)
+ * 4. 41,000+ Official Burmese Word Reverse Index (assets/smboard/myanglish_auto.tsv)
+ * 5. Compound DP Segmenter + Phonetic Transliterator
+ * 6. 150+ Conversational Burmese Next-Word Predictions + User Burmese Bigrams
+ */
 object SMBoardMyanglishEngine {
 
     private const val PREF_USER = "smboard_myanglish_user"
-    private const val MAX_USER_ENTRIES = 1200
+    private const val PREF_CUSTOM = "smboard_myanglish_custom"
+    private const val MAX_USER_ENTRIES = 1600
 
     @Volatile private var loaded = false
+    @Volatile private var autoLoaded = false
     @Volatile private var burmeseLoaded = false
 
-    private val dict = HashMap<String, List<String>>(1024)
-    private val sortedKeys = ArrayList<String>(1024)
+    private val dict = HashMap<String, List<String>>(2048)
+    private val sortedKeys = ArrayList<String>(2048)
+    private val autoDict = HashMap<String, List<String>>(65536)
+    private val autoSortedKeys = ArrayList<String>(65536)
+
+    private val customShortcuts = ConcurrentHashMap<String, String>()
     private val userWordPrefs = ConcurrentHashMap<String, MutableMap<String, Int>>()
     private val userBigramPrefs = ConcurrentHashMap<String, MutableMap<String, Int>>()
+    private val userBurmeseNextPrefs = ConcurrentHashMap<String, MutableMap<String, Int>>()
     private val realBurmeseWords = HashSet<String>(65536)
 
+    // Contextual Myanglish bigrams: prevBurmese -> (myanglishKey -> preferredBurmese)
     private val contextBigrams: Map<String, Map<String, String>> = mapOf(
         "ဘာ" to mapOf("lote" to "လုပ်", "loke" to "လုပ်", "phyit" to "ဖြစ်", "sarr" to "စား", "sar" to "စား", "lo" to "လို့", "loe" to "လို့", "pyaw" to "ပြော", "bar" to "ဘာ"),
         "လုပ်" to mapOf("nay" to "နေ", "ne" to "နေ", "nae" to "နေ", "tal" to "တယ်", "tl" to "တယ်", "mal" to "မယ်", "ml" to "မယ်", "par" to "ပါ", "p" to "ပြီး", "pee" to "ပြီး", "pyee" to "ပြီး"),
@@ -43,6 +60,112 @@ object SMBoardMyanglishEngine {
         "နား" to mapOf("lae" to "လည်", "lel" to "လည်", "lay" to "လည်", "htaung" to "ထောင်", "yat" to "ရက်"),
         "ဖုန်း" to mapOf("set" to "ဆက်", "pyaw" to "ပြော", "khaw" to "ခေါ်"),
         "တစ်" to mapOf("khu" to "ခု", "yauk" to "ယောက်", "khar" to "ခါ", "yat" to "ရက်", "la" to "လ", "hnit" to "နှစ်"),
+    )
+
+    // Rich everyday Burmese Next-Word Predictions (works in Dedicated Myanglish, Toggle & Myanmar layout)
+    private val burmeseNextWordMap: Map<String, List<String>> = mapOf(
+        "မင်္ဂလာပါ" to listOf("နေကောင်းလား", "အဆင်ပြေလား", "ဘာလုပ်နေလဲ"),
+        "မင်္ဂလာ" to listOf("ပါ", "နံနက်ခင်းပါ"),
+        "နေကောင်း" to listOf("လား", "ပါတယ်", "တယ်"),
+        "နေကောင်းလား" to listOf("ဘာလုပ်နေလဲ", "အဆင်ပြေလား", "စားပြီးပြီလား"),
+        "နေကောင်းပါတယ်" to listOf("ကျေးဇူးပါ", "အဆင်ပြေပါတယ်"),
+        "အဆင်" to listOf("ပြေလား", "ပြေတယ်", "ပြေပါတယ်"),
+        "အဆင်ပြေ" to listOf("လား", "တယ်", "ပါတယ်", "မလား"),
+        "အဆင်ပြေလား" to listOf("ဘာလုပ်နေလဲ", "အလုပ်အဆင်ပြေလား"),
+        "ဘာ" to listOf("လုပ်နေလဲ", "ဖြစ်လို့လဲ", "စားပြီးပြီလား", "လို့လဲ", "စားမလဲ"),
+        "ဘာလုပ်" to listOf("နေလဲ", "မလဲ", "နေတာလဲ"),
+        "ဘာလုပ်နေ" to listOf("လဲ", "တာလဲ"),
+        "ဘာဖြစ်" to listOf("လို့လဲ", "လဲ", "သွားလဲ"),
+        "ဘယ်" to listOf("သွားမလဲ", "မှာလဲ", "လောက်လဲ", "သူလဲ", "လိုလဲ", "တော့လဲ"),
+        "ဘယ်သွား" to listOf("မလဲ", "နေလဲ", "တာလဲ"),
+        "ဘယ်မှာ" to listOf("လဲ", "နေလဲ", "ရှိလဲ"),
+        "ဘယ်လောက်" to listOf("လဲ", "ကျလဲ", "ကြာမလဲ"),
+        "ဘယ်လို" to listOf("လဲ", "လုပ်မလဲ", "နေလဲ"),
+        "စား" to listOf("ပြီးပြီလား", "ပြီးပြီ", "ကောင်းတယ်", "မယ်", "နေတယ်"),
+        "စားပြီး" to listOf("ပြီလား", "ပြီ"),
+        "ထမင်း" to listOf("စားပြီးပြီလား", "စားပြီးပြီ", "စားမယ်", "ချက်နေတယ်"),
+        "ဗိုက်" to listOf("ဆာတယ်", "ဆာနေပြီ", "ပြည့်ပြီ"),
+        "ကျေးဇူး" to listOf("ပါ", "တင်ပါတယ်", "အများကြီးတင်ပါတယ်"),
+        "ကျေးဇူးတင်" to listOf("ပါတယ်"),
+        "ဟုတ်" to listOf("တယ်", "ပါတယ်", "ကဲ့", "လား"),
+        "ဟုတ်ကဲ့" to listOf("ကျေးဇူးပါ", "ပါ", "နားလည်ပါပြီ"),
+        "မဟုတ်" to listOf("ဘူး", "ပါဘူး"),
+        "မ" to listOf("သိဘူး", "ရှိဘူး", "ရဘူး", "ဟုတ်ဘူး", "ကောင်းဘူး", "အားဘူး"),
+        "မသိ" to listOf("ဘူး", "ပါဘူး", "သေးဘူး"),
+        "မရှိ" to listOf("ဘူး", "ပါဘူး", "တော့ဘူး"),
+        "မရ" to listOf("ဘူး", "ပါဘူး", "သေးဘူး"),
+        "ရ" to listOf("တယ်", "ပါတယ်", "မလား", "ပြီ"),
+        "သိ" to listOf("တယ်", "ပါတယ်", "လား", "ပြီ"),
+        "ရှိ" to listOf("တယ်", "ပါတယ်", "လား", "သေးလား"),
+        "ကောင်း" to listOf("တယ်", "ပါတယ်", "လား", "ကောင်းနေ"),
+        "လုပ်" to listOf("နေတယ်", "နေလဲ", "မယ်", "ပြီးပြီ", "ပါ", "ကြည့်"),
+        "နေ" to listOf("တယ်", "လဲ", "ကောင်းလား", "ပြီ", "ပါတယ်"),
+        "သွား" to listOf("မယ်", "တော့မယ်", "ပြီ", "နေပြီ", "လိုက်မယ်", "ချင်တယ်"),
+        "ပြန်" to listOf("လာပြီ", "သွားပြီ", "တော့မယ်", "တွေ့မယ်", "ပြောမယ်", "ရောက်ပြီ"),
+        "ရောက်" to listOf("ပြီ", "ပြီလား", "နေပြီ", "တော့မယ်"),
+        "လာ" to listOf("ပြီ", "မယ်", "နေပြီ", "ပါ", "ခဲ့"),
+        "အိပ်" to listOf("တော့မယ်", "နေပြီလား", "ပျော်နေပြီ", "ကောင်းလား"),
+        "ခဏ" to listOf("လေး", "စောင့်ပါ", "နေဦး", "နားမယ်"),
+        "ခဏလေး" to listOf("စောင့်ပါ", "နော်", "ပါ"),
+        "အခု" to listOf("ဘယ်မှာလဲ", "ဘာလုပ်နေလဲ", "ပဲ", "လာနေပြီ", "ပြီးပြီ"),
+        "ဒီနေ့" to listOf("အလုပ်ဆင်းလား", "ပိတ်ရက်လား", "ဘာလုပ်မလဲ", "အဆင်ပြေလား"),
+        "မနက်ဖြန်" to listOf("တွေ့မယ်", "ပြန်တွေ့မယ်", "အလုပ်ဆင်းမယ်", "ပိတ်ရက်"),
+        "မနေ့က" to listOf("ဘာဖြစ်လဲ", "အလုပ်များတယ်"),
+        "ညနေ" to listOf("တွေ့မယ်", "ပြန်မယ်", "ကျရင်"),
+        "နောက်မှ" to listOf("ပြန်ခေါ်မယ်", "ပြန်တွေ့မယ်", "ပြောမယ်"),
+        "အလုပ်" to listOf("ဆင်းနေလား", "ပိတ်လား", "များတယ်", "အဆင်ပြေလား", "ပြီးပြီ"),
+        "အလုပ်ဆင်း" to listOf("နေတယ်", "ပြီ", "မယ်", "လား"),
+        "အိုတီ" to listOf("ရှိလား", "ဆင်းမယ်", "ရှိတယ်", "မရှိဘူး"),
+        "စက်ရုံ" to listOf("မှာ", "ရောက်ပြီ", "ပိတ်တယ်"),
+        "လစာ" to listOf("ထုတ်ပြီ", "ရောက်ပြီ", "ထုတ်မယ်"),
+        "ပိုက်ဆံ" to listOf("လွှဲပြီးပြီ", "ရှိလား", "ပို့ပေးမယ်"),
+        "ဖုန်း" to listOf("ဆက်မယ်", "ဆက်လိုက်", "ကိုင်ပါ", "အားကုန်နေပြီ"),
+        "စိတ်" to listOf("မပူနဲ့", "ချ", "ဆိုးနေလား", "ကောင်းတယ်", "ညစ်တယ်"),
+        "စိတ်မပူ" to listOf("နဲ့", "ပါနဲ့"),
+        "သတိ" to listOf("ရတယ်", "ထားပါ", "ရနေတယ်"),
+        "နား" to listOf("လည်တယ်", "မလည်ဘူး", "ထောင်ပါ", "ရက်"),
+        "နားလည်" to listOf("တယ်", "ပါပြီ", "လား"),
+        "ဂရု" to listOf("စိုက်ပါ", "စိုက်နော်"),
+        "ကျွန်တော်" to listOf("လည်း", "က", "တို့", "အခု", "မသိဘူး"),
+        "ကျွန်မ" to listOf("လည်း", "က", "တို့", "အခု"),
+        "ငါ" to listOf("လည်း", "က", "တို့", "မသိဘူး", "သွားတော့မယ်"),
+        "မင်း" to listOf("ဘာလုပ်နေလဲ", "ဘယ်မှာလဲ", "အဆင်ပြေလား"),
+        "သူ" to listOf("တို့", "က", "လည်း", "ပြောတယ်"),
+        "ကိုကြီး" to listOf("နေကောင်းလား", "ဘာလုပ်နေလဲ", "အဆင်ပြေလား"),
+        "ညီလေး" to listOf("နေကောင်းလား", "ဘာလုပ်နေလဲ", "စားပြီးပြီလား"),
+        "အမေ" to listOf("နေကောင်းလား", "စားပြီးပြီလား"),
+        "အဖေ" to listOf("နေကောင်းလား", "စားပြီးပြီလား"),
+        "သူငယ်ချင်း" to listOf("နေကောင်းလား", "ဘာလုပ်နေလဲ"),
+        "ဒါပေမဲ့" to listOf("အဆင်ပြေပါတယ်", "မရဘူး", "ကောင်းတယ်"),
+        "ဒါနဲ့" to listOf("မေးမလို့", "ပြောမလို့", "ဘယ်မှာလဲ"),
+        "အဲ့ဒါ" to listOf("ကြောင့်", "ပေါ့", "လေ", "ဟုတ်တယ်"),
+        "တကယ်" to listOf("လား", "ပြောတာ", "ကောင်းတယ်", "ပါ"),
+        "အရမ်း" to listOf("ကောင်းတယ်", "လှတယ်", "ပင်ပန်းတယ်", "မိုက်တယ်", "ချစ်တယ်"),
+        "တော်တော်" to listOf("ကောင်းတယ်", "လေး", "ပင်ပန်းတယ်"),
+        "နည်းနည်း" to listOf("ပဲ", "လေး", "စောင့်ပါ"),
+        "ပြော" to listOf("ပါ", "ကြည့်", "တယ်", "ပြမယ်", "လိုက်"),
+        "ပေး" to listOf("ပါ", "မယ်", "လိုက်", "ပြီးပြီ"),
+        "ပို့" to listOf("ပေးမယ်", "ပြီးပြီ", "လိုက်မယ်", "ပေးပါ"),
+        "ကြည့်" to listOf("လိုက်", "မယ်", "နေတယ်", "ပါဦး"),
+        "စောင့်" to listOf("နေတယ်", "ပါဦး", "ပေးပါ"),
+        "ဝယ်" to listOf("မယ်", "ပြီးပြီ", "လာမယ်"),
+        "ချစ်" to listOf("တယ်", "ပါတယ်", "စရာလေး"),
+        "လွမ်း" to listOf("တယ်", "နေတယ်", "ပါတယ်"),
+        "ပင်ပန်း" to listOf("တယ်", "နေပြီ", "လား"),
+        "မော" to listOf("တယ်", "နေပြီ", "လား"),
+        "လိုင်း" to listOf("မကောင်းဘူး", "ကောင်းတယ်", "ကျနေတယ်"),
+        "ဘာမှ" to listOf("မဖြစ်ဘူး", "မဟုတ်ဘူး", "မရှိဘူး"),
+        "ပြီး" to listOf("ပြီ", "ပြီလား", "တော့မယ်", "ရင်"),
+        "ပြီးပြီ" to listOf("လား", "နော်", "ဗျ"),
+        "ပြီ" to listOf("လား", "နော်"),
+        "တစ်" to listOf("ခု", "ယောက်", "ခါ", "ရက်", "လ", "နှစ်"),
+        "နှစ်" to listOf("ခု", "ယောက်", "ခါ", "ရက်", "နာရီ"),
+        "သုံး" to listOf("ခု", "ယောက်", "ရက်", "နာရီ"),
+        "မြန်မာ" to listOf("စာ", "နိုင်ငံ", "လို", "ပြည်"),
+        "ထိုင်း" to listOf("စကား", "နိုင်ငံ", "လို", "ဘတ်"),
+        "ရန်ကုန်" to listOf("မှာ", "သွားမယ်", "ပြန်မယ်"),
+        "ဘန်ကောက်" to listOf("မှာ", "သွားမယ်"),
+        "အိုကေ" to listOf("ပါ", "နော်", "ကျေးဇူးပါ"),
     )
 
     private val onsetRules: List<Pair<String, List<String>>> = listOf(
@@ -100,42 +223,70 @@ object SMBoardMyanglishEngine {
     )
 
     fun ensureLoaded(context: Context) {
-        if (loaded) return
-        synchronized(this) {
-            if (loaded) return
-            runCatching {
-                context.assets.open("smboard/myanglish_dict.tsv").bufferedReader().useLines { lines ->
-                    lines.forEach { raw ->
-                        val line = raw.trim()
-                        if (line.isEmpty() || line.startsWith("#")) return@forEach
-                        val tab = line.indexOf('	')
-                        if (tab <= 0) return@forEach
-                        val key = line.substring(0, tab).lowercase(Locale.ROOT)
-                        val vals = line.substring(tab + 1).split('|').filter { it.isNotEmpty() }
-                        if (vals.isNotEmpty()) {
-                            val existing = dict[key]
-                            if (existing == null) {
-                                dict[key] = vals
-                            } else {
-                                val merged = LinkedHashSet<String>(existing.size + vals.size)
-                                merged.addAll(existing)
-                                merged.addAll(vals)
-                                dict[key] = merged.toList()
+        if (!loaded) {
+            synchronized(this) {
+                if (!loaded) {
+                    runCatching {
+                        context.assets.open("smboard/myanglish_dict.tsv").bufferedReader().useLines { lines ->
+                            lines.forEach { raw ->
+                                val line = raw.trim()
+                                if (line.isEmpty() || line.startsWith("#")) return@forEach
+                                val tab = line.indexOf('	')
+                                if (tab <= 0) return@forEach
+                                val key = line.substring(0, tab).lowercase(Locale.ROOT)
+                                val vals = line.substring(tab + 1).split('|').filter { it.isNotEmpty() }
+                                if (vals.isNotEmpty()) {
+                                    val existing = dict[key]
+                                    if (existing == null) dict[key] = vals
+                                    else {
+                                        val merged = LinkedHashSet<String>(existing.size + vals.size)
+                                        merged.addAll(existing)
+                                        merged.addAll(vals)
+                                        dict[key] = merged.toList()
+                                    }
+                                }
                             }
                         }
                     }
+                    sortedKeys.clear()
+                    sortedKeys.addAll(dict.keys)
+                    sortedKeys.sort()
+                    loadUserPrefs(context)
+                    loadCustomShortcuts(context)
+                    loaded = true
                 }
             }
-            sortedKeys.clear()
-            sortedKeys.addAll(dict.keys)
-            sortedKeys.sort()
-            loadUserPrefs(context)
-            loaded = true
         }
-        if (!burmeseLoaded) {
+        if (!autoLoaded || !burmeseLoaded) {
+            val appCtx = context.applicationContext
             Thread {
-                loadBurmeseValidationSet(context.applicationContext)
+                loadAutoIndex(appCtx)
+                loadBurmeseValidationSet(appCtx)
             }.start()
+        }
+    }
+
+    private fun loadAutoIndex(appCtx: Context) {
+        if (autoLoaded) return
+        synchronized(autoDict) {
+            if (autoLoaded) return
+            runCatching {
+                appCtx.assets.open("smboard/myanglish_auto.tsv").bufferedReader().useLines { lines ->
+                    lines.forEach { raw ->
+                        val tab = raw.indexOf('	')
+                        if (tab <= 0) return@forEach
+                        val key = raw.substring(0, tab)
+                        val vals = raw.substring(tab + 1).split('|').filter { it.isNotEmpty() }
+                        if (vals.isNotEmpty()) {
+                            autoDict[key] = vals
+                        }
+                    }
+                }
+                autoSortedKeys.clear()
+                autoSortedKeys.addAll(autoDict.keys)
+                autoSortedKeys.sort()
+            }
+            autoLoaded = true
         }
     }
 
@@ -147,7 +298,7 @@ object SMBoardMyanglishEngine {
                 appCtx.assets.open("mboard/BurmeseWords.txt").bufferedReader().useLines { lines ->
                     lines.forEach { l ->
                         val w = l.trim()
-                        if (w.isNotEmpty() && w.length <= 16) realBurmeseWords.add(w)
+                        if (w.isNotEmpty() && w.length <= 18) realBurmeseWords.add(w)
                     }
                 }
             }
@@ -164,14 +315,78 @@ object SMBoardMyanglishEngine {
                 if (sep <= 0) continue
                 val keyPart = k.substring(0, sep)
                 val wordPart = k.substring(sep + 1)
-                if (keyPart.startsWith("b:")) {
-                    val map = userBigramPrefs.getOrPut(keyPart.substring(2)) { ConcurrentHashMap() }
-                    map[wordPart] = count
-                } else {
-                    val map = userWordPrefs.getOrPut(keyPart) { ConcurrentHashMap() }
-                    map[wordPart] = count
+                when {
+                    keyPart.startsWith("b:") -> {
+                        val map = userBigramPrefs.getOrPut(keyPart.substring(2)) { ConcurrentHashMap() }
+                        map[wordPart] = count
+                    }
+                    keyPart.startsWith("n:") -> {
+                        val map = userBurmeseNextPrefs.getOrPut(keyPart.substring(2)) { ConcurrentHashMap() }
+                        map[wordPart] = count
+                    }
+                    else -> {
+                        val map = userWordPrefs.getOrPut(keyPart) { ConcurrentHashMap() }
+                        map[wordPart] = count
+                    }
                 }
             }
+        }
+    }
+
+    private fun loadCustomShortcuts(context: Context) {
+        runCatching {
+            val sp = context.getSharedPreferences(PREF_CUSTOM, Context.MODE_PRIVATE)
+            customShortcuts.clear()
+            for ((k, v) in sp.all) {
+                val s = (v as? String)?.trim()
+                val nk = normalizeAscii(k)
+                if (nk.isNotEmpty() && !s.isNullOrEmpty()) {
+                    customShortcuts[nk] = s
+                }
+            }
+        }
+    }
+
+    // --- Public Settings Management API ---
+    fun getCustomShortcuts(context: Context): List<Pair<String, String>> {
+        ensureLoaded(context)
+        return customShortcuts.entries.sortedBy { it.key }.map { it.key to it.value }
+    }
+
+    fun addCustomShortcut(context: Context, rawKey: String, burmeseValue: String): Boolean {
+        val k = normalizeAscii(rawKey)
+        val v = burmeseValue.trim()
+        if (k.isEmpty() || v.isEmpty()) return false
+        ensureLoaded(context)
+        customShortcuts[k] = v
+        runCatching {
+            context.getSharedPreferences(PREF_CUSTOM, Context.MODE_PRIVATE)
+                .edit().putString(k, v).apply()
+        }
+        return true
+    }
+
+    fun removeCustomShortcut(context: Context, rawKey: String) {
+        val k = normalizeAscii(rawKey)
+        customShortcuts.remove(k)
+        runCatching {
+            context.getSharedPreferences(PREF_CUSTOM, Context.MODE_PRIVATE)
+                .edit().remove(k).apply()
+        }
+    }
+
+    fun getLearnedCount(context: Context): Int {
+        return runCatching {
+            context.getSharedPreferences(PREF_USER, Context.MODE_PRIVATE).all.size
+        }.getOrDefault(0)
+    }
+
+    fun clearUserLearning(context: Context) {
+        userWordPrefs.clear()
+        userBigramPrefs.clear()
+        userBurmeseNextPrefs.clear()
+        runCatching {
+            context.getSharedPreferences(PREF_USER, Context.MODE_PRIVATE).edit().clear().apply()
         }
     }
 
@@ -186,12 +401,19 @@ object SMBoardMyanglishEngine {
 
         var bKeyFull: String? = null
         var newBCnt = 0
+        var nKeyFull: String? = null
+        var newNCnt = 0
         if (!prevBurmese.isNullOrEmpty()) {
             val bk = "$prevBurmese>$key"
             val bMap = userBigramPrefs.getOrPut(bk) { ConcurrentHashMap() }
             newBCnt = (bMap[chosenBurmese] ?: 0) + 1
             bMap[chosenBurmese] = newBCnt
             bKeyFull = "b:$bk|$chosenBurmese"
+
+            val nMap = userBurmeseNextPrefs.getOrPut(prevBurmese) { ConcurrentHashMap() }
+            newNCnt = (nMap[chosenBurmese] ?: 0) + 1
+            nMap[chosenBurmese] = newNCnt
+            nKeyFull = "n:$prevBurmese|$chosenBurmese"
         }
 
         runCatching {
@@ -201,13 +423,93 @@ object SMBoardMyanglishEngine {
                 val toDrop = sp.all.entries
                     .filter { it.value is Int }
                     .sortedBy { it.value as Int }
-                    .take(200)
+                    .take(250)
                 for (e in toDrop) ed.remove(e.key)
             }
             ed.putInt("$key|$chosenBurmese", newCnt)
             if (bKeyFull != null) ed.putInt(bKeyFull, newBCnt)
+            if (nKeyFull != null) ed.putInt(nKeyFull, newNCnt)
             ed.apply()
         }
+    }
+
+    fun decrementUserSelection(context: Context, rawTyped: String, chosenBurmese: String) {
+        val key = normalizeAscii(rawTyped)
+        if (key.isEmpty() || chosenBurmese.isEmpty()) return
+        val wMap = userWordPrefs[key] ?: return
+        val cur = wMap[chosenBurmese] ?: return
+        val next = (cur - 1).coerceAtLeast(0)
+        if (next == 0) wMap.remove(chosenBurmese) else wMap[chosenBurmese] = next
+        runCatching {
+            val ed = context.getSharedPreferences(PREF_USER, Context.MODE_PRIVATE).edit()
+            if (next == 0) ed.remove("$key|$chosenBurmese") else ed.putInt("$key|$chosenBurmese", next)
+            ed.apply()
+        }
+    }
+
+    fun suggestBurmeseNextWords(context: Context, textBeforeCursor: CharSequence?, maxResults: Int = 5): List<String> {
+        if (textBeforeCursor.isNullOrEmpty() || maxResults <= 0) return emptyList()
+        ensureLoaded(context)
+        var end = textBeforeCursor.length
+        while (end > 0 && textBeforeCursor[end - 1] == ' ') end--
+        if (end == 0) return emptyList()
+        if (!MBoardSuggestionHelper.isBurmeseLetter(textBeforeCursor[end - 1])) return emptyList()
+
+        var start = end
+        while (start > 0 && MBoardSuggestionHelper.isBurmeseLetter(textBeforeCursor[start - 1])) {
+            start--
+            if (end - start >= 18) break
+        }
+        val tail = textBeforeCursor.subSequence(start, end).toString()
+        if (tail.isEmpty()) return emptyList()
+
+        val out = LinkedHashSet<String>(maxResults * 2)
+        // Match longest suffix first (e.g. "ဘာလုပ်နေ" -> "ဘာလုပ်နေ", "လုပ်နေ", "နေ")
+        val len = tail.length
+        for (subLen in minOf(len, 12) downTo 1) {
+            val sub = tail.substring(len - subLen)
+            // User learned Burmese next words first
+            userBurmeseNextPrefs[sub]?.entries
+                ?.sortedByDescending { it.value }
+                ?.forEach { (w, _) ->
+                    if (out.size < maxResults) out.add(w)
+                }
+            // Built-in 150+ conversational Burmese next words
+            burmeseNextWordMap[sub]?.forEach { w ->
+                if (out.size < maxResults) out.add(w)
+            }
+            if (out.size >= maxResults) break
+        }
+        return out.take(maxResults)
+    }
+
+    fun convertSentence(context: Context, text: String): String {
+        ensureLoaded(context)
+        val tokens = text.split(Regex("(?<=\s)|(?=\s)"))
+        val sb = StringBuilder(text.length * 2)
+        var prevMm: String? = null
+        for (tok in tokens) {
+            if (tok.isBlank()) continue
+            // Separate leading/trailing punctuation
+            var s = 0
+            var e = tok.length
+            while (s < e && !tok[s].isLetter()) s++
+            while (e > s && !tok[e - 1].isLetter()) e--
+            val lead = tok.substring(0, s)
+            val core = tok.substring(s, e)
+            val trail = tok.substring(e)
+            sb.append(lead)
+            if (core.isNotEmpty() && core.all { it in 'a'..'z' || it in 'A'..'Z' }) {
+                val conv = suggest(context, core, prevMm, maxResults = 1).firstOrNull() ?: core
+                sb.append(conv)
+                prevMm = conv
+            } else {
+                sb.append(core)
+                if (MBoardSuggestionHelper.containsBurmese(core)) prevMm = core
+            }
+            sb.append(trail)
+        }
+        return sb.toString().ifBlank { text }
     }
 
     fun suggest(context: Context, rawAscii: String, prevBurmese: String?, maxResults: Int = 6): List<String> {
@@ -222,6 +524,10 @@ object SMBoardMyanglishEngine {
             if (prev == null || score > prev) scored[word] = score
         }
 
+        // 0. Custom user shortcut (highest priority)
+        customShortcuts[key]?.let { addScore(it, 12000) }
+
+        // 1. User learned bigram & built-in contextual bigram
         if (!prevBurmese.isNullOrEmpty()) {
             userBigramPrefs["$prevBurmese>$key"]?.forEach { (w, cnt) ->
                 addScore(w, 10000 + cnt.coerceAtMost(500) * 10)
@@ -231,41 +537,54 @@ object SMBoardMyanglishEngine {
             }
         }
 
+        // 2. User learned exact word
         userWordPrefs[key]?.forEach { (w, cnt) ->
             addScore(w, 8000 + cnt.coerceAtMost(500) * 8)
         }
 
-        val exact = dict[key]
-        if (exact != null) {
-            for (i in exact.indices) {
-                addScore(exact[i], 7000 - i * 40)
+        // 3. Curated exact match
+        dict[key]?.forEachIndexed { i, w ->
+            addScore(w, 7200 - i * 40)
+        }
+
+        // 3b. 41,000-word Official Burmese Auto Index exact match
+        if (autoLoaded) {
+            autoDict[key]?.forEachIndexed { i, w ->
+                addScore(w, 6600 - i * 35)
             }
         }
 
+        // 3c. Collapsed double-letter normalization (e.g. "barrr" -> "bar")
         val collapsed = collapseRepeats(key)
         if (collapsed != key) {
-            dict[collapsed]?.forEachIndexed { i, w ->
-                addScore(w, 6400 - i * 40)
+            dict[collapsed]?.forEachIndexed { i, w -> addScore(w, 6400 - i * 40) }
+            if (autoLoaded) {
+                autoDict[collapsed]?.forEachIndexed { i, w -> addScore(w, 5900 - i * 35) }
             }
         }
 
+        // 4. Compound / Multi-word DP segmentation
         if (key.length >= 4) {
-            val segmented = segmentCompound(key, prevBurmese)
-            segmented.forEachIndexed { i, w ->
+            segmentCompound(key, prevBurmese).forEachIndexed { i, w ->
                 addScore(w, 6100 - i * 60)
             }
         }
 
+        // 5. Prefix completions (curated first, then 41k auto index)
         if (key.length >= 2) {
-            val prefixes = findPrefixMatches(key, limit = 5)
-            prefixes.forEachIndexed { i, w ->
-                addScore(w, 5000 - i * 50)
+            findPrefixMatches(sortedKeys, dict, key, limit = 5).forEachIndexed { i, w ->
+                addScore(w, 5200 - i * 50)
+            }
+            if (autoLoaded && key.length >= 3 && scored.size < maxResults) {
+                findPrefixMatches(autoSortedKeys, autoDict, key, limit = 4).forEachIndexed { i, w ->
+                    addScore(w, 4800 - i * 45)
+                }
             }
         }
 
+        // 6. Phonetic rule transliteration fallback
         if (scored.size < maxResults) {
-            val phonetics = transliteratePhonetic(key, maxOut = 6)
-            phonetics.forEachIndexed { i, w ->
+            transliteratePhonetic(key, maxOut = 6).forEachIndexed { i, w ->
                 val inDict = burmeseLoaded && realBurmeseWords.contains(w)
                 val base = if (inDict) 4500 else 3000
                 addScore(w, base - i * 30)
@@ -305,16 +624,16 @@ object SMBoardMyanglishEngine {
         return sb.toString()
     }
 
-    private fun findPrefixMatches(prefix: String, limit: Int): List<String> {
-        val idx = sortedKeys.binarySearch(prefix)
+    private fun findPrefixMatches(keys: List<String>, table: Map<String, List<String>>, prefix: String, limit: Int): List<String> {
+        val idx = keys.binarySearch(prefix)
         var pos = if (idx >= 0) idx else -idx - 1
         val out = LinkedHashSet<String>(limit)
         var scanned = 0
-        while (pos < sortedKeys.size && scanned < 24 && out.size < limit) {
-            val k = sortedKeys[pos]
+        while (pos < keys.size && scanned < 24 && out.size < limit) {
+            val k = keys[pos]
             if (!k.startsWith(prefix)) break
             if (k != prefix) {
-                dict[k]?.firstOrNull()?.let { out.add(it) }
+                table[k]?.firstOrNull()?.let { out.add(it) }
             }
             pos++
             scanned++
@@ -339,13 +658,14 @@ object SMBoardMyanglishEngine {
             for (len in 2..maxLen) {
                 if (i == 0 && len == n) continue
                 val sub = key.substring(i, i + len)
-                val cands = dict[sub] ?: continue
+                val cands = dict[sub] ?: (if (autoLoaded) autoDict[sub] else null) ?: continue
                 val prevW = dpLastWord[i]
                 val chosen = if (prevW != null) {
                     contextBigrams[prevW]?.get(sub) ?: cands[0]
                 } else cands[0]
                 val bigramBonus = if (prevW != null && contextBigrams[prevW]?.get(sub) == chosen) 120 else 0
-                val pieceScore = dpScore[i] + len * 35 + bigramBonus - 25
+                val curBonus = if (dict.containsKey(sub)) 15 else 0
+                val pieceScore = dpScore[i] + len * 35 + bigramBonus + curBonus - 25
                 val nextPos = i + len
                 if (pieceScore > dpScore[nextPos] && dpPieces[i] < 6) {
                     dpScore[nextPos] = pieceScore

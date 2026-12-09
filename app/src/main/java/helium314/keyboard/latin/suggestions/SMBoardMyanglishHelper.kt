@@ -12,10 +12,12 @@ import androidx.core.content.edit
 import androidx.core.graphics.ColorUtils
 import helium314.keyboard.keyboard.Keyboard
 import helium314.keyboard.keyboard.MainKeyboardView
+import helium314.keyboard.latin.InputStyle
 import helium314.keyboard.latin.RichInputMethodSubtype
 import helium314.keyboard.latin.WordComposer
 import helium314.keyboard.latin.common.ColorType
 import helium314.keyboard.latin.common.Colors
+import helium314.keyboard.latin.common.Constants
 import helium314.keyboard.latin.dictionary.Dictionary
 import helium314.keyboard.latin.settings.Defaults
 import helium314.keyboard.latin.settings.Settings
@@ -25,9 +27,20 @@ import java.lang.ref.WeakReference
 
 object SMBoardMyanglishHelper {
 
+    data class UndoResult(val deleteChars: Int, val restoreText: String)
+
+    private data class UndoState(
+        val rawAscii: String,
+        val committedBurmese: String,
+        val trailingSep: String,
+        val timestampMs: Long
+    )
+
     @Volatile private var isSuppressedField: Boolean = false
     @Volatile private var dedicatedPaused: Boolean = false
     @Volatile private var currentSubtypeRef: RichInputMethodSubtype? = null
+    @Volatile private var lastUndo: UndoState? = null
+    @Volatile private var suppressedAsciiOnce: String? = null
     private var toolbarBtnRef: WeakReference<ImageButton>? = null
     private var lastColors: Colors? = null
 
@@ -86,6 +99,8 @@ object SMBoardMyanglishHelper {
     fun onStartInput(context: Context, editorInfo: EditorInfo?, subtype: RichInputMethodSubtype?) {
         currentSubtypeRef = subtype
         isSuppressedField = shouldSuppressForEditor(editorInfo)
+        lastUndo = null
+        suppressedAsciiOnce = null
         if (isActiveForSubtype(context, subtype)) {
             SMBoardMyanglishEngine.ensureLoaded(context)
         }
@@ -95,6 +110,8 @@ object SMBoardMyanglishHelper {
     @JvmStatic
     fun onSubtypeChanged(context: Context, subtype: RichInputMethodSubtype?) {
         currentSubtypeRef = subtype
+        lastUndo = null
+        suppressedAsciiOnce = null
         if (isDedicatedMyanglishSubtype(subtype)) {
             dedicatedPaused = false
             SMBoardMyanglishEngine.ensureLoaded(context)
@@ -239,6 +256,11 @@ object SMBoardMyanglishHelper {
             else -> null
         } ?: return emptyList()
 
+        // Clear undo once user starts typing new letters
+        if (asciiToken != suppressedAsciiOnce) {
+            suppressedAsciiOnce = null
+        }
+
         val prevBurmese = extractPrevBurmeseWord(textBeforeCursor, asciiToken.length)
         val results = SMBoardMyanglishEngine.suggest(context, asciiToken, prevBurmese, maxResults = 6)
         if (results.isEmpty()) return emptyList()
@@ -261,11 +283,130 @@ object SMBoardMyanglishHelper {
         return out
     }
 
+    /**
+     * Builds Burmese Next-Word Predictions in BOTH Dedicated Myanglish & English Toggle Mode.
+     */
+    @JvmStatic
+    fun buildNextWordSuggestions(context: Context, textBeforeCursor: CharSequence?): List<SuggestedWordInfo> {
+        val nextWords = SMBoardMyanglishEngine.suggestBurmeseNextWords(context, textBeforeCursor, maxResults = 5)
+        if (nextWords.isEmpty()) return emptyList()
+        val out = ArrayList<SuggestedWordInfo>(nextWords.size)
+        for (i in nextWords.indices) {
+            out.add(
+                SuggestedWordInfo(
+                    nextWords[i],
+                    "",
+                    SuggestedWordInfo.MAX_SCORE - 15 - i,
+                    SuggestedWordInfo.KIND_PREDICTION,
+                    Dictionary.DICTIONARY_HARDCODED,
+                    SuggestedWordInfo.NOT_AN_INDEX,
+                    SuggestedWordInfo.NOT_A_CONFIDENCE
+                )
+            )
+        }
+        return out
+    }
+
+    /**
+     * Converts Swipe/Glide Latin candidates into Myanglish Burmese suggestions.
+     */
+    @JvmStatic
+    fun augmentBatchSuggestions(
+        context: Context,
+        base: SuggestedWords,
+        keyboard: Keyboard,
+        textBeforeCursor: CharSequence?,
+        inputStyle: InputStyle,
+        sequenceNumber: Int
+    ): SuggestedWords {
+        if (!isActive(context, keyboard) || base.isEmpty()) return base
+        val prevBurmese = extractPrevBurmeseWord(textBeforeCursor, 0)
+        val mmMatches = LinkedHashSet<String>(6)
+        val baseList = base.suggestedWordInfoList
+        val scanCount = minOf(3, baseList.size)
+        for (i in 0 until scanCount) {
+            val latin = baseList[i].word
+            if (!isPureAsciiLetters(latin)) continue
+            val cands = SMBoardMyanglishEngine.suggest(context, latin, prevBurmese, maxResults = 3)
+            for (c in cands) {
+                mmMatches.add(c)
+                if (mmMatches.size >= 5) break
+            }
+            if (mmMatches.size >= 5) break
+        }
+        if (mmMatches.isEmpty()) return base
+
+        val merged = ArrayList<SuggestedWordInfo>(mmMatches.size + 3)
+        var idx = 0
+        for (w in mmMatches) {
+            merged.add(
+                SuggestedWordInfo(
+                    w,
+                    "",
+                    SuggestedWordInfo.MAX_SCORE - 5 - idx,
+                    SuggestedWordInfo.KIND_COMPLETION,
+                    Dictionary.DICTIONARY_HARDCODED,
+                    SuggestedWordInfo.NOT_AN_INDEX,
+                    SuggestedWordInfo.NOT_A_CONFIDENCE
+                )
+            )
+            idx++
+        }
+        // Keep top 2 original Latin swiped candidates so user can still choose English
+        for (i in 0 until minOf(2, baseList.size)) {
+            merged.add(baseList[i])
+        }
+        return SuggestedWords(
+            merged,
+            base.rawSuggestions,
+            merged[0],
+            true,
+            false,
+            false,
+            inputStyle,
+            sequenceNumber
+        )
+    }
+
+    @JvmStatic
+    fun isAutoConvertSeparator(codePoint: Int): Boolean {
+        return codePoint == Constants.CODE_SPACE ||
+            codePoint == ','.code ||
+            codePoint == '.'.code ||
+            codePoint == '?'.code ||
+            codePoint == '!'.code ||
+            codePoint == ':'.code ||
+            codePoint == ';'.code ||
+            codePoint == 0x104A || // ၊
+            codePoint == 0x104B    // ။
+    }
+
+    @JvmStatic
+    fun shouldCommitOnSeparator(
+        context: Context,
+        codePoint: Int,
+        typedWord: String?,
+        textBeforeCursor: CharSequence?,
+        suggestedWords: SuggestedWords?
+    ): Boolean {
+        if (!isSpaceConvertEnabled(context)) return false
+        if (!isAutoConvertSeparator(codePoint)) return false
+        if (!isActiveForSubtype(context, currentSubtypeRef)) return false
+        // If user just pressed Backspace Undo to recover this exact English word, let Space keep English!
+        val currentAscii = when {
+            !typedWord.isNullOrEmpty() && isPureAsciiLetters(typedWord) -> typedWord
+            else -> extractTrailingAsciiWord(textBeforeCursor)
+        }
+        if (currentAscii != null && currentAscii == suppressedAsciiOnce) {
+            suppressedAsciiOnce = null
+            return false
+        }
+        return getTopMyanglishSuggestion(suggestedWords) != null
+    }
+
     @JvmStatic
     fun shouldCommitOnSpace(context: Context, suggestedWords: SuggestedWords?): Boolean {
-        if (!isSpaceConvertEnabled(context)) return false
-        if (!isActiveForSubtype(context, currentSubtypeRef)) return false
-        return getTopMyanglishSuggestion(suggestedWords) != null
+        return shouldCommitOnSeparator(context, Constants.CODE_SPACE, null, null, suggestedWords)
     }
 
     @JvmStatic
@@ -275,11 +416,49 @@ object SMBoardMyanglishHelper {
         for (i in list.indices) {
             val info = list[i]
             if (info.isKindOf(SuggestedWordInfo.KIND_TYPED)) continue
+            if (info.isKindOf(SuggestedWordInfo.KIND_PREDICTION)) continue
             if (MBoardSuggestionHelper.containsBurmese(info.word)) {
                 return info
             }
         }
         return null
+    }
+
+    @JvmStatic
+    fun recordAutoConvertUndo(
+        typedWord: String?,
+        textBeforeCursor: CharSequence?,
+        suggestionInfo: SuggestedWordInfo?,
+        trailingSep: String
+    ) {
+        if (suggestionInfo == null) return
+        val rawAscii = when {
+            !typedWord.isNullOrEmpty() && isPureAsciiLetters(typedWord) -> typedWord
+            !suggestionInfo.wordToReplace.isNullOrEmpty() && isPureAsciiLetters(suggestionInfo.wordToReplace!!) -> suggestionInfo.wordToReplace!!
+            else -> extractTrailingAsciiWord(textBeforeCursor)
+        } ?: return
+        lastUndo = UndoState(
+            rawAscii = rawAscii,
+            committedBurmese = suggestionInfo.word,
+            trailingSep = trailingSep,
+            timestampMs = System.currentTimeMillis()
+        )
+    }
+
+    @JvmStatic
+    fun consumeUndoIfMatching(context: Context, textBeforeCursor: CharSequence?): UndoResult? {
+        val u = lastUndo ?: return null
+        lastUndo = null
+        if (System.currentTimeMillis() - u.timestampMs > 12000L) return null
+        if (textBeforeCursor.isNullOrEmpty()) return null
+        val full = u.committedBurmese + u.trailingSep
+        if (full.isEmpty() || textBeforeCursor.length < full.length) return null
+        val actual = textBeforeCursor.subSequence(textBeforeCursor.length - full.length, textBeforeCursor.length).toString()
+        if (actual != full) return null
+        // Undo the learning boost for the rejected auto-conversion and suppress re-converting once
+        SMBoardMyanglishEngine.decrementUserSelection(context, u.rawAscii, u.committedBurmese)
+        suppressedAsciiOnce = u.rawAscii
+        return UndoResult(deleteChars = full.length, restoreText = u.rawAscii + u.trailingSep)
     }
 
     @JvmStatic
@@ -296,9 +475,11 @@ object SMBoardMyanglishHelper {
             !typedWord.isNullOrEmpty() && isPureAsciiLetters(typedWord) -> typedWord
             !suggestionInfo.wordToReplace.isNullOrEmpty() && isPureAsciiLetters(suggestionInfo.wordToReplace!!) -> suggestionInfo.wordToReplace!!
             else -> extractTrailingAsciiWord(textBeforeCursor)
-        } ?: return
-        val prevBurmese = extractPrevBurmeseWord(textBeforeCursor, ascii.length)
-        SMBoardMyanglishEngine.recordUserSelection(context, ascii, prevBurmese, chosen)
+        }
+        if (ascii != null) {
+            val prevBurmese = extractPrevBurmeseWord(textBeforeCursor, ascii.length)
+            SMBoardMyanglishEngine.recordUserSelection(context, ascii, prevBurmese, chosen)
+        }
     }
 
     private fun isPureAsciiLetters(s: String): Boolean {

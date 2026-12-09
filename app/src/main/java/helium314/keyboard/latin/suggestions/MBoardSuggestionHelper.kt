@@ -39,7 +39,7 @@ object MBoardSuggestionHelper {
     fun shouldBypassNoBigramCheck(keyboard: Keyboard?, textBeforeCursor: CharSequence?): Boolean {
         if (textBeforeCursor.isNullOrEmpty()) return false
         if (keyboard?.mId?.locale?.language == "my") return true
-        if (keyboard != null && SMBoardMyanglishHelper.isDedicatedMyanglishKeyboard(keyboard)) return true
+        if (keyboard != null && (SMBoardMyanglishHelper.isDedicatedMyanglishKeyboard(keyboard) || SMBoardMyanglishHelper.isActiveForSubtype(keyboard.mId.mSubtype?.let { null } ?: return true, null))) return true
         if (isBurmeseLetter(textBeforeCursor[textBeforeCursor.length - 1])) return true
         return MBoardSuggestionEngine.evaluateInlineCalculation(textBeforeCursor) != null
     }
@@ -97,12 +97,18 @@ object MBoardSuggestionHelper {
         val endsWithSpace = lastChar == ' '
         val endsWithMm = isBurmeseLetter(lastChar)
 
-        val myanglishItems = if (!endsWithMm && SMBoardMyanglishHelper.isActive(context, keyboard)) {
+        val myanglishActive = SMBoardMyanglishHelper.isActive(context, keyboard)
+        val myanglishItems = if (myanglishActive) {
             SMBoardMyanglishHelper.buildMyanglishSuggestions(context, wordComposer, keyboard, textBeforeCursor)
         } else emptyList()
 
         if (myanglishItems.isNotEmpty()) {
             wordItems.addAll(myanglishItems)
+        } else if (myanglishActive) {
+            val nextMm = SMBoardMyanglishHelper.buildNextWordSuggestions(context, textBeforeCursor)
+            if (nextMm.isNotEmpty()) {
+                wordItems.addAll(nextMm)
+            }
         } else if (endsWithMm) {
   val matches = MBoardSuggestionEngine.suggestBurmeseForTextBeforeCursor(
       context, textBeforeCursor, maxResults = 6
@@ -129,7 +135,7 @@ object MBoardSuggestionHelper {
         } else if (locale.language == "my" && (endsWithSpace || hasPhantomSpace)) {
   val lastToken = extractLastTokenBeforeSpaces(textBeforeCursor)
   if (lastToken != null) {
-      val nextMm = MBoardSuggestionEngine.suggestBurmeseNextWords(lastToken, maxResults = 3)
+      val nextMm = (SMBoardMyanglishEngine.suggestBurmeseNextWords(context, textBeforeCursor, maxResults = 5) + MBoardSuggestionEngine.suggestBurmeseNextWords(lastToken, maxResults = 3)).distinct().take(5)
       for (i in nextMm.indices) {
           wordItems.add(
               SuggestedWordInfo(

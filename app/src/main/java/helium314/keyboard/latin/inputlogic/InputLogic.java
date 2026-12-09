@@ -1178,15 +1178,24 @@ public final class InputLogic {
                     mConnection.getExpectedSelectionEnd(), true /* clearSuggestionStrip */);
         }
         // isComposingWord() may have changed since we stored wasComposing
-        if (Constants.CODE_SPACE == codePoint && !isInlineEmojiSearchAction()
-                && helium314.keyboard.latin.suggestions.SMBoardMyanglishHelper.shouldCommitOnSpace(mLatinIME, mSuggestedWords)) {
+        if (!isInlineEmojiSearchAction()
+                && helium314.keyboard.latin.suggestions.SMBoardMyanglishHelper.shouldCommitOnSeparator(
+                        mLatinIME, codePoint, mWordComposer.getTypedWord(), mConnection.getTextBeforeCursor(48, 0), mSuggestedWords)) {
             final SuggestedWordInfo smMyanglishTop =
                     helium314.keyboard.latin.suggestions.SMBoardMyanglishHelper.getTopMyanglishSuggestion(mSuggestedWords);
             if (smMyanglishTop != null && (mWordComposer.isComposingWord() || smMyanglishTop.getWordToReplace() != null)) {
+                final CharSequence smBefore = mConnection.getTextBeforeCursor(48, 0);
+                final String smTyped = mWordComposer.getTypedWord();
+                final String smTrailSep = (Constants.CODE_SPACE == codePoint) ? "" : StringUtils.newSingleCodePointString(codePoint);
                 helium314.keyboard.latin.suggestions.SMBoardMyanglishHelper.onPickSuggestion(
-                        mLatinIME, mWordComposer.getTypedWord(), mConnection.getTextBeforeCursor(48, 0), smMyanglishTop);
+                        mLatinIME, smTyped, smBefore, smMyanglishTop);
+                helium314.keyboard.latin.suggestions.SMBoardMyanglishHelper.recordAutoConvertUndo(
+                        smTyped, smBefore, smMyanglishTop, smTrailSep);
                 commitChosenWord(settingsValues, smMyanglishTop.getWord(), smMyanglishTop,
                         LastComposedWord.COMMIT_TYPE_DECIDED_WORD, LastComposedWord.NOT_A_SEPARATOR);
+                if (!smTrailSep.isEmpty()) {
+                    mConnection.commitText(smTrailSep, 1);
+                }
                 mSpaceState = SpaceState.NONE;
                 inputTransaction.setDidAffectContents();
                 inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
@@ -1357,6 +1366,20 @@ public final class InputLogic {
             updateInlineEmojiSearch();
             inputTransaction.setRequiresUpdateSuggestions();
             return;
+        }
+        if (!deleteWord && !event.isKeyRepeat() && !mConnection.hasSelection()) {
+            final helium314.keyboard.latin.suggestions.SMBoardMyanglishHelper.UndoResult smUndo =
+                    helium314.keyboard.latin.suggestions.SMBoardMyanglishHelper.consumeUndoIfMatching(
+                            mLatinIME, mConnection.getTextBeforeCursor(64, 0));
+            if (smUndo != null) {
+                mConnection.beginBatchEdit();
+                mConnection.deleteTextBeforeCursor(smUndo.getDeleteChars());
+                mConnection.commitText(smUndo.getRestoreText(), 1);
+                mConnection.endBatchEdit();
+                inputTransaction.setDidAffectContents();
+                inputTransaction.setRequiresUpdateSuggestions();
+                return;
+            }
         }
         if (mLastComposedWord.canRevertCommit() && sv.mBackspaceRevertsAutocorrect) {
             String lastComposedWord = mLastComposedWord.mTypedWord;
@@ -2324,7 +2347,7 @@ public final class InputLogic {
             return;
         }
         mConnection.beginBatchEdit();
-        if (SpaceState.PHANTOM == mSpaceState) {
+        if (SpaceState.PHANTOM == mSpaceState && !MBoardSuggestionHelper.containsBurmese(batchInputText)) {
             insertAutomaticSpaceIfOptionsAndTextAllow(settingsValues);
             mSpaceState = SpaceState.NONE;
         }
@@ -2333,7 +2356,7 @@ public final class InputLogic {
         setComposingTextInternal(batchInputText, 1);
         mConnection.endBatchEdit();
         // Space state must be updated before calling updateShiftState
-        if (settingsValues.mAutospaceAfterGestureTyping)
+        if (settingsValues.mAutospaceAfterGestureTyping && !MBoardSuggestionHelper.containsBurmese(batchInputText))
             mSpaceState = SpaceState.PHANTOM;
         keyboardSwitcher.updateShiftState(getCurrentAutoCapsState(settingsValues), getCurrentRecapitalizeState());
 
@@ -2588,8 +2611,8 @@ public final class InputLogic {
                     settingsValues.mSettingsValuesForSuggestion,
                     settingsValues.mAutoCorrectEnabled,
                     inputStyle, sequenceNumber);
+            final CharSequence beforeCursor = mConnection.getTextBeforeCursor(64, 0);
             if (inputStyle != InputStyle.UPDATE_BATCH && inputStyle != InputStyle.TAIL_BATCH) {
-                final CharSequence beforeCursor = mConnection.getTextBeforeCursor(64, 0);
                 suggestedWords = MBoardSuggestionHelper.augmentSuggestedWords(
                         mLatinIME,
                         suggestedWords,
@@ -2598,6 +2621,14 @@ public final class InputLogic {
                         beforeCursor,
                         ngramContext,
                         mSpaceState == SpaceState.PHANTOM,
+                        sequenceNumber);
+            } else if (helium314.keyboard.latin.suggestions.SMBoardMyanglishHelper.isActive(mLatinIME, keyboard)) {
+                suggestedWords = helium314.keyboard.latin.suggestions.SMBoardMyanglishHelper.augmentBatchSuggestions(
+                        mLatinIME,
+                        suggestedWords,
+                        keyboard,
+                        beforeCursor,
+                        inputStyle,
                         sequenceNumber);
             }
             callback.onGetSuggestedWords(suggestedWords);

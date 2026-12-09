@@ -1,13 +1,13 @@
-q
-w
-e
-r
-t
-y
-u
-i
-o
-p
+q ၁
+w ၂
+e ၃
+r ၄
+t ၅
+y ၆
+u ၇
+i ၈
+o ၉
+p ၀
 
 a
 s
@@ -17,12 +17,12 @@ g
 h
 j
 k
-l
+l ၊ ။
 
 z
 x
 c
 v
 b
-n
-m
+n ၊
+m ။

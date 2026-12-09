@@ -1340,4 +1340,8 @@ New dictionary:
     <string name="toolbar_key_myanglish">Myanglish (abc→မြန်မာ)</string>
     <string name="smboard_myanglish_space_convert">Myanglish Spacebar convert</string>
     <string name="smboard_myanglish_space_convert_summary">Pressing Space commits top Burmese suggestion while Myanglish is active</string>
+    <string name="smboard_myanglish_custom">Myanglish custom shortcuts</string>
+    <string name="smboard_myanglish_custom_summary">Add or remove your own Myanglish shortcuts (e.g. mgb → မင်္ဂလာပါ)</string>
+    <string name="smboard_myanglish_reset">Reset Myanglish learning</string>
+    <string name="smboard_myanglish_reset_summary">Clear learned Myanglish word preferences (keeps custom shortcuts)</string>
 </resources>
