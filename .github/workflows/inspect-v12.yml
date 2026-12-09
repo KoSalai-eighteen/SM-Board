@@ -9,56 +9,50 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Inspect Translate, Swipe, Backspace, NextWord & Settings hooks
+      - name: Inspect exact code blocks for v1.2.0
         run: |
           {
-            echo "### 1. LAYOUTS & BURMESEWORDS"
+            echo "### 1. LOCALE PUNCTUATION & KEY TEXTS"
             echo '```'
-            cat app/src/main/assets/layouts/main/myanglish.txt || true
-            echo "--- assets/layouts subfolders ---"
-            ls -la app/src/main/assets/layouts/ || true
-            ls -la app/src/main/assets/layouts/functional/ 2>/dev/null | head -n 15 || true
-            echo "--- BurmeseWords.txt stats ---"
-            wc -l app/src/main/assets/mboard/BurmeseWords.txt || true
-            head -n 15 app/src/main/assets/mboard/BurmeseWords.txt || true
+            ls -la app/src/main/assets/language_key_texts/ 2>/dev/null | grep -iE "my|en|th|default" || true
+            cat app/src/main/assets/language_key_texts/my.txt 2>/dev/null || echo "NO_MY_KEY_TEXT"
+            echo "--- LocaleKeyboardInfos.kt (lines 1-60) ---"
+            sed -n '1,60p' app/src/main/java/helium314/keyboard/keyboard/internal/keyboard_parser/LocaleKeyboardInfos.kt || true
             echo '```'
 
-            echo "### 2. TRANSLATE ENGINE & HELPER"
+            echo "### 2. TRANSLATE ENGINE & HELPER (GEMINI + TEXT BUTTON)"
             echo '```kotlin'
             TE=app/src/main/java/helium314/keyboard/keyboard/SMBoardTranslateEngine.kt
-            sed -n '55,95p' "$TE" || true
-            grep -nE "fun translate|prompt|Gemini|buildPrompt|srcCode|tgtCode" "$TE" | head -n 25 || true
-            echo "--- SMBoardTranslateHelper pair UI ---"
-            TH=app/src/main/java/helium314/keyboard/keyboard/SMBoardTranslateHelper.kt
-            grep -nE "PAIRS|activePair|pair|Myanglish|translate" "$TH" | head -n 20 || true
+            sed -n '95,175p' "$TE" || true
+            echo "--- callGeminiText ---"
+            LN_GT=$(grep -n "fun callGeminiText" "$TE" | head -n 1 | cut -d: -f1)
+            if [ -n "$LN_GT" ]; then sed -n "${LN_GT},$((LN_GT+45))p" "$TE"; fi
+            echo "--- SMBoardTranslateHelper text translate (lines 430-505) ---"
+            sed -n '430,505p' app/src/main/java/helium314/keyboard/keyboard/SMBoardTranslateHelper.kt || true
             echo '```'
 
-            echo "### 3. INPUTLOGIC (BACKSPACE & SWIPE/BATCH)"
+            echo "### 3. INPUTLOGIC (BACKSPACE, BATCH & SEPARATOR)"
             echo '```java'
             IL=app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java
-            grep -nE "handleBackspaceEvent|onUpdateTailBatchInputCompleted|onEndBatchInput|revertCommit|TAIL_BATCH|UPDATE_BATCH|isBatchMode" "$IL" | head -n 30 || true
-            echo "--- handleBackspaceEvent ---"
-            LN_BS=$(grep -n "void handleBackspaceEvent(" "$IL" | head -n 1 | cut -d: -f1)
-            if [ -n "$LN_BS" ]; then sed -n "${LN_BS},$((LN_BS+42))p" "$IL"; fi
-            echo "--- onUpdateTailBatchInputCompleted ---"
-            LN_BT=$(grep -n "void onUpdateTailBatchInputCompleted(" "$IL" | head -n 1 | cut -d: -f1)
-            if [ -n "$LN_BT" ]; then sed -n "${LN_BT},$((LN_BT+35))p" "$IL"; fi
+            echo "--- handleSeparatorEvent (lines 1165-1205) ---"
+            sed -n '1165,1205p' "$IL" || true
+            echo "--- handleBackspaceEvent tail (lines 1345-1395) ---"
+            sed -n '1345,1395p' "$IL" || true
+            echo "--- onEndBatchInput (lines 624-655) ---"
+            sed -n '624,655p' "$IL" || true
+            echo "--- performUpdateSuggestionStrip batch check (lines 2560-2605) ---"
+            sed -n '2560,2605p' "$IL" || true
             echo '```'
 
-            echo "### 4. MBOARDSUGGESTIONENGINE (NEXT WORD)"
+            echo "### 4. MBOARDSUGGESTIONENGINE (BURMESE NEXT WORDS)"
             echo '```kotlin'
-            MSE=app/src/main/java/helium314/keyboard/latin/utils/MBoardSuggestionEngine.kt
-            grep -n "fun " "$MSE" || true
-            LN_NW=$(grep -n "fun suggestBurmeseNextWords" "$MSE" | head -n 1 | cut -d: -f1)
-            if [ -n "$LN_NW" ]; then sed -n "${LN_NW},$((LN_NW+35))p" "$MSE"; fi
+            sed -n '1,90p' app/src/main/java/helium314/keyboard/latin/utils/MBoardSuggestionEngine.kt || true
             echo '```'
 
-            echo "### 5. PREFERENCESSCREEN & SETTINGS UI COMPONENTS"
+            echo "### 5. PREFERENCESSCREEN TOP & PREFERENCE.KT"
             echo '```kotlin'
-            sed -n '120,165p' app/src/main/java/helium314/keyboard/settings/screens/PreferencesScreen.kt || true
-            echo "--- settings/preferences files ---"
-            ls app/src/main/java/helium314/keyboard/settings/preferences/ 2>/dev/null || true
-            echo "--- KeyboardParser punctuation / bottom row ---"
-            grep -rn "myanglish\|myanmar_gboard\|period\|comma" app/src/main/java/helium314/keyboard/keyboard/internal/keyboard_parser/ 2>/dev/null | head -n 20 || true
+            sed -n '1,70p' app/src/main/java/helium314/keyboard/settings/screens/PreferencesScreen.kt || true
+            echo "--- Preference.kt ---"
+            sed -n '1,60p' app/src/main/java/helium314/keyboard/settings/preferences/Preference.kt || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
