@@ -1,0 +1,636 @@
+name: Apply SM-Board v1.4.0 (Clean iOS UI & Pill Toggle)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply-v14:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Apply Clean iOS MainSettings UI & iOS Pill Toggle Switch (v1.4.0)
+        run: |
+          python3 - <<'PYEOF'
+          import re, sys, textwrap
+          from pathlib import Path
+
+          # ==================================================================
+          # 1. Replace Material Switch in SwitchPreference.kt with iOS Pill Toggle
+          # ==================================================================
+          sp_path = Path("app/src/main/java/helium314/keyboard/settings/preferences/SwitchPreference.kt")
+          switch_pref_kt = textwrap.dedent("""\
+              // SPDX-License-Identifier: GPL-3.0-only
+              package helium314.keyboard.settings.preferences
+
+              import androidx.compose.animation.animateColorAsState
+              import androidx.compose.animation.core.animateFloatAsState
+              import androidx.compose.animation.core.tween
+              import androidx.compose.foundation.background
+              import androidx.compose.foundation.isSystemInDarkTheme
+              import androidx.compose.foundation.layout.Box
+              import androidx.compose.foundation.layout.height
+              import androidx.compose.foundation.layout.offset
+              import androidx.compose.foundation.layout.padding
+              import androidx.compose.foundation.layout.width
+              import androidx.compose.foundation.selection.toggleable
+              import androidx.compose.foundation.shape.CircleShape
+              import androidx.compose.runtime.Composable
+              import androidx.compose.runtime.collectAsState
+              import androidx.compose.runtime.getValue
+              import androidx.compose.runtime.mutableStateOf
+              import androidx.compose.runtime.saveable.rememberSaveable
+              import androidx.compose.runtime.setValue
+              import androidx.compose.ui.Alignment
+              import androidx.compose.ui.Modifier
+              import androidx.compose.ui.draw.clip
+              import androidx.compose.ui.draw.shadow
+              import androidx.compose.ui.graphics.Color
+              import androidx.compose.ui.platform.LocalContext
+              import androidx.compose.ui.res.stringResource
+              import androidx.compose.ui.semantics.Role
+              import androidx.compose.ui.unit.dp
+              import androidx.core.content.edit
+              import helium314.keyboard.latin.R
+              import helium314.keyboard.latin.common.Links
+              import helium314.keyboard.latin.dictionary.DictionaryInfoUtils
+              import helium314.keyboard.latin.utils.Log
+              import helium314.keyboard.latin.utils.getActivity
+              import helium314.keyboard.latin.utils.htmlToAnnotated
+              import helium314.keyboard.latin.utils.prefs
+              import helium314.keyboard.latin.utils.withHtmlLink
+              import helium314.keyboard.settings.Setting
+              import helium314.keyboard.settings.SettingsActivity
+              import helium314.keyboard.settings.dialogs.InfoDialog
+
+              @Composable
+              fun IosPillSwitch(
+                  checked: Boolean,
+                  onCheckedChange: ((Boolean) -> Unit)?,
+                  modifier: Modifier = Modifier,
+                  enabled: Boolean = true,
+              ) {
+                  val dark = isSystemInDarkTheme()
+                  val trackColor by animateColorAsState(
+                      targetValue = when {
+                          checked -> Color(0xFF34C759)
+                          dark -> Color(0xFF39393D)
+                          else -> Color(0xFFE5E5EA)
+                      },
+                      animationSpec = tween(durationMillis = 180),
+                      label = "iosTrackColor"
+                  )
+                  val progress by animateFloatAsState(
+                      targetValue = if (checked) 1f else 0f,
+                      animationSpec = tween(durationMillis = 180),
+                      label = "iosThumbProgress"
+                  )
+                  val interactiveMod = if (onCheckedChange != null) {
+                      modifier.toggleable(
+                          value = checked,
+                          enabled = enabled,
+                          role = Role.Switch,
+                          onValueChange = onCheckedChange
+                      )
+                  } else {
+                      modifier
+                  }
+                  Box(
+                      modifier = interactiveMod
+                          .width(56.dp)
+                          .height(30.dp)
+                          .clip(CircleShape)
+                          .background(trackColor)
+                          .padding(3.dp),
+                      contentAlignment = Alignment.CenterStart
+                  ) {
+                      Box(
+                          modifier = Modifier
+                              .offset(x = (17f * progress).dp)
+                              .width(33.dp)
+                              .height(24.dp)
+                              .shadow(elevation = 2.dp, shape = CircleShape)
+                              .clip(CircleShape)
+                              .background(Color.White)
+                      )
+                  }
+              }
+
+              @Composable
+              fun SwitchPreference(
+                  setting: Setting,
+                  default: Boolean,
+                  allowCheckedChange: (Boolean) -> Boolean = { true },
+                  onCheckedChange: (Boolean) -> Unit = { }
+              ) {
+                  SwitchPreference(
+                      name = setting.title,
+                      description = setting.description,
+                      key = setting.key,
+                      default = default,
+                      allowCheckedChange = allowCheckedChange,
+                      onCheckedChange = onCheckedChange
+                  )
+              }
+
+              @Composable
+              fun SwitchPreference(
+                  name: String,
+                  modifier: Modifier = Modifier,
+                  key: String,
+                  default: Boolean,
+                  description: String? = null,
+                  allowCheckedChange: (Boolean) -> Boolean = { true },
+                  onCheckedChange: (Boolean) -> Unit = { },
+              ) {
+                  val ctx = LocalContext.current
+                  val prefs = ctx.prefs()
+                  val b = (ctx.getActivity() as? SettingsActivity)?.prefChanged?.collectAsState()
+                  if ((b?.value ?: 0) < 0)
+                      Log.v("irrelevant", "stupid way to trigger recomposition on preference change")
+                  var value = prefs.getBoolean(key, default)
+                  fun switched(newValue: Boolean) {
+                      if (!allowCheckedChange(newValue)) {
+                          value = !newValue
+                          return
+                      }
+                      value = newValue
+                      prefs.edit { putBoolean(key, newValue) }
+                      onCheckedChange(newValue)
+                  }
+                  Preference(
+                      name = name,
+                      onClick = { switched(!value) },
+                      modifier = modifier,
+                      description = description
+                  ) {
+                      IosPillSwitch(
+                          checked = value,
+                          onCheckedChange = null,
+                      )
+                  }
+              }
+
+              @Composable
+              fun SwitchPreferenceWithEmojiDictWarning(setting: Setting, default: Boolean) {
+                  val context = LocalContext.current
+                  var showWarningDialog by rememberSaveable { mutableStateOf(false) }
+                  val hasEmojiDict = DictionaryInfoUtils.getLocalesWithEmojiDicts(context).isNotEmpty()
+                  SwitchPreference(setting, default && hasEmojiDict) { showWarningDialog = it && !hasEmojiDict }
+                  if (showWarningDialog) {
+                      val link = stringResource(R.string.dictionary_link_text).withHtmlLink(
+                          Links.DICTIONARY_URL + Links.DICTIONARY_DOWNLOAD_SUFFIX.replace("raw", "src")
+                              + Links.DICTIONARY_EMOJI_CLDR_SUFFIX
+                      )
+                      val message = stringResource(R.string.emoji_dictionary_required, link)
+                      InfoDialog(message.htmlToAnnotated(), onDismissRequest = { showWarningDialog = false })
+                  }
+              }
+          """)
+          sp_path.write_text(switch_pref_kt, "utf-8")
+          print("OK: SwitchPreference.kt updated with iOS Pill Toggle Switch")
+
+          # ==================================================================
+          # 2. Streamline MainSettingsScreen.kt into Clean Minimalist iOS Layout
+          # ==================================================================
+          ms_path = Path("app/src/main/java/helium314/keyboard/settings/screens/MainSettingsScreen.kt")
+          ms_txt = ms_path.read_text("utf-8")
+
+          m_start = re.search(
+              r'[ \t]*@OptIn\(ExperimentalMaterial3Api::class\)\s*@Composable\s*fun MainSettingsScreen\(',
+              ms_txt
+          )
+          m_end = re.search(
+              r'[ \t]*@Preview\s*@Composable\s*private fun PreviewScreen\(',
+              ms_txt
+          )
+          if not m_start or not m_end or m_end.start() <= m_start.start():
+              sys.exit("PATCH FAILED: Could not locate MainSettingsScreen boundaries in MainSettingsScreen.kt")
+
+          clean_main_screen = textwrap.dedent("""\
+              @OptIn(ExperimentalMaterial3Api::class)
+              @Composable
+              fun MainSettingsScreen(
+                  onClickAbout: () -> Unit,
+                  onClickTextCorrection: () -> Unit,
+                  onClickPreferences: () -> Unit,
+                  onClickToolbar: () -> Unit,
+                  onClickGestureTyping: () -> Unit,
+                  onClickDataGathering: () -> Unit,
+                  onClickAdvanced: () -> Unit,
+                  onClickAppearance: () -> Unit,
+                  onClickLanguage: () -> Unit,
+                  onClickLayouts: () -> Unit,
+                  onClickDictionaries: () -> Unit,
+                  onClickVibrationSound: () -> Unit = {},
+                  onClickBack: () -> Unit = {},
+                  onClickTranslate: () -> Unit = {},
+              ) {
+                  val ctx = LocalContext.current
+                  val prefs = remember(ctx) { ctx.prefs() }
+                  val dark = isSystemInDarkTheme()
+                  val p = remember(dark) { iosPalette(dark) }
+
+                  var prefTick by remember { mutableIntStateOf(0) }
+                  var resumeTick by remember { mutableIntStateOf(0) }
+                  var testText by remember { mutableStateOf("") }
+                  var activeSheet by remember { mutableStateOf<String?>(null) }
+
+                  DisposableEffect(ctx, prefs) {
+                      val owner = ctx as? LifecycleOwner
+                      val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) resumeTick++ }
+                      owner?.lifecycle?.addObserver(obs)
+                      val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> prefTick++ }
+                      prefs.registerOnSharedPreferenceChangeListener(listener)
+                      onDispose {
+                          owner?.lifecycle?.removeObserver(obs)
+                          prefs.unregisterOnSharedPreferenceChangeListener(listener)
+                      }
+                  }
+
+                  val imm = remember(ctx) {
+                      runCatching { ctx.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager }.getOrNull()
+                  }
+                  val isEnabled = remember(resumeTick) {
+                      imm?.let { runCatching { UncachedInputMethodManagerUtils.isThisImeEnabled(ctx, it) }.getOrDefault(true) } ?: true
+                  }
+                  val isCurrent = remember(resumeTick) {
+                      imm?.let { runCatching { UncachedInputMethodManagerUtils.isThisImeCurrent(ctx, it) }.getOrDefault(true) } ?: true
+                  }
+                  val langSummary = remember(resumeTick, prefTick) {
+                      runCatching { SubtypeSettings.getEnabledSubtypes(true).joinToString(" · ") { it.displayName() } }.getOrDefault("")
+                  }
+
+                  Box(
+                      modifier = Modifier
+                          .fillMaxSize()
+                          .background(Brush.verticalGradient(listOf(p.bgTop, p.bgMid, p.bgBot)))
+                          .windowInsetsPadding(WindowInsets.safeDrawing)
+                          .imePadding(),
+                  ) {
+                      Column(modifier = Modifier.fillMaxSize()) {
+                          Column(
+                              modifier = Modifier
+                                  .weight(1f)
+                                  .verticalScroll(rememberScrollState())
+                                  .padding(horizontal = 20.dp),
+                          ) {
+                              // Minimalist iOS Large Title Header
+                              Row(
+                                  modifier = Modifier
+                                      .fillMaxWidth()
+                                      .padding(top = 18.dp, bottom = 18.dp, start = 4.dp, end = 2.dp),
+                                  verticalAlignment = Alignment.CenterVertically,
+                              ) {
+                                  Column(modifier = Modifier.weight(1f)) {
+                                      Text(
+                                          text = "Settings",
+                                          color = p.title,
+                                          fontSize = 32.sp,
+                                          fontWeight = FontWeight.Bold,
+                                          letterSpacing = (-0.6).sp,
+                                      )
+                                      Spacer(Modifier.height(2.dp))
+                                      Text(
+                                          text = "SM-Board · v${BuildConfig.VERSION_NAME}",
+                                          color = p.subtitle,
+                                          fontSize = 13.sp,
+                                      )
+                                  }
+                                  Surface(
+                                      shape = CircleShape,
+                                      color = p.card,
+                                      border = BorderStroke(0.75.dp, p.cardBorder),
+                                      modifier = Modifier
+                                          .size(34.dp)
+                                          .clickable(onClick = onClickBack),
+                                  ) {
+                                      Box(contentAlignment = Alignment.Center) {
+                                          Icon(
+                                              painter = painterResource(R.drawable.ic_close_rounded),
+                                              contentDescription = "Close",
+                                              tint = p.subtitle,
+                                              modifier = Modifier.size(18.dp),
+                                          )
+                                      }
+                                  }
+                              }
+
+                              // Setup Banner (only shown if SM-Board is not enabled or selected)
+                              AnimatedVisibility(visible = !isEnabled || !isCurrent) {
+                                  Surface(
+                                      modifier = Modifier
+                                          .fillMaxWidth()
+                                          .padding(bottom = 16.dp),
+                                      shape = RoundedCornerShape(20.dp),
+                                      color = p.accent.copy(alpha = if (dark) 0.22f else 0.11f),
+                                      border = BorderStroke(1.dp, p.accent.copy(alpha = 0.35f)),
+                                  ) {
+                                      Row(
+                                          modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
+                                          verticalAlignment = Alignment.CenterVertically,
+                                      ) {
+                                          Column(modifier = Modifier.weight(1f)) {
+                                              Text(
+                                                  text = if (!isEnabled) "Enable SM-Board" else "Select SM-Board",
+                                                  color = p.title,
+                                                  fontSize = 15.sp,
+                                                  fontWeight = FontWeight.SemiBold,
+                                              )
+                                              Text(
+                                                  text = if (!isEnabled) "ဖုန်း Settings မှာ ကီးဘုတ်ကို ဖွင့်ပေးပါ" else "လက်ရှိကီးဘုတ်အဖြစ် ရွေးပေးပါ",
+                                                  color = p.subtitle,
+                                                  fontSize = 12.sp,
+                                              )
+                                          }
+                                          Spacer(Modifier.width(10.dp))
+                                          Box(
+                                              modifier = Modifier
+                                                  .clip(RoundedCornerShape(999.dp))
+                                                  .background(p.accent)
+                                                  .clickable {
+                                                      if (!isEnabled) {
+                                                          runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS)) }
+                                                      } else {
+                                                          runCatching { imm?.showInputMethodPicker() }
+                                                      }
+                                                  }
+                                                  .padding(horizontal = 15.dp, vertical = 8.dp),
+                                          ) {
+                                              Text(
+                                                  text = if (!isEnabled) "ဖွင့်မည်" else "ရွေးမည်",
+                                                  color = Color.White,
+                                                  fontSize = 13.sp,
+                                                  fontWeight = FontWeight.SemiBold,
+                                              )
+                                          }
+                                      }
+                                  }
+                              }
+
+                              // Single Clean Minimalist Settings Card
+                              IosFrostedCard(p = p) {
+                                  IosNavRow(
+                                      Color(0xFF007AFF),
+                                      R.drawable.ic_settings_languages,
+                                      "Keyboards & languages",
+                                      langSummary.ifEmpty { "မြန်မာ · Myanglish · English" },
+                                      onClickLanguage,
+                                      p,
+                                  )
+                                  IosInsetDivider(p)
+                                  IosNavRow(
+                                      Color(0xFFAF52DE),
+                                      R.drawable.ic_settings_appearance,
+                                      "Appearance",
+                                      "iOS Liquid Glass နှင့် နောက်ခံအရောင်များ",
+                                      onClickAppearance,
+                                      p,
+                                  )
+                                  IosInsetDivider(p)
+                                  IosNavRow(
+                                      Color(0xFF34C759),
+                                      R.drawable.ic_settings_preferences,
+                                      "Typing & suggestions",
+                                      "Myanglish Shortcuts · Space-convert · 4-row",
+                                      onClickPreferences,
+                                      p,
+                                  )
+                                  IosInsetDivider(p)
+                                  IosNavRow(
+                                      Color(0xFF5856D6),
+                                      R.drawable.ic_settings_gesture,
+                                      "Gesture Typing",
+                                      "လက်ဆွဲစာရိုက်စနစ် (EN · MY · Myanglish)",
+                                      onClickGestureTyping,
+                                      p,
+                                  )
+                                  IosInsetDivider(p)
+                                  IosNavRow(
+                                      Color(0xFFFF9500),
+                                      R.drawable.ic_settings_correction,
+                                      "Text Correction & Layouts",
+                                      "Auto-cap · Secondary layouts · Dictionary",
+                                      { activeSheet = "correction" },
+                                      p,
+                                  )
+                                  IosInsetDivider(p)
+                                  IosNavRow(
+                                      Color(0xFF30B0C7),
+                                      R.drawable.ic_settings_toolbar,
+                                      "Advanced Customization",
+                                      "Toolbar icons · Sound & vibration · Backup",
+                                      { activeSheet = "advanced" },
+                                      p,
+                                  )
+                                  IosInsetDivider(p)
+                                  IosNavRow(
+                                      Color(0xFF8E8E93),
+                                      R.drawable.ic_settings_about,
+                                      "About",
+                                      "SM-Board v${BuildConfig.VERSION_NAME} · 100% Offline & Private",
+                                      onClickAbout,
+                                      p,
+                                  )
+                              }
+
+                              Spacer(Modifier.height(24.dp))
+                          }
+
+                          // Pinned Floating Keyboard Test Bar (just like clean iOS keyboard apps)
+                          Surface(
+                              modifier = Modifier
+                                  .fillMaxWidth()
+                                  .padding(horizontal = 20.dp, vertical = 12.dp),
+                              shape = RoundedCornerShape(24.dp),
+                              color = p.card,
+                              border = BorderStroke(0.8.dp, p.cardBorder),
+                              shadowElevation = if (dark) 0.dp else 4.dp,
+                          ) {
+                              Row(
+                                  modifier = Modifier
+                                      .fillMaxWidth()
+                                      .padding(horizontal = 18.dp, vertical = 14.dp),
+                                  verticalAlignment = Alignment.CenterVertically,
+                              ) {
+                                  BasicTextField(
+                                      value = testText,
+                                      onValueChange = { testText = it },
+                                      textStyle = TextStyle(color = p.title, fontSize = 15.sp),
+                                      cursorBrush = SolidColor(p.accent),
+                                      maxLines = 2,
+                                      modifier = Modifier
+                                          .weight(1f)
+                                          .onFocusChanged { if (it.isFocused) resumeTick++ },
+                                      decorationBox = { inner ->
+                                          if (testText.isEmpty()) {
+                                              Text(
+                                                  text = "Tap to try your keyboard...",
+                                                  color = p.subtitle.copy(alpha = 0.72f),
+                                                  fontSize = 15.sp,
+                                              )
+                                          }
+                                          inner()
+                                      },
+                                  )
+                                  if (testText.isNotEmpty()) {
+                                      Spacer(Modifier.width(8.dp))
+                                      Icon(
+                                          painter = painterResource(R.drawable.ic_close_rounded),
+                                          contentDescription = "Clear",
+                                          tint = p.subtitle,
+                                          modifier = Modifier
+                                              .size(18.dp)
+                                              .clickable { testText = "" },
+                                      )
+                                  }
+                              }
+                          }
+                      }
+                  }
+
+                  if (activeSheet == "correction") {
+                      ModalBottomSheet(
+                          onDismissRequest = { activeSheet = null },
+                          containerColor = if (dark) Color(0xFF141418) else Color(0xFFF2F2F7),
+                          contentColor = p.title,
+                      ) {
+                          Column(
+                              modifier = Modifier
+                                  .fillMaxWidth()
+                                  .padding(start = 18.dp, end = 18.dp, bottom = 28.dp),
+                          ) {
+                              Text(
+                                  text = "Text Correction & Layouts",
+                                  color = p.title,
+                                  fontSize = 18.sp,
+                                  fontWeight = FontWeight.Bold,
+                                  modifier = Modifier.padding(start = 4.dp, bottom = 12.dp),
+                              )
+                              IosFrostedCard(p = p) {
+                                  IosNavRow(
+                                      Color(0xFF34C759),
+                                      R.drawable.ic_settings_correction,
+                                      "Text Correction",
+                                      "Auto-cap နှင့် စာလုံးပေါင်းပြင်စနစ်",
+                                      { activeSheet = null; onClickTextCorrection() },
+                                      p,
+                                  )
+                                  IosInsetDivider(p)
+                                  IosNavRow(
+                                      Color(0xFF30B0C7),
+                                      R.drawable.ic_settings_layout,
+                                      "Secondary Layouts",
+                                      "သင်္ကေတနှင့် ဂဏန်းအပြင်အဆင်",
+                                      { activeSheet = null; onClickLayouts() },
+                                      p,
+                                  )
+                                  IosInsetDivider(p)
+                                  IosNavRow(
+                                      Color(0xFFFF9500),
+                                      R.drawable.ic_dictionary,
+                                      "Personal Dictionary",
+                                      "ကိုယ်ပိုင်စကားလုံးများ ထည့်သွင်းရန်",
+                                      { activeSheet = null; onClickDictionaries() },
+                                      p,
+                                  )
+                              }
+                          }
+                      }
+                  }
+
+                  if (activeSheet == "advanced") {
+                      ModalBottomSheet(
+                          onDismissRequest = { activeSheet = null },
+                          containerColor = if (dark) Color(0xFF141418) else Color(0xFFF2F2F7),
+                          contentColor = p.title,
+                      ) {
+                          Column(
+                              modifier = Modifier
+                                  .fillMaxWidth()
+                                  .padding(start = 18.dp, end = 18.dp, bottom = 28.dp),
+                          ) {
+                              Text(
+                                  text = "Advanced Customization",
+                                  color = p.title,
+                                  fontSize = 18.sp,
+                                  fontWeight = FontWeight.Bold,
+                                  modifier = Modifier.padding(start = 4.dp, bottom = 12.dp),
+                              )
+                              IosFrostedCard(p = p) {
+                                  IosNavRow(
+                                      Color(0xFF5856D6),
+                                      R.drawable.ic_settings_toolbar,
+                                      "Toolbar Icons",
+                                      "Icon ဖိထားပြီး နေရာချိန်းနိုင် · ခလုတ်ထည့်/ဖျောက်ရန်",
+                                      { activeSheet = null; onClickToolbar() },
+                                      p,
+                                  )
+                                  IosInsetDivider(p)
+                                  IosNavRow(
+                                      Color(0xFFFF2D55),
+                                      R.drawable.ic_settings_preferences,
+                                      "Sound & Vibration",
+                                      "iPhone ကီးဘုတ်အသံနှင့် တုန်ခါမှု",
+                                      { activeSheet = null; onClickVibrationSound() },
+                                      p,
+                                  )
+                                  IosInsetDivider(p)
+                                  IosNavRow(
+                                      Color(0xFF636366),
+                                      R.drawable.ic_settings_advanced,
+                                      "Backup & Advanced",
+                                      "ဆက်တင်သိမ်းဆည်းခြင်းနှင့် အဆင့်မြင့်",
+                                      { activeSheet = null; onClickAdvanced() },
+                                      p,
+                                  )
+                              }
+                          }
+                      }
+                  }
+              }
+
+          """)
+          indented_main = "\n".join(("    " + ln if ln.strip() else "") for ln in clean_main_screen.splitlines()) + "\n"
+          ms_txt_new = ms_txt[:m_start.start()] + indented_main + ms_txt[m_end.start():]
+          ms_path.write_text(ms_txt_new, "utf-8")
+          print("OK: MainSettingsScreen.kt streamlined into clean minimalist iOS UI")
+
+          # ==================================================================
+          # 3. Bump versionCode 4700 -> 4800 & versionName 1.3.0 -> 1.4.0
+          # ==================================================================
+          bg_path = Path("app/build.gradle.kts")
+          bg_txt = bg_path.read_text("utf-8")
+          if 'versionName = "1.4.0"' not in bg_txt:
+              if 'versionCode = 4700\n        versionName = "1.3.0"' not in bg_txt:
+                  sys.exit("PATCH FAILED: version 1.3.0 not found in app/build.gradle.kts")
+              bg_txt = bg_txt.replace(
+                  'versionCode = 4700\n        versionName = "1.3.0"',
+                  'versionCode = 4800\n        versionName = "1.4.0"',
+                  1
+              )
+              bg_path.write_text(bg_txt, "utf-8")
+              print("OK: build.gradle.kts bumped to v1.4.0 (4800)")
+
+          print("ALL SM-BOARD v1.4.0 CLEAN IOS UI PATCHES PASSED.")
+          PYEOF
+
+      - name: Commit, push and summarize
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          {
+            echo "### SM-BOARD v1.4.0 CLEAN IOS UI SUMMARY"
+            echo '```'
+            git status --short
+            grep -nE "versionCode|versionName" app/build.gradle.kts
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if ! git diff --cached --quiet; then
+            git commit -m "SM-Board v1.4.0: Clean Minimalist iOS Settings UI & iOS Pill Toggle Switch [skip ci]"
+            git push
+          fi
