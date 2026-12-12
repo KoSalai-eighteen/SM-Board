@@ -1,4 +1,4 @@
-name: Inspect SM-Board v1.7.0 Exact Hooks
+name: Inspect v1.7.0 Math & Numpad
 
 on:
   workflow_dispatch:
@@ -9,32 +9,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Inspect LocaleKeyboardInfos, KeyboardParser numbers, TextKeyData, KeyPreviewChoreographer & SuggestionStripView
+      - name: Inspect MBoardSuggestionEngine math & KeyboardParser heightRescale
         run: |
           {
-            echo "### 1. LOCALEKEYBOARDINFOS & KEYBOARDPARSER NUMBERS"
+            echo "### 1. MBOARDSUGGESTIONENGINE & HELPER (evaluateInlineCalculation)"
             echo '```kotlin'
-            echo "--- LocaleKeyboardInfos.kt (lines 70-125) ---"
-            sed -n '70,125p' app/src/main/java/helium314/keyboard/keyboard/internal/keyboard_parser/LocaleKeyboardInfos.kt || true
-            echo "--- KeyboardParser.kt (lines 310-360) ---"
-            sed -n '310,360p' app/src/main/java/helium314/keyboard/keyboard/internal/keyboard_parser/KeyboardParser.kt || true
-            echo "--- TextKeyData.kt (lines 310-345) ---"
-            sed -n '310,345p' app/src/main/java/helium314/keyboard/keyboard/internal/keyboard_parser/floris/TextKeyData.kt || true
+            grep -n -C 25 "evaluateInlineCalculation" \
+              app/src/main/java/helium314/keyboard/latin/suggestions/MBoardSuggestionEngine.kt \
+              app/src/main/java/helium314/keyboard/latin/suggestions/MBoardSuggestionHelper.kt 2>/dev/null | head -n 140 || true
             echo '```'
 
-            echo "### 2. KEYPREVIEWCHOREOGRAPHER.JAVA"
-            echo '```java'
-            sed -n '1,150p' app/src/main/java/helium314/keyboard/keyboard/internal/KeyPreviewChoreographer.java || true
-            echo '```'
-
-            echo "### 3. SUGGESTIONSTRIPVIEW & INPUTLOGIC SUGGESTIONS HOOK"
+            echo "### 2. KEYBOARDPARSER.KT (lines 60-130)"
             echo '```kotlin'
-            SSV=$(find app/src/main/java -name "SuggestionStripView.*" | head -n 1)
-            echo "FILE: $SSV"
-            if [ -f "$SSV" ]; then
-              grep -n -A 25 "fun setSuggestions(" "$SSV" | head -n 35 || true
-            fi
-            echo "--- InputLogic.java onCodeInput / handleNonSpecialCharacter / getSuggestedWords ---"
-            grep -rn -C 5 "SMBoardMyanglishHelper" app/src/main/java/helium314/keyboard/latin/ 2>/dev/null | head -n 75 || true
+            sed -n '60,130p' app/src/main/java/helium314/keyboard/keyboard/internal/keyboard_parser/KeyboardParser.kt || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
