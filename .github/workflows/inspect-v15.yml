@@ -1,4 +1,4 @@
-name: Inspect Myanmar Digits & Numpad Size (v1.7.0)
+name: Inspect SM-Board v1.7.0
 
 on:
   workflow_dispatch:
@@ -9,30 +9,46 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Inspect Myanmar numbers, symbols, numpad layout & key sizing
+      - name: Inspect Myanmar digits, Numpad sizing, Key Preview Popup & Suggestion hooks
         run: |
           {
-            echo "### 1. LAYOUT ASSETS (numpad, symbols, myanmar)"
+            echo "### 1. ASSETS & LAYOUT FILES"
             echo '```'
-            find app/src/main/assets/layouts -maxdepth 3 | sort || true
+            ls -la app/src/main/assets/ || true
+            find app/src/main/assets/layouts -type f | sort | head -n 60 || true
             echo '```'
 
-            echo "### 2. NUMPAD & SYMBOLS JSON FILES"
-            echo '```json'
-            for f in $(find app/src/main/assets/layouts -iname "*numpad*" -o -iname "*myanmar*" -o -iname "*symbols*.json" | sort | head -n 10); do
-              echo "--- $f ---"
-              cat "$f"
-              echo ""
+            echo "### 2. NUMPAD, SYMBOLS & MYANMAR LOCALE FILES"
+            echo '```'
+            for f in $(find app/src/main/assets -type f \( -iname "*numpad*" -o -iname "symbols*.json" -o -iname "*myanmar*" -o -iname "my.txt" -o -iname "my_*.txt" \) | sort | head -n 10); do
+              if [ -f "$f" ]; then
+                echo "--- $f ---"
+                head -n 80 "$f" || true
+                echo ""
+              fi
             done
             echo '```'
 
-            echo "### 3. MYANMAR LOCALE NUMBERS / MORE KEYS / NUMBER ROW"
+            echo "### 3. NUMPAD FONT SIZE / LOCALE NUMBERS IN CODE"
             echo '```'
-            grep -rn -E '"my"|myanmar|၁|၂|numberRow|number_row|mLocalizedNumbers' app/src/main/java/helium314/keyboard/ app/src/main/assets/ 2>/dev/null | head -n 65 || true
+            grep -rn -E "mKeyLargeLetterSize|FOLLOW_KEY_LARGE_LETTER|numpad_key|localizedNumber|numberRow" app/src/main/java/helium314/keyboard/keyboard/ app/src/main/res/values/ 2>/dev/null | head -n 55 || true
             echo '```'
 
-            echo "### 4. NUMPAD FONT SIZE & HEIGHT IN KEYBOARDVIEW / PARAMS / DIMENS"
+            echo "### 4. KEY PREVIEW POPUP FILES (FOR LIQUID GLASS POPUP)"
             echo '```'
-            grep -rn -i -E "numpad|LABEL_FLAGS_FOLLOW_KEY_LARGE_LETTER_RATIO|mKeyLargeLetterSize|numpad_key" app/src/main/java/helium314/keyboard/keyboard/ app/src/main/res/values/ 2>/dev/null | head -n 65 || true
+            find app/src/main/java -iname "*KeyPreview*" | sort || true
+            KPV=$(find app/src/main/java -name "KeyPreviewView.*" | head -n 1)
+            if [ -f "$KPV" ]; then
+              echo "--- $KPV ---"
+              cat "$KPV"
+            fi
+            echo '```'
+
+            echo "### 5. SMBOARDGLASSHELPER END & SUGGESTIONSTRIP / INPUTLOGIC HOOKS"
+            echo '```'
+            echo "--- SMBoardGlassHelper.kt (lines 250-end) ---"
+            sed -n '250,450p' app/src/main/java/helium314/keyboard/keyboard/SMBoardGlassHelper.kt || true
+            echo "--- SuggestionStripView setSuggestions ---"
+            grep -rn -A 25 "public void setSuggestions(" app/src/main/java/helium314/keyboard/latin/suggestions/SuggestionStripView.java 2>/dev/null | head -n 30 || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
