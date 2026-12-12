@@ -1,4 +1,4 @@
-name: Inspect SM-Board v1.6.0 Final Hooks
+name: Inspect Myanmar Digits & Numpad Size (v1.7.0)
 
 on:
   workflow_dispatch:
@@ -9,33 +9,30 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Inspect Touch/Input Bug, SearchScreen, Clipboard OTP & Text Expansion hooks
+      - name: Inspect Myanmar numbers, symbols, numpad layout & key sizing
         run: |
           {
-            echo "### 1. MAINKEYBOARDVIEW & POINTERTRACKER & LATINIME ONCODEINPUT"
-            echo '```java'
-            echo "--- MainKeyboardView.java onTouchEvent (lines 580-645) ---"
-            sed -n '580,645p' app/src/main/java/helium314/keyboard/keyboard/MainKeyboardView.java || true
-            echo "--- PointerTracker cancelAllPointerTrackers ---"
-            grep -n -C 10 "cancelAllPointerTrackers" app/src/main/java/helium314/keyboard/keyboard/PointerTracker.java || true
-            echo "--- LatinIME.java onCodeInput (first 55 lines) ---"
-            grep -n -A 55 "public void onCodeInput(" app/src/main/java/helium314/keyboard/latin/LatinIME.java | head -n 60 || true
+            echo "### 1. LAYOUT ASSETS (numpad, symbols, myanmar)"
+            echo '```'
+            find app/src/main/assets/layouts -maxdepth 3 | sort || true
             echo '```'
 
-            echo "### 2. SEARCHSCREEN.KT (SUB-SCREEN BASE UI)"
-            echo '```kotlin'
-            cat app/src/main/java/helium314/keyboard/settings/SearchScreen.kt || true
+            echo "### 2. NUMPAD & SYMBOLS JSON FILES"
+            echo '```json'
+            for f in $(find app/src/main/assets/layouts -iname "*numpad*" -o -iname "*myanmar*" -o -iname "*symbols*.json" | sort | head -n 10); do
+              echo "--- $f ---"
+              cat "$f"
+              echo ""
+            done
             echo '```'
 
-            echo "### 3. CLIPBOARDHISTORYMANAGER.KT (lines 100-240)"
-            echo '```kotlin'
-            sed -n '100,240p' app/src/main/java/helium314/keyboard/latin/ClipboardHistoryManager.kt || true
+            echo "### 3. MYANMAR LOCALE NUMBERS / MORE KEYS / NUMBER ROW"
+            echo '```'
+            grep -rn -E '"my"|myanmar|၁|၂|numberRow|number_row|mLocalizedNumbers' app/src/main/java/helium314/keyboard/ app/src/main/assets/ 2>/dev/null | head -n 65 || true
             echo '```'
 
-            echo "### 4. INPUTLOGIC SEPARATOR & PREFERENCESSCREEN SHORTCUTS"
-            echo '```java'
-            sed -n '1180,1235p' app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java || true
-            echo "--- PreferencesScreen Myanglish lines ---"
-            grep -n -C 6 "Myanglish\|shortcut" app/src/main/java/helium314/keyboard/settings/screens/PreferencesScreen.kt | head -n 55 || true
+            echo "### 4. NUMPAD FONT SIZE & HEIGHT IN KEYBOARDVIEW / PARAMS / DIMENS"
+            echo '```'
+            grep -rn -i -E "numpad|LABEL_FLAGS_FOLLOW_KEY_LARGE_LETTER_RATIO|mKeyLargeLetterSize|numpad_key" app/src/main/java/helium314/keyboard/keyboard/ app/src/main/res/values/ 2>/dev/null | head -n 65 || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
