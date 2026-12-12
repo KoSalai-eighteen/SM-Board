@@ -1,0 +1,412 @@
+name: Apply SM-Board v1.7.0
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply-v17:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Apply Myanmar digits, iOS Numpad sizing, Clean Symbols, Quick Math ON/OFF & Liquid Glass Popup ON/OFF (v1.7.0)
+        run: |
+          python3 - <<'PYEOF'
+          import re, sys, textwrap
+          from pathlib import Path
+
+          def must_replace(path_str: str, old: str, new: str, label: str, already_marker: str = None):
+              p = Path(path_str)
+              txt = p.read_text("utf-8")
+              if already_marker and already_marker in txt:
+                  print(f"SKIP (already present): {label}")
+                  return
+              if old not in txt:
+                  sys.exit(f"PATCH FAILED [{label}]: pattern not found in {path_str}\n--- EXPECTED ---\n{old[:350]}")
+              p.write_text(txt.replace(old, new, 1), "utf-8")
+              print(f"OK: {label}")
+
+          # ==================================================================
+          # 1. MYANMAR DIGITS (၁-၀) IN LOCALE_KEY_TEXTS/MY.TXT
+          # ==================================================================
+          my_txt_path = Path("app/src/main/assets/locale_key_texts/my.txt")
+          my_txt = my_txt_path.read_text("utf-8")
+          if "[number_row]" not in my_txt:
+              my_txt = my_txt.rstrip() + "\n\n[number_row]\n၁ ၂ ၃ ၄ ၅ ၆ ၇ ၈ ၉ ၀\n"
+              my_txt_path.write_text(my_txt, "utf-8")
+              print("OK: my.txt added Myanmar [number_row] (၁-၀)")
+          else:
+              print("SKIP: my.txt already has [number_row]")
+
+          # ==================================================================
+          # 2. NUMPAD iOS FONT SIZE (TextKeyData.kt) & KEYBOARDPARSER.KT
+          #    - Myanmar digits (၁-၀) on Symbols number row & Numpad (1-0 in popup)
+          #    - Clean iPhone bottom row on Symbols & Numpad (#1)
+          # ==================================================================
+          must_replace(
+              "app/src/main/java/helium314/keyboard/keyboard/internal/keyboard_parser/floris/TextKeyData.kt",
+              "                    KeyboardElement.PHONE_SYMBOLS -> 0\n"
+              "                    else -> Key.LABEL_FLAGS_FOLLOW_KEY_LARGE_LETTER_RATIO",
+              "                    KeyboardElement.PHONE_SYMBOLS, KeyboardElement.NUMPAD -> 0\n"
+              "                    else -> Key.LABEL_FLAGS_FOLLOW_KEY_LARGE_LETTER_RATIO",
+              "TextKeyData.kt iOS crisp Numpad digit font size",
+              already_marker="KeyboardElement.PHONE_SYMBOLS, KeyboardElement.NUMPAD -> 0"
+          )
+
+          # Localize Myanmar digits in Symbols/NumberRow automatically for locale "my"
+          must_replace(
+              "app/src/main/java/helium314/keyboard/keyboard/internal/keyboard_parser/KeyboardParser.kt",
+              "        if (Settings.getValues().mLocalizedNumberRow) {",
+              '        if (Settings.getValues().mLocalizedNumberRow || params.mId.locale.language == "my") {',
+              "KeyboardParser.kt auto-localize Myanmar digits in number row & symbols",
+              already_marker='params.mId.locale.language == "my") {'
+          )
+
+          # Localize Myanmar digits in Numpad + clean iPhone Numpad bottom row
+          must_replace(
+              "app/src/main/java/helium314/keyboard/keyboard/internal/keyboard_parser/KeyboardParser.kt",
+              "        val numberRow = getNumberRow()",
+              '        if (element == KeyboardElement.NUMPAD) {\n'
+              '            if (params.mId.locale.language == "my") {\n'
+              '                val localizedNumbers = params.mLocaleKeyboardInfos.localizedNumberKeys\n'
+              '                if (localizedNumbers?.size == 10) {\n'
+              '                    baseKeys.forEach { row ->\n'
+              '                        for (i in row.indices) {\n'
+              '                            val key = row[i]\n'
+              '                            val number = key.label.toIntOrNull() ?: continue\n'
+              '                            when (number) {\n'
+              '                                0 -> row[i] = key.copy(newLabel = localizedNumbers[9], newCode = KeyCode.UNSPECIFIED, newPopup = SimplePopups(listOf(key.label)).merge(key.popup))\n'
+              '                                in 1..9 -> row[i] = key.copy(newLabel = localizedNumbers[number - 1], newCode = KeyCode.UNSPECIFIED, newPopup = SimplePopups(listOf(key.label)).merge(key.popup))\n'
+              '                            }\n'
+              '                        }\n'
+              '                    }\n'
+              '                }\n'
+              '            }\n'
+              '            if (isIphoneLayout && baseKeys.isNotEmpty()) {\n'
+              '                baseKeys.last().removeAll { it.label == KeyLabel.COMMA }\n'
+              '            }\n'
+              '        }\n'
+              '        val numberRow = getNumberRow()',
+              "KeyboardParser.kt Myanmar Numpad digits & clean iPhone Numpad bottom row",
+              already_marker="if (element == KeyboardElement.NUMPAD) {"
+          )
+
+          # #1 Clean iPhone bottom row on Symbols & Symbols Shifted as well
+          must_replace(
+              "app/src/main/java/helium314/keyboard/keyboard/internal/keyboard_parser/KeyboardParser.kt",
+              '        // iPhone Layout: clean bottom row [123] [space] [return] on alphabet layouts\n'
+              '        if (isIphoneLayout && params.mId.element.isAlphabet) {\n'
+              '            functionalKeysBottom.removeAll {\n'
+              '                it.label == KeyLabel.COMMA ||\n'
+              '                it.label == KeyLabel.PERIOD ||\n'
+              '                it.label == KeyLabel.LANGUAGE_SWITCH ||\n'
+              '                it.label == "emoji"\n'
+              '            }\n'
+              '        }',
+              '        // iPhone Layout: clean bottom row on alphabet & symbol layouts\n'
+              '        if (isIphoneLayout && params.mId.element.isAlphaOrSymbol) {\n'
+              '            functionalKeysBottom.removeAll {\n'
+              '                it.label == KeyLabel.COMMA ||\n'
+              '                it.label == KeyLabel.PERIOD ||\n'
+              '                it.label == KeyLabel.LANGUAGE_SWITCH ||\n'
+              '                it.label == KeyLabel.DPAD ||\n'
+              '                it.label == "emoji"\n'
+              '            }\n'
+              '        }',
+              "KeyboardParser.kt clean iPhone Symbols bottom row (#1)",
+              already_marker="it.label == KeyLabel.DPAD ||"
+          )
+
+          # ==================================================================
+          # 3. ADD PREFS, DEFAULTS & STRINGS FOR QUICK MATH (#2) & GLASS POPUP (#6)
+          # ==================================================================
+          must_replace(
+              "app/src/main/java/helium314/keyboard/latin/settings/Settings.java",
+              '    public static final String PREF_APP_ICON = "smboard_app_icon";',
+              '    public static final String PREF_APP_ICON = "smboard_app_icon";\n'
+              '    public static final String PREF_INLINE_MATH = "smboard_inline_math";\n'
+              '    public static final String PREF_LIQUID_GLASS_POPUP = "smboard_liquid_glass_popup";',
+              "Settings.java PREF_INLINE_MATH & PREF_LIQUID_GLASS_POPUP",
+              already_marker="PREF_INLINE_MATH"
+          )
+
+          must_replace(
+              "app/src/main/java/helium314/keyboard/latin/settings/Defaults.kt",
+              '    const val PREF_APP_ICON = "default"',
+              '    const val PREF_APP_ICON = "default"\n'
+              '    const val PREF_INLINE_MATH = true\n'
+              '    const val PREF_LIQUID_GLASS_POPUP = true',
+              "Defaults.kt PREF_INLINE_MATH & PREF_LIQUID_GLASS_POPUP",
+              already_marker="PREF_INLINE_MATH"
+          )
+
+          str_path = Path("app/src/main/res/values/strings.xml")
+          str_txt = str_path.read_text("utf-8")
+          add_strings = [
+              ("smboard_inline_math", "Inline Quick Math (=)"),
+              ("smboard_inline_math_summary", "Evaluate math expressions like 1500+450= in the suggestion bar"),
+              ("smboard_liquid_glass_popup", "Liquid Glass Key Popup"),
+              ("smboard_liquid_glass_popup_summary", "Translucent iOS 27 frosted glass key press preview"),
+          ]
+          ins = [f'    <string name="{k}">{v}</string>' for k, v in add_strings if f'name="{k}"' not in str_txt]
+          if ins:
+              ci = str_txt.rfind("</resources>")
+              str_txt = str_txt[:ci] + "\n".join(ins) + "\n" + str_txt[ci:]
+              str_path.write_text(str_txt, "utf-8")
+              print(f"OK: strings.xml added {len(ins)} v1.7.0 strings")
+
+          # ==================================================================
+          # 4. #2 INLINE QUICK MATH ON/OFF IN MBOARDSUGGESTIONHELPER.KT
+          # ==================================================================
+          msh_path = Path("app/src/main/java/helium314/keyboard/latin/suggestions/MBoardSuggestionHelper.kt")
+          msh_txt = msh_path.read_text("utf-8")
+          if "PREF_INLINE_MATH" not in msh_txt:
+              for imp in [
+                  "import helium314.keyboard.latin.settings.Defaults",
+                  "import helium314.keyboard.latin.settings.Settings",
+                  "import helium314.keyboard.latin.utils.prefs",
+              ]:
+                  if imp not in msh_txt:
+                      msh_txt = msh_txt.replace(
+                          "package helium314.keyboard.latin.suggestions",
+                          "package helium314.keyboard.latin.suggestions\n\n" + imp,
+                          1
+                      )
+              msh_txt = msh_txt.replace(
+                  "    private const val MAX_TOTAL_SUGGESTIONS = 12",
+                  "    private const val MAX_TOTAL_SUGGESTIONS = 12\n"
+                  "    @Volatile private var inlineMathEnabled: Boolean = Defaults.PREF_INLINE_MATH\n\n"
+                  "    @JvmStatic\n"
+                  "    fun setInlineMathEnabled(enabled: Boolean) {\n"
+                  "        inlineMathEnabled = enabled\n"
+                  "    }",
+                  1
+              )
+              msh_txt = msh_txt.replace(
+                  "        return MBoardSuggestionEngine.evaluateInlineCalculation(textBeforeCursor) != null",
+                  "        return inlineMathEnabled && MBoardSuggestionEngine.evaluateInlineCalculation(textBeforeCursor) != null",
+                  1
+              )
+              msh_txt = msh_txt.replace(
+                  "        val calc = MBoardSuggestionEngine.evaluateInlineCalculation(textBeforeCursor)",
+                  "        inlineMathEnabled = context.prefs().getBoolean(Settings.PREF_INLINE_MATH, Defaults.PREF_INLINE_MATH)\n"
+                  "        val calc = if (inlineMathEnabled) MBoardSuggestionEngine.evaluateInlineCalculation(textBeforeCursor) else null",
+                  1
+              )
+              msh_path.write_text(msh_txt, "utf-8")
+              print("OK: MBoardSuggestionHelper.kt Inline Quick Math ON/OFF wired")
+
+          # Add Inline Quick Math ON/OFF switch to PreferencesScreen.kt
+          ps_path = Path("app/src/main/java/helium314/keyboard/settings/screens/PreferencesScreen.kt")
+          ps_txt = ps_path.read_text("utf-8")
+          if "PREF_INLINE_MATH" not in ps_txt:
+              if "import helium314.keyboard.latin.suggestions.MBoardSuggestionHelper" not in ps_txt:
+                  ps_txt = ps_txt.replace(
+                      "import helium314.keyboard.latin.suggestions.SMBoardTextExpansion",
+                      "import helium314.keyboard.latin.suggestions.MBoardSuggestionHelper\n"
+                      "import helium314.keyboard.latin.suggestions.SMBoardTextExpansion",
+                      1
+                  )
+              ps_txt = ps_txt.replace(
+                  "        Settings.PREF_SMART_OTP_CHIP,",
+                  "        Settings.PREF_SMART_OTP_CHIP,\n        Settings.PREF_INLINE_MATH,",
+                  1
+              )
+              ps_txt = ps_txt.replace(
+                  "    Setting(context, Settings.PREF_SMART_OTP_CHIP, R.string.smboard_smart_otp_chip, R.string.smboard_smart_otp_chip_summary) {\n"
+                  "        SwitchPreference(it, Defaults.PREF_SMART_OTP_CHIP)\n"
+                  "    },",
+                  "    Setting(context, Settings.PREF_SMART_OTP_CHIP, R.string.smboard_smart_otp_chip, R.string.smboard_smart_otp_chip_summary) {\n"
+                  "        SwitchPreference(it, Defaults.PREF_SMART_OTP_CHIP)\n"
+                  "    },\n"
+                  "    Setting(context, Settings.PREF_INLINE_MATH, R.string.smboard_inline_math, R.string.smboard_inline_math_summary) {\n"
+                  "        SwitchPreference(it, Defaults.PREF_INLINE_MATH) {\n"
+                  "            MBoardSuggestionHelper.setInlineMathEnabled(it)\n"
+                  "        }\n"
+                  "    },",
+                  1
+              )
+              ps_path.write_text(ps_txt, "utf-8")
+              print("OK: PreferencesScreen.kt Inline Quick Math ON/OFF added")
+
+          # ==================================================================
+          # 5. #6 LIQUID GLASS KEY POPUP (SMBoardGlassHelper.kt,
+          #    KeyPreviewChoreographer.java & AppearanceScreen.kt)
+          # ==================================================================
+          gh_path = Path("app/src/main/java/helium314/keyboard/keyboard/SMBoardGlassHelper.kt")
+          gh_txt = gh_path.read_text("utf-8")
+          if "applyGlassKeyPreview" not in gh_txt:
+              if "import helium314.keyboard.keyboard.internal.KeyPreviewView" not in gh_txt:
+                  gh_txt = gh_txt.replace(
+                      "package helium314.keyboard.keyboard",
+                      "package helium314.keyboard.keyboard\n\nimport helium314.keyboard.keyboard.internal.KeyPreviewView",
+                      1
+                  )
+              gh_txt = gh_txt.replace(
+                  "    @Volatile private var cachedTouchGlow: Boolean = Defaults.PREF_GLASS_TOUCH_GLOW",
+                  "    @Volatile private var cachedTouchGlow: Boolean = Defaults.PREF_GLASS_TOUCH_GLOW\n"
+                  "    @Volatile private var cachedGlassPopup: Boolean = Defaults.PREF_LIQUID_GLASS_POPUP",
+                  1
+              )
+              gh_txt = gh_txt.replace(
+                  "        cachedTouchGlow = p.getBoolean(Settings.PREF_GLASS_TOUCH_GLOW, Defaults.PREF_GLASS_TOUCH_GLOW)",
+                  "        cachedTouchGlow = p.getBoolean(Settings.PREF_GLASS_TOUCH_GLOW, Defaults.PREF_GLASS_TOUCH_GLOW)\n"
+                  "        cachedGlassPopup = p.getBoolean(Settings.PREF_LIQUID_GLASS_POPUP, Defaults.PREF_LIQUID_GLASS_POPUP)",
+                  1
+              )
+              popup_method = textwrap.dedent("""\
+
+                  @JvmStatic
+                  fun applyGlassKeyPreview(view: KeyPreviewView, widthPx: Int, heightPx: Int): Boolean {
+                      val ctx = view.context
+                      syncPrefs(ctx)
+                      if (!cachedGlassPopup) return false
+
+                      val d = ctx.resources.displayMetrics.density
+                      val theme = cachedTheme
+                      val dark = isDarkThemeName(theme)
+                      val obsidian = theme == KeyboardTheme.THEME_LIQUID_CLEAR_DARK
+                      val ultraClear = theme == KeyboardTheme.THEME_LIQUID_CLEAR_LIGHT
+
+                      val fillColor = when {
+                          obsidian -> 0xE6252832.toInt()
+                          dark -> 0xE83B3E47.toInt()
+                          ultraClear -> 0xE2F4F8FF.toInt()
+                          else -> 0xEBFFFFFF.toInt()
+                      }
+                      val strokeColor = when {
+                          dark -> 0x62FFFFFF.toInt()
+                          else -> 0xE6FFFFFF.toInt()
+                      }
+                      val textColor = if (dark) 0xFFFFFFFF.toInt() else 0xFF0D0E12.toInt()
+
+                      val w = widthPx.coerceAtLeast((48f * d).roundToInt())
+                      val h = heightPx.coerceAtLeast((54f * d).roundToInt())
+                      val gd = GradientDrawable().apply {
+                          shape = GradientDrawable.RECTANGLE
+                          cornerRadius = 15f * d
+                          setColor(fillColor)
+                          setStroke((1.15f * d).roundToInt().coerceAtLeast(1), strokeColor)
+                          setSize(w, h)
+                      }
+                      view.background = gd
+                      view.setTextColor(textColor)
+                      view.setTextScaleX(1.0f)
+                      view.elevation = 7f * d
+                      return true
+                  }
+              }
+              """)
+              last_brace = gh_txt.rfind("}")
+              if last_brace < 0:
+                  sys.exit("PATCH FAILED: closing brace not found in SMBoardGlassHelper.kt")
+              gh_txt = gh_txt[:last_brace] + popup_method
+              gh_path.write_text(gh_txt, "utf-8")
+              print("OK: SMBoardGlassHelper.kt applyGlassKeyPreview added")
+
+          must_replace(
+              "app/src/main/java/helium314/keyboard/keyboard/internal/KeyPreviewChoreographer.java",
+              "        keyPreviewView.setPreviewBackground(hasPopupKeys, keyPreviewPosition);\n"
+              "        Colors colors = Settings.getValues().mColors;\n"
+              "        colors.setBackground(keyPreviewView, ColorType.KEY_PREVIEW_BACKGROUND);",
+              "        Colors colors = Settings.getValues().mColors;\n"
+              "        if (!helium314.keyboard.keyboard.SMBoardGlassHelper.applyGlassKeyPreview(keyPreviewView, previewWidth, previewHeight)) {\n"
+              "            keyPreviewView.setBackgroundResource(mParams.mPreviewBackgroundResId);\n"
+              "            keyPreviewView.setPreviewBackground(hasPopupKeys, keyPreviewPosition);\n"
+              "            colors.setBackground(keyPreviewView, ColorType.KEY_PREVIEW_BACKGROUND);\n"
+              "            keyPreviewView.setElevation(0f);\n"
+              "        }",
+              "KeyPreviewChoreographer.java Liquid Glass Key Popup hook",
+              already_marker="applyGlassKeyPreview"
+          )
+
+          # Add Liquid Glass Key Popup ON/OFF toggle in AppearanceScreen.kt
+          ap_path = Path("app/src/main/java/helium314/keyboard/settings/screens/AppearanceScreen.kt")
+          ap_txt = ap_path.read_text("utf-8")
+          if "PREF_LIQUID_GLASS_POPUP" not in ap_txt:
+              ap_txt = ap_txt.replace(
+                  "val roundedCorners = remember(prefTick) { prefs.getBoolean(Settings.PREF_ROUNDED_CORNERS, Defaults.PREF_ROUNDED_CORNERS) }",
+                  "val roundedCorners = remember(prefTick) { prefs.getBoolean(Settings.PREF_ROUNDED_CORNERS, Defaults.PREF_ROUNDED_CORNERS) }\n"
+                  "    val glassPopup = remember(prefTick) { prefs.getBoolean(Settings.PREF_LIQUID_GLASS_POPUP, Defaults.PREF_LIQUID_GLASS_POPUP) }",
+                  1
+              )
+              # Insert Liquid Glass Key Popup toggle right after Premium Rounded Corners in AppearanceScreen
+              m = re.search(
+                  r'( *)AppearanceToggleRow\(\s*\n\s*title = "Premium Rounded Corners",[\s\S]*?onToggle = \{ next ->[\s\S]*?\}\s*\n\s*\)',
+                  ap_txt
+              )
+              if not m:
+                  sys.exit("PATCH FAILED: Premium Rounded Corners row not found in AppearanceScreen.kt")
+              indent = m.group(1)
+              popup_row = (
+                  f"\n{indent}HorizontalDivider(modifier = Modifier.padding(start = 16.dp), color = divColor, thickness = 0.6.dp)\n\n"
+                  f"{indent}AppearanceToggleRow(\n"
+                  f"{indent}    title = \"Liquid Glass Key Popup\",\n"
+                  f"{indent}    subtitle = \"ခလုတ်နှိပ်ချိန် ဖန်သားပြင်ကြည် Popup\",\n"
+                  f"{indent}    checked = glassPopup,\n"
+                  f"{indent}    titleColor = titleColor,\n"
+                  f"{indent}    subColor = subColor,\n"
+                  f"{indent}    onToggle = {{ next ->\n"
+                  f"{indent}        prefs.edit {{ putBoolean(Settings.PREF_LIQUID_GLASS_POPUP, next) }}\n"
+                  f"{indent}        reloadKeyboardNow()\n"
+                  f"{indent}    }}\n"
+                  f"{indent})"
+              )
+              ap_txt = ap_txt[:m.end()] + popup_row + ap_txt[m.end():]
+              # Also register in showClassicAll & createAppearanceSettings
+              ap_txt = ap_txt.replace(
+                  "                Settings.PREF_ROUNDED_CORNERS,",
+                  "                Settings.PREF_ROUNDED_CORNERS,\n                Settings.PREF_LIQUID_GLASS_POPUP,",
+                  1
+              )
+              ap_txt = ap_txt.replace(
+                  "    Setting(context, Settings.PREF_ROUNDED_CORNERS, R.string.smboard_rounded_corners, R.string.smboard_rounded_corners_summary) {\n"
+                  "        SwitchPreference(it, Defaults.PREF_ROUNDED_CORNERS) { KeyboardSwitcher.getInstance().setThemeNeedsReload() }\n"
+                  "    },",
+                  "    Setting(context, Settings.PREF_ROUNDED_CORNERS, R.string.smboard_rounded_corners, R.string.smboard_rounded_corners_summary) {\n"
+                  "        SwitchPreference(it, Defaults.PREF_ROUNDED_CORNERS) { KeyboardSwitcher.getInstance().setThemeNeedsReload() }\n"
+                  "    },\n"
+                  "    Setting(context, Settings.PREF_LIQUID_GLASS_POPUP, R.string.smboard_liquid_glass_popup, R.string.smboard_liquid_glass_popup_summary) {\n"
+                  "        SwitchPreference(it, Defaults.PREF_LIQUID_GLASS_POPUP) {\n"
+                  "            SMBoardGlassHelper.invalidateCache()\n"
+                  "            KeyboardSwitcher.getInstance().setThemeNeedsReload()\n"
+                  "        }\n"
+                  "    },",
+                  1
+              )
+              ap_path.write_text(ap_txt, "utf-8")
+              print("OK: AppearanceScreen.kt Liquid Glass Key Popup ON/OFF added")
+
+          # ==================================================================
+          # 6. BUMP VERSION 1.6.0 (5000) -> 1.7.0 (5100)
+          # ==================================================================
+          must_replace(
+              "app/build.gradle.kts",
+              '        versionCode = 5000\n        versionName = "1.6.0"',
+              '        versionCode = 5100\n        versionName = "1.7.0"',
+              "build.gradle.kts bump v1.7.0",
+              already_marker='versionName = "1.7.0"'
+          )
+
+          print("ALL SM-BOARD v1.7.0 PATCHES PASSED.")
+          PYEOF
+
+      - name: Commit, push and summarize
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          {
+            echo "### SM-BOARD v1.7.0 SUMMARY"
+            echo '```'
+            git status --short
+            grep -nE "versionCode|versionName" app/build.gradle.kts
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if ! git diff --cached --quiet; then
+            git commit -m "SM-Board v1.7.0: Myanmar digits (၁-၀), iOS Numpad sizing, Clean Symbols, Quick Math ON/OFF & Liquid Glass Popup ON/OFF [skip ci]"
+            git push
+          fi
