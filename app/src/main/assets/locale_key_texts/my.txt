@@ -4,3 +4,6 @@ punctuation !autoColumnOrder!9 ၊ . ? ! # ) ( / ; ... ' @ : - " + \% &
 [labels]
 alphabet: ကခဂ
 period: ။
+
+[number_row]
+၁ ၂ ၃ ၄ ၅ ၆ ၇ ၈ ၉ ၀

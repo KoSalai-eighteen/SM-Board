@@ -106,6 +106,26 @@ class KeyboardParser(private val params: KeyboardParams, private val context: Co
             params.mBaseWidth = params.mOccupiedWidth - params.mLeftPadding - params.mRightPadding
         }
 
+        if (element == KeyboardElement.NUMPAD) {
+            if (params.mId.locale.language == "my") {
+                val localizedNumbers = params.mLocaleKeyboardInfos.localizedNumberKeys
+                if (localizedNumbers?.size == 10) {
+                    baseKeys.forEach { row ->
+                        for (i in row.indices) {
+                            val key = row[i]
+                            val number = key.label.toIntOrNull() ?: continue
+                            when (number) {
+                                0 -> row[i] = key.copy(newLabel = localizedNumbers[9], newCode = KeyCode.UNSPECIFIED, newPopup = SimplePopups(listOf(key.label)).merge(key.popup))
+                                in 1..9 -> row[i] = key.copy(newLabel = localizedNumbers[number - 1], newCode = KeyCode.UNSPECIFIED, newPopup = SimplePopups(listOf(key.label)).merge(key.popup))
+                            }
+                        }
+                    }
+                }
+            }
+            if (isIphoneLayout && baseKeys.isNotEmpty()) {
+                baseKeys.last().removeAll { it.label == KeyLabel.COMMA }
+            }
+        }
         val numberRow = getNumberRow()
         addNumberRowOrPopupKeys(baseKeys, numberRow)
         if (element.isAlphabet)
@@ -254,12 +274,13 @@ class KeyboardParser(private val params: KeyboardParams, private val context: Co
             )
             baseKeys.removeAt(baseKeys.lastIndex)
         }
-        // iPhone Layout: clean bottom row [123] [space] [return] on alphabet layouts
-        if (isIphoneLayout && params.mId.element.isAlphabet) {
+        // iPhone Layout: clean bottom row on alphabet & symbol layouts
+        if (isIphoneLayout && params.mId.element.isAlphaOrSymbol) {
             functionalKeysBottom.removeAll {
                 it.label == KeyLabel.COMMA ||
                 it.label == KeyLabel.PERIOD ||
                 it.label == KeyLabel.LANGUAGE_SWITCH ||
+                it.label == KeyLabel.DPAD ||
                 it.label == "emoji"
             }
         }
@@ -321,7 +342,7 @@ class KeyboardParser(private val params: KeyboardParams, private val context: Co
         val row = LayoutParser.parseLayout(LayoutType.NUMBER_ROW, params, context).first()
         val localizedNumbers = params.mLocaleKeyboardInfos.localizedNumberKeys
         if (localizedNumbers?.size != 10) return row
-        if (Settings.getValues().mLocalizedNumberRow) {
+        if (Settings.getValues().mLocalizedNumberRow || params.mId.locale.language == "my") {
             // replace 0-9 with localized numbers, and move latin number into popup
             for (i in row.indices) {
                 val key = row[i]

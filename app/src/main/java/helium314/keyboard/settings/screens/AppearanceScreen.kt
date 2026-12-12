@@ -276,6 +276,7 @@ fun AppearanceScreen(
         }
     }
     val roundedCorners = remember(prefTick) { prefs.getBoolean(Settings.PREF_ROUNDED_CORNERS, Defaults.PREF_ROUNDED_CORNERS) }
+    val glassPopup = remember(prefTick) { prefs.getBoolean(Settings.PREF_LIQUID_GLASS_POPUP, Defaults.PREF_LIQUID_GLASS_POPUP) }
     val keyBorders = remember(prefTick) { prefs.getBoolean(Settings.PREF_THEME_KEY_BORDERS, Defaults.PREF_THEME_KEY_BORDERS) }
     val fontScale = remember(prefTick) { prefs.getFloat(Settings.PREF_FONT_SCALE, Defaults.PREF_FONT_SCALE) }
     val emojiScale = remember(prefTick) { prefs.getFloat(Settings.PREF_EMOJI_FONT_SCALE, Defaults.PREF_EMOJI_FONT_SCALE) }
@@ -474,6 +475,19 @@ fun AppearanceScreen(
                             subColor = subColor,
                             onToggle = { next ->
                                 prefs.edit { putBoolean(Settings.PREF_ROUNDED_CORNERS, next) }
+                                reloadKeyboardNow()
+                            }
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(start = 16.dp), color = divColor, thickness = 0.6.dp)
+
+                        AppearanceToggleRow(
+                            title = "Liquid Glass Key Popup",
+                            subtitle = "ခလုတ်နှိပ်ချိန် ဖန်သားပြင်ကြည် Popup",
+                            checked = glassPopup,
+                            titleColor = titleColor,
+                            subColor = subColor,
+                            onToggle = { next ->
+                                prefs.edit { putBoolean(Settings.PREF_LIQUID_GLASS_POPUP, next) }
                                 reloadKeyboardNow()
                             }
                         )
@@ -1121,6 +1135,12 @@ fun createAppearanceSettings(context: Context) = listOf(
     },
     Setting(context, Settings.PREF_ROUNDED_CORNERS, R.string.smboard_rounded_corners, R.string.smboard_rounded_corners_summary) {
         SwitchPreference(it, Defaults.PREF_ROUNDED_CORNERS) { KeyboardSwitcher.getInstance().setThemeNeedsReload() }
+    },
+    Setting(context, Settings.PREF_LIQUID_GLASS_POPUP, R.string.smboard_liquid_glass_popup, R.string.smboard_liquid_glass_popup_summary) {
+        SwitchPreference(it, Defaults.PREF_LIQUID_GLASS_POPUP) {
+            SMBoardGlassHelper.invalidateCache()
+            KeyboardSwitcher.getInstance().setThemeNeedsReload()
+        }
     },
     Setting(context, Settings.PREF_NAVBAR_COLOR, R.string.theme_navbar, R.string.day_night_mode_summary) {
         SwitchPreference(it, Defaults.PREF_NAVBAR_COLOR)

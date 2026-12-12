@@ -1352,4 +1352,8 @@ New dictionary:
     <string name="smboard_text_expansion_manage_summary">Add or manage quick text snippets</string>
     <string name="smboard_smart_otp_chip">Smart OTP Chip</string>
     <string name="smboard_smart_otp_chip_summary">Detect 4–8 digit verification codes in clipboard for 1-tap paste</string>
+    <string name="smboard_inline_math">Inline Quick Math (=)</string>
+    <string name="smboard_inline_math_summary">Evaluate math expressions like 1500+450= in the suggestion bar</string>
+    <string name="smboard_liquid_glass_popup">Liquid Glass Key Popup</string>
+    <string name="smboard_liquid_glass_popup_summary">Translucent iOS 27 frosted glass key press preview</string>
 </resources>

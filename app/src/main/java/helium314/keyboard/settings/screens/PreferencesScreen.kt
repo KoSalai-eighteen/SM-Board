@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import helium314.keyboard.latin.suggestions.SMBoardMyanglishEngine
+import helium314.keyboard.latin.suggestions.MBoardSuggestionHelper
 import helium314.keyboard.latin.suggestions.SMBoardTextExpansion
 import helium314.keyboard.settings.preferences.Preference
 import android.media.AudioManager
@@ -97,6 +98,7 @@ fun PreferencesScreen(
         Settings.PREF_TEXT_EXPANSION_ENABLED,
         Settings.PREF_TEXT_EXPANSION_DATA,
         Settings.PREF_SMART_OTP_CHIP,
+        Settings.PREF_INLINE_MATH,
         Settings.PREF_MYANGLISH_RESET,
         Settings.PREF_SHOW_NUMBER_ROW,
         if (SubtypeSettings.getEnabledSubtypes(true).any { it.locale().language in localesWithLocalizedNumberRow })
@@ -265,6 +267,11 @@ fun createPreferencesSettings(context: Context) = listOf(
     },
     Setting(context, Settings.PREF_SMART_OTP_CHIP, R.string.smboard_smart_otp_chip, R.string.smboard_smart_otp_chip_summary) {
         SwitchPreference(it, Defaults.PREF_SMART_OTP_CHIP)
+    },
+    Setting(context, Settings.PREF_INLINE_MATH, R.string.smboard_inline_math, R.string.smboard_inline_math_summary) {
+        SwitchPreference(it, Defaults.PREF_INLINE_MATH) {
+            MBoardSuggestionHelper.setInlineMathEnabled(it)
+        }
     },
     Setting(context, Settings.PREF_MYANGLISH_SPACE_CONVERT, R.string.smboard_myanglish_space_convert, R.string.smboard_myanglish_space_convert_summary) {
         SwitchPreference(it, Defaults.PREF_MYANGLISH_SPACE_CONVERT)

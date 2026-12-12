@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package helium314.keyboard.keyboard
 
+import helium314.keyboard.keyboard.internal.KeyPreviewView
+
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Canvas
@@ -41,6 +43,7 @@ object SMBoardGlassHelper {
     @Volatile private var cachedTint: String = Defaults.PREF_GLASS_TINT
     @Volatile private var cachedSpecular: Boolean = Defaults.PREF_GLASS_SPECULAR
     @Volatile private var cachedTouchGlow: Boolean = Defaults.PREF_GLASS_TOUCH_GLOW
+    @Volatile private var cachedGlassPopup: Boolean = Defaults.PREF_LIQUID_GLASS_POPUP
     @Volatile private var lastSyncMs: Long = 0L
     @Volatile private var frameGlowActive: Boolean = false
 
@@ -107,6 +110,7 @@ object SMBoardGlassHelper {
         cachedTint = p.getString(Settings.PREF_GLASS_TINT, Defaults.PREF_GLASS_TINT) ?: Defaults.PREF_GLASS_TINT
         cachedSpecular = p.getBoolean(Settings.PREF_GLASS_SPECULAR, Defaults.PREF_GLASS_SPECULAR)
         cachedTouchGlow = p.getBoolean(Settings.PREF_GLASS_TOUCH_GLOW, Defaults.PREF_GLASS_TOUCH_GLOW)
+        cachedGlassPopup = p.getBoolean(Settings.PREF_LIQUID_GLASS_POPUP, Defaults.PREF_LIQUID_GLASS_POPUP)
     }
 
     fun isCrossWindowBlurSupported(ctx: Context): Boolean {
@@ -357,5 +361,45 @@ object SMBoardGlassHelper {
                 }
             }
         }
+    }
+
+    @JvmStatic
+    fun applyGlassKeyPreview(view: KeyPreviewView, widthPx: Int, heightPx: Int): Boolean {
+        val ctx = view.context
+        syncPrefs(ctx)
+        if (!cachedGlassPopup) return false
+
+        val d = ctx.resources.displayMetrics.density
+        val theme = cachedTheme
+        val dark = isDarkThemeName(theme)
+        val obsidian = theme == KeyboardTheme.THEME_LIQUID_CLEAR_DARK
+        val ultraClear = theme == KeyboardTheme.THEME_LIQUID_CLEAR_LIGHT
+
+        val fillColor = when {
+            obsidian -> 0xE6252832.toInt()
+            dark -> 0xE83B3E47.toInt()
+            ultraClear -> 0xE2F4F8FF.toInt()
+            else -> 0xEBFFFFFF.toInt()
+        }
+        val strokeColor = when {
+            dark -> 0x62FFFFFF.toInt()
+            else -> 0xE6FFFFFF.toInt()
+        }
+        val textColor = if (dark) 0xFFFFFFFF.toInt() else 0xFF0D0E12.toInt()
+
+        val w = widthPx.coerceAtLeast((48f * d).roundToInt())
+        val h = heightPx.coerceAtLeast((54f * d).roundToInt())
+        val gd = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 15f * d
+            setColor(fillColor)
+            setStroke((1.15f * d).roundToInt().coerceAtLeast(1), strokeColor)
+            setSize(w, h)
+        }
+        view.background = gd
+        view.setTextColor(textColor)
+        view.setTextScaleX(1.0f)
+        view.elevation = 7f * d
+        return true
     }
 }

@@ -106,9 +106,13 @@ public final class KeyPreviewChoreographer {
             keyPreviewPosition = KeyPreviewView.POSITION_MIDDLE;
         }
         boolean hasPopupKeys = (key.getPopupKeys() != null);
-        keyPreviewView.setPreviewBackground(hasPopupKeys, keyPreviewPosition);
         Colors colors = Settings.getValues().mColors;
-        colors.setBackground(keyPreviewView, ColorType.KEY_PREVIEW_BACKGROUND);
+        if (!helium314.keyboard.keyboard.SMBoardGlassHelper.applyGlassKeyPreview(keyPreviewView, previewWidth, previewHeight)) {
+            keyPreviewView.setBackgroundResource(mParams.mPreviewBackgroundResId);
+            keyPreviewView.setPreviewBackground(hasPopupKeys, keyPreviewPosition);
+            colors.setBackground(keyPreviewView, ColorType.KEY_PREVIEW_BACKGROUND);
+            keyPreviewView.setElevation(0f);
+        }
 
         // The key preview is placed vertically above the top edge of the parent key with an
         // arbitrary offset.

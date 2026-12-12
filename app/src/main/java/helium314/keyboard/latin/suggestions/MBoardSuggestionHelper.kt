@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: MIT AND GPL-3.0-only
 package helium314.keyboard.latin.suggestions
 
+import helium314.keyboard.latin.utils.prefs
+
+import helium314.keyboard.latin.settings.Settings
+
+import helium314.keyboard.latin.settings.Defaults
+
 import android.content.Context
 import helium314.keyboard.keyboard.Keyboard
 import helium314.keyboard.latin.InputStyle
@@ -18,6 +24,12 @@ import java.util.Locale
 object MBoardSuggestionHelper {
 
     private const val MAX_TOTAL_SUGGESTIONS = 12
+    @Volatile private var inlineMathEnabled: Boolean = Defaults.PREF_INLINE_MATH
+
+    @JvmStatic
+    fun setInlineMathEnabled(enabled: Boolean) {
+        inlineMathEnabled = enabled
+    }
 
     @JvmStatic
     fun isBurmeseLetter(c: Char): Boolean {
@@ -41,7 +53,7 @@ object MBoardSuggestionHelper {
         if (keyboard?.mId?.locale?.language == "my") return true
         if (keyboard != null && SMBoardMyanglishHelper.isActiveNoContext(keyboard)) return true
         if (isBurmeseLetter(textBeforeCursor[textBeforeCursor.length - 1])) return true
-        return MBoardSuggestionEngine.evaluateInlineCalculation(textBeforeCursor) != null
+        return inlineMathEnabled && MBoardSuggestionEngine.evaluateInlineCalculation(textBeforeCursor) != null
     }
 
     @JvmStatic
@@ -62,7 +74,8 @@ object MBoardSuggestionHelper {
         val locale = keyboard.mId.locale
 
         val calcItems = ArrayList<SuggestedWordInfo>(2)
-        val calc = MBoardSuggestionEngine.evaluateInlineCalculation(textBeforeCursor)
+        inlineMathEnabled = context.prefs().getBoolean(Settings.PREF_INLINE_MATH, Defaults.PREF_INLINE_MATH)
+        val calc = if (inlineMathEnabled) MBoardSuggestionEngine.evaluateInlineCalculation(textBeforeCursor) else null
         if (calc != null) {
   val replaceTarget = if (calc.hasTrailingEquals) null else calc.expression
   if (calc.myanmarResult != null) {
