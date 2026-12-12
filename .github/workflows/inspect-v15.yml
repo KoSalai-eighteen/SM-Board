@@ -1,4 +1,4 @@
-name: Inspect SM-Board v1.7.0
+name: Inspect SM-Board v1.7.0 Exact Hooks
 
 on:
   workflow_dispatch:
@@ -9,46 +9,32 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Inspect Myanmar digits, Numpad sizing, Key Preview Popup & Suggestion hooks
+      - name: Inspect LocaleKeyboardInfos, KeyboardParser numbers, TextKeyData, KeyPreviewChoreographer & SuggestionStripView
         run: |
           {
-            echo "### 1. ASSETS & LAYOUT FILES"
-            echo '```'
-            ls -la app/src/main/assets/ || true
-            find app/src/main/assets/layouts -type f | sort | head -n 60 || true
-            echo '```'
-
-            echo "### 2. NUMPAD, SYMBOLS & MYANMAR LOCALE FILES"
-            echo '```'
-            for f in $(find app/src/main/assets -type f \( -iname "*numpad*" -o -iname "symbols*.json" -o -iname "*myanmar*" -o -iname "my.txt" -o -iname "my_*.txt" \) | sort | head -n 10); do
-              if [ -f "$f" ]; then
-                echo "--- $f ---"
-                head -n 80 "$f" || true
-                echo ""
-              fi
-            done
+            echo "### 1. LOCALEKEYBOARDINFOS & KEYBOARDPARSER NUMBERS"
+            echo '```kotlin'
+            echo "--- LocaleKeyboardInfos.kt (lines 70-125) ---"
+            sed -n '70,125p' app/src/main/java/helium314/keyboard/keyboard/internal/keyboard_parser/LocaleKeyboardInfos.kt || true
+            echo "--- KeyboardParser.kt (lines 310-360) ---"
+            sed -n '310,360p' app/src/main/java/helium314/keyboard/keyboard/internal/keyboard_parser/KeyboardParser.kt || true
+            echo "--- TextKeyData.kt (lines 310-345) ---"
+            sed -n '310,345p' app/src/main/java/helium314/keyboard/keyboard/internal/keyboard_parser/floris/TextKeyData.kt || true
             echo '```'
 
-            echo "### 3. NUMPAD FONT SIZE / LOCALE NUMBERS IN CODE"
-            echo '```'
-            grep -rn -E "mKeyLargeLetterSize|FOLLOW_KEY_LARGE_LETTER|numpad_key|localizedNumber|numberRow" app/src/main/java/helium314/keyboard/keyboard/ app/src/main/res/values/ 2>/dev/null | head -n 55 || true
+            echo "### 2. KEYPREVIEWCHOREOGRAPHER.JAVA"
+            echo '```java'
+            sed -n '1,150p' app/src/main/java/helium314/keyboard/keyboard/internal/KeyPreviewChoreographer.java || true
             echo '```'
 
-            echo "### 4. KEY PREVIEW POPUP FILES (FOR LIQUID GLASS POPUP)"
-            echo '```'
-            find app/src/main/java -iname "*KeyPreview*" | sort || true
-            KPV=$(find app/src/main/java -name "KeyPreviewView.*" | head -n 1)
-            if [ -f "$KPV" ]; then
-              echo "--- $KPV ---"
-              cat "$KPV"
+            echo "### 3. SUGGESTIONSTRIPVIEW & INPUTLOGIC SUGGESTIONS HOOK"
+            echo '```kotlin'
+            SSV=$(find app/src/main/java -name "SuggestionStripView.*" | head -n 1)
+            echo "FILE: $SSV"
+            if [ -f "$SSV" ]; then
+              grep -n -A 25 "fun setSuggestions(" "$SSV" | head -n 35 || true
             fi
-            echo '```'
-
-            echo "### 5. SMBOARDGLASSHELPER END & SUGGESTIONSTRIP / INPUTLOGIC HOOKS"
-            echo '```'
-            echo "--- SMBoardGlassHelper.kt (lines 250-end) ---"
-            sed -n '250,450p' app/src/main/java/helium314/keyboard/keyboard/SMBoardGlassHelper.kt || true
-            echo "--- SuggestionStripView setSuggestions ---"
-            grep -rn -A 25 "public void setSuggestions(" app/src/main/java/helium314/keyboard/latin/suggestions/SuggestionStripView.java 2>/dev/null | head -n 30 || true
+            echo "--- InputLogic.java onCodeInput / handleNonSpecialCharacter / getSuggestedWords ---"
+            grep -rn -C 5 "SMBoardMyanglishHelper" app/src/main/java/helium314/keyboard/latin/ 2>/dev/null | head -n 75 || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
