@@ -1,4 +1,4 @@
-name: Inspect SM-Board v1.9.3 Rows
+name: Inspect SM-Board UI Redesign
 
 on:
   workflow_dispatch:
@@ -9,16 +9,31 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Inspect MainSettingsScreen rows & TranslateSettingsScreen bottom
+      - name: Inspect Setup screen, SettingsActivity, MainSettingsScreen bottom & iosPalette usages
         run: |
           {
-            echo "### 1. MAINSETTINGSSCREEN.KT (lines 200-380)"
-            echo '```kotlin'
-            sed -n '200,380p' app/src/main/java/helium314/keyboard/settings/screens/MainSettingsScreen.kt || true
+            echo "### 1. SETUP / WIZARD FILES & MANIFEST LAUNCHER"
+            echo '```'
+            find app/src/main -iname "*setup*" -o -iname "*wizard*" 2>/dev/null | sort
+            echo "--- AndroidManifest activities ---"
+            grep -n -C 5 "SetupActivity\|SettingsActivity\|MAIN" app/src/main/AndroidManifest.xml 2>/dev/null || true
             echo '```'
 
-            echo "### 2. TRANSLATESETTINGSSCREEN.KT (lines 220-360)"
+            echo "### 2. SETTINGSACTIVITY & SETUPACTIVITY CONTENT"
             echo '```kotlin'
-            sed -n '220,360p' app/src/main/java/helium314/keyboard/settings/screens/TranslateSettingsScreen.kt || true
+            for f in $(find app/src/main/java -iname "SettingsActivity.*" -o -iname "*SetupActivity.*" -o -iname "*SetupWizard*.*" 2>/dev/null | sort); do
+              echo "=== FILE: $f ==="
+              sed -n '1,180p' "$f"
+            done
+            echo '```'
+
+            echo "### 3. MAINSETTINGSSCREEN.KT (lines 360-end)"
+            echo '```kotlin'
+            sed -n '360,700p' app/src/main/java/helium314/keyboard/settings/screens/MainSettingsScreen.kt 2>/dev/null || true
+            echo '```'
+
+            echo "### 4. IOSPALETTE / IOSFROSTEDCARD / THEME PREF REFERENCES"
+            echo '```'
+            grep -rn "iosPalette\|IosFrostedCard\|IosNavRow\|PREF_THEME\|PREF_STYLE" app/src/main/java/helium314/keyboard/settings/ 2>/dev/null | head -n 90 || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
