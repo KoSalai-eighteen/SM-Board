@@ -1,0 +1,846 @@
+name: Apply SM-Board v1.8.0 (Christmas Edition)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply-v18:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Apply Christmas Themes (Frosted Snow & Festive Crimson), Snowfall, Holiday App Icon, iOS Taptic & Backspace Word Delete (v1.8.0)
+        run: |
+          python3 - <<'PYEOF'
+          import sys, textwrap
+          from pathlib import Path
+
+          def must_replace(path_str: str, old: str, new: str, label: str, already_marker: str = None):
+              p = Path(path_str)
+              txt = p.read_text("utf-8")
+              if already_marker and already_marker in txt:
+                  print(f"SKIP (already present): {label}")
+                  return
+              if old not in txt:
+                  sys.exit(f"PATCH FAILED [{label}]: pattern not found in {path_str}\n--- EXPECTED ---\n{old[:350]}")
+              p.write_text(txt.replace(old, new, 1), "utf-8")
+              print(f"OK: {label}")
+
+          def write_file(path_str: str, content: str, label: str):
+              p = Path(path_str)
+              p.parent.mkdir(parents=True, exist_ok=True)
+              p.write_text(content, "utf-8")
+              print(f"OK (wrote): {label}")
+
+          # ==================================================================
+          # 1. PREFS, DEFAULTS & STRINGS (v1.8.0)
+          # ==================================================================
+          must_replace(
+              "app/src/main/java/helium314/keyboard/latin/settings/Settings.java",
+              '    public static final String PREF_LIQUID_GLASS_POPUP = "smboard_liquid_glass_popup";',
+              '    public static final String PREF_LIQUID_GLASS_POPUP = "smboard_liquid_glass_popup";\n'
+              '    public static final String PREF_XMAS_SNOWFALL = "smboard_xmas_snowfall";\n'
+              '    public static final String PREF_IOS_TAPTIC = "smboard_ios_taptic";',
+              "Settings.java PREF_XMAS_SNOWFALL & PREF_IOS_TAPTIC",
+              already_marker="PREF_XMAS_SNOWFALL"
+          )
+
+          must_replace(
+              "app/src/main/java/helium314/keyboard/latin/settings/Defaults.kt",
+              '    const val PREF_LIQUID_GLASS_POPUP = true',
+              '    const val PREF_LIQUID_GLASS_POPUP = true\n'
+              '    const val PREF_XMAS_SNOWFALL = true\n'
+              '    const val PREF_IOS_TAPTIC = true',
+              "Defaults.kt PREF_XMAS_SNOWFALL & PREF_IOS_TAPTIC",
+              already_marker="PREF_XMAS_SNOWFALL"
+          )
+
+          # #4 Default Backspace swipe to delete whole words (2)
+          must_replace(
+              "app/src/main/java/helium314/keyboard/latin/settings/Defaults.kt",
+              '    const val PREF_DELETE_SWIPE = 1',
+              '    const val PREF_DELETE_SWIPE = 2',
+              "Defaults.kt PREF_DELETE_SWIPE = 2 (Words)",
+              already_marker="const val PREF_DELETE_SWIPE = 2"
+          )
+
+          str_path = Path("app/src/main/res/values/strings.xml")
+          str_txt = str_path.read_text("utf-8")
+          add_strings = [
+              ("theme_name_xmas_snow_light", "Frosted Snow"),
+              ("theme_name_xmas_crimson_dark", "Festive Crimson"),
+              ("smboard_xmas_snowfall", "Christmas Snowfall"),
+              ("smboard_xmas_snowfall_summary", "Gentle falling snow animation on Christmas themes"),
+              ("smboard_ios_taptic", "iOS Per-Key Taptic"),
+              ("smboard_ios_taptic_summary", "Distinct light/firm iPhone-style haptic feedback per key type"),
+          ]
+          ins = [f'    <string name="{k}">{v}</string>' for k, v in add_strings if f'name="{k}"' not in str_txt]
+          if ins:
+              ci = str_txt.rfind("</resources>")
+              str_txt = str_txt[:ci] + "\n".join(ins) + "\n" + str_txt[ci:]
+              str_path.write_text(str_txt, "utf-8")
+              print(f"OK: strings.xml added {len(ins)} v1.8.0 strings")
+
+          # ==================================================================
+          # 2. CHRISTMAS THEMES (Frosted Snow & Festive Crimson) IN KEYBOARDTHEME,
+          #    SMBOARDGLASSHELPER & SMBOARDTOOLBARHELPER
+          # ==================================================================
+          must_replace(
+              "app/src/main/java/helium314/keyboard/keyboard/KeyboardTheme.kt",
+              '        const val THEME_LIQUID_CLEAR_LIGHT = "liquid_clear_light"\n'
+              '        const val THEME_LIQUID_CLEAR_DARK = "liquid_clear_dark"',
+              '        const val THEME_XMAS_SNOW_LIGHT = "xmas_snow_light"\n'
+              '        const val THEME_XMAS_CRIMSON_DARK = "xmas_crimson_dark"\n'
+              '        const val THEME_LIQUID_CLEAR_LIGHT = "liquid_clear_light"\n'
+              '        const val THEME_LIQUID_CLEAR_DARK = "liquid_clear_dark"',
+              "KeyboardTheme.kt Christmas theme constants",
+              already_marker="THEME_XMAS_SNOW_LIGHT"
+          )
+
+          must_replace(
+              "app/src/main/java/helium314/keyboard/keyboard/KeyboardTheme.kt",
+              '            if (!isNight) THEME_LIQUID_CLEAR_LIGHT else null, THEME_LIQUID_CLEAR_DARK,',
+              '            if (!isNight) THEME_XMAS_SNOW_LIGHT else null, THEME_XMAS_CRIMSON_DARK,\n'
+              '            if (!isNight) THEME_LIQUID_CLEAR_LIGHT else null, THEME_LIQUID_CLEAR_DARK,',
+              "KeyboardTheme.kt getAvailableDefaultColors Christmas themes",
+              already_marker="if (!isNight) THEME_XMAS_SNOW_LIGHT else null"
+          )
+
+          must_replace(
+              "app/src/main/java/helium314/keyboard/keyboard/KeyboardTheme.kt",
+              '                THEME_LIQUID_CLEAR_LIGHT, THEME_LIQUID_CLEAR_DARK,',
+              '                THEME_XMAS_SNOW_LIGHT, THEME_XMAS_CRIMSON_DARK,\n'
+              '                THEME_LIQUID_CLEAR_LIGHT, THEME_LIQUID_CLEAR_DARK,',
+              "KeyboardTheme.kt getThemeColors routes Christmas themes to SMBoardGlassHelper",
+              already_marker="THEME_XMAS_SNOW_LIGHT, THEME_XMAS_CRIMSON_DARK,"
+          )
+
+          # SMBoardGlassHelper.kt updates
+          must_replace(
+              "app/src/main/java/helium314/keyboard/keyboard/SMBoardGlassHelper.kt",
+              '    fun isBlurTheme(name: String): Boolean =\n'
+              '        isAnyLiquidGlass(name) || name == KeyboardTheme.THEME_IOS_GLASS_LIGHT || name == KeyboardTheme.THEME_IOS_GLASS_DARK',
+              '    @JvmStatic\n'
+              '    fun isChristmasTheme(name: String): Boolean =\n'
+              '        name == KeyboardTheme.THEME_XMAS_SNOW_LIGHT || name == KeyboardTheme.THEME_XMAS_CRIMSON_DARK\n\n'
+              '    @JvmStatic\n'
+              '    fun getCachedTheme(): String = cachedTheme\n\n'
+              '    fun isBlurTheme(name: String): Boolean =\n'
+              '        isAnyLiquidGlass(name) || isChristmasTheme(name) || name == KeyboardTheme.THEME_IOS_GLASS_LIGHT || name == KeyboardTheme.THEME_IOS_GLASS_DARK',
+              "SMBoardGlassHelper.kt isChristmasTheme & getCachedTheme",
+              already_marker="fun isChristmasTheme("
+          )
+
+          must_replace(
+              "app/src/main/java/helium314/keyboard/keyboard/SMBoardGlassHelper.kt",
+              '    fun isDarkThemeName(name: String): Boolean = when (name) {\n'
+              '        KeyboardTheme.THEME_LIQUID_CLEAR_DARK,',
+              '    fun isDarkThemeName(name: String): Boolean = when (name) {\n'
+              '        KeyboardTheme.THEME_XMAS_CRIMSON_DARK,\n'
+              '        KeyboardTheme.THEME_LIQUID_CLEAR_DARK,',
+              "SMBoardGlassHelper.kt isDarkThemeName includes Festive Crimson",
+              already_marker="KeyboardTheme.THEME_XMAS_CRIMSON_DARK,"
+          )
+
+          must_replace(
+              "app/src/main/java/helium314/keyboard/keyboard/SMBoardGlassHelper.kt",
+              '    fun isIos27RadiusTheme(name: String): Boolean = when (name) {\n'
+              '        KeyboardTheme.THEME_LIQUID_CLEAR_LIGHT,',
+              '    fun isIos27RadiusTheme(name: String): Boolean = when (name) {\n'
+              '        KeyboardTheme.THEME_XMAS_SNOW_LIGHT,\n'
+              '        KeyboardTheme.THEME_XMAS_CRIMSON_DARK,\n'
+              '        KeyboardTheme.THEME_LIQUID_CLEAR_LIGHT,',
+              "SMBoardGlassHelper.kt isIos27RadiusTheme includes Christmas themes",
+              already_marker="KeyboardTheme.THEME_XMAS_SNOW_LIGHT,\n        KeyboardTheme.THEME_XMAS_CRIMSON_DARK,"
+          )
+
+          must_replace(
+              "app/src/main/java/helium314/keyboard/keyboard/SMBoardGlassHelper.kt",
+              '        return when (themeName) {\n'
+              '            KeyboardTheme.THEME_LIQUID_CLEAR_LIGHT -> DefaultColors(',
+              '        return when (themeName) {\n'
+              '            KeyboardTheme.THEME_XMAS_SNOW_LIGHT -> DefaultColors(\n'
+              '                themeStyle, hasBorders,\n'
+              '                0xFFE02424.toInt(),\n'
+              '                withAlpha(0xDCEAF8, (bgFracClear + 0.06f).coerceAtMost(0.92f)),\n'
+              '                withAlpha(0xFFFFFF, (keyFrac + 0.06f).coerceAtMost(0.96f)),\n'
+              '                withAlpha(0xCBE0F5, (fnFrac + 0.06f).coerceAtMost(0.92f)),\n'
+              '                withAlpha(0xFFFFFF, (keyFrac + 0.06f).coerceAtMost(0.96f)),\n'
+              '                0xFF101926.toInt(),\n'
+              '                0xFF536982.toInt(),\n'
+              '                keyboardBackground = backgroundImage,\n'
+              '            )\n'
+              '            KeyboardTheme.THEME_XMAS_CRIMSON_DARK -> DefaultColors(\n'
+              '                themeStyle, hasBorders,\n'
+              '                0xFF1D8F4E.toInt(),\n'
+              '                withAlpha(0x520812, (bgFracClear + 0.22f).coerceAtMost(0.96f)),\n'
+              '                withAlpha(0x8C2332, (keyFrac + 0.08f).coerceAtMost(0.94f)),\n'
+              '                withAlpha(0x6D1522, (fnFrac + 0.08f).coerceAtMost(0.92f)),\n'
+              '                withAlpha(0x8C2332, (keyFrac + 0.08f).coerceAtMost(0.94f)),\n'
+              '                0xFFFFF7F8.toInt(),\n'
+              '                0xFFE5BAC0.toInt(),\n'
+              '                keyboardBackground = backgroundImage,\n'
+              '            )\n'
+              '            KeyboardTheme.THEME_LIQUID_CLEAR_LIGHT -> DefaultColors(',
+              "SMBoardGlassHelper.kt Frosted Snow & Festive Crimson color palettes",
+              already_marker="KeyboardTheme.THEME_XMAS_SNOW_LIGHT -> DefaultColors("
+          )
+
+          must_replace(
+              "app/src/main/java/helium314/keyboard/keyboard/SMBoardGlassHelper.kt",
+              '        val obsidian = theme == KeyboardTheme.THEME_LIQUID_CLEAR_DARK\n'
+              '        val ultraClear = theme == KeyboardTheme.THEME_LIQUID_CLEAR_LIGHT\n\n'
+              '        val fillColor = when {\n'
+              '            obsidian -> 0xE6252832.toInt()\n'
+              '            dark -> 0xE83B3E47.toInt()\n'
+              '            ultraClear -> 0xE2F4F8FF.toInt()\n'
+              '            else -> 0xEBFFFFFF.toInt()\n'
+              '        }',
+              '        val obsidian = theme == KeyboardTheme.THEME_LIQUID_CLEAR_DARK\n'
+              '        val ultraClear = theme == KeyboardTheme.THEME_LIQUID_CLEAR_LIGHT\n'
+              '        val xmasSnow = theme == KeyboardTheme.THEME_XMAS_SNOW_LIGHT\n'
+              '        val xmasCrimson = theme == KeyboardTheme.THEME_XMAS_CRIMSON_DARK\n\n'
+              '        val fillColor = when {\n'
+              '            xmasCrimson -> 0xEC8E2130.toInt()\n'
+              '            xmasSnow -> 0xECF0F7FF.toInt()\n'
+              '            obsidian -> 0xE6252832.toInt()\n'
+              '            dark -> 0xE83B3E47.toInt()\n'
+              '            ultraClear -> 0xE2F4F8FF.toInt()\n'
+              '            else -> 0xEBFFFFFF.toInt()\n'
+              '        }',
+              "SMBoardGlassHelper.kt Christmas Liquid Glass Key Popup colors",
+              already_marker="val xmasCrimson = theme == KeyboardTheme.THEME_XMAS_CRIMSON_DARK"
+          )
+
+          # SMBoardToolbarHelper.kt swatches
+          must_replace(
+              "app/src/main/java/helium314/keyboard/keyboard/SMBoardToolbarHelper.kt",
+              '    private val SWATCHES = listOf(\n'
+              '        Swatch(KeyboardTheme.THEME_LIQUID_CLEAR_LIGHT,',
+              '    private val SWATCHES = listOf(\n'
+              '        Swatch(KeyboardTheme.THEME_XMAS_SNOW_LIGHT, 0xFFDCEAF8.toInt(), 0xFFE02424.toInt(), "Frosted Snow"),\n'
+              '        Swatch(KeyboardTheme.THEME_XMAS_CRIMSON_DARK, 0xFF520812.toInt(), 0xFF1D8F4E.toInt(), "Festive Crimson"),\n'
+              '        Swatch(KeyboardTheme.THEME_LIQUID_CLEAR_LIGHT,',
+              "SMBoardToolbarHelper.kt Christmas swatches",
+              already_marker="THEME_XMAS_SNOW_LIGHT"
+          )
+
+          # ==================================================================
+          # 3. #1 GENTLE SNOWFALL ANIMATION (SMBoardSnowHelper.kt + KeyboardView.java)
+          # ==================================================================
+          snow_helper_kt = textwrap.dedent("""\
+              // SPDX-License-Identifier: GPL-3.0-only
+              package helium314.keyboard.keyboard
+
+              import android.content.Context
+              import android.graphics.Canvas
+              import android.graphics.Color
+              import android.graphics.Paint
+              import android.os.SystemClock
+              import android.view.View
+              import helium314.keyboard.latin.settings.Defaults
+              import helium314.keyboard.latin.settings.Settings
+              import helium314.keyboard.latin.utils.prefs
+              import kotlin.math.PI
+              import kotlin.math.roundToInt
+              import kotlin.math.sin
+
+              object SMBoardSnowHelper {
+                  private class Flake(
+                      var x: Float,
+                      var y: Float,
+                      val radiusDp: Float,
+                      val speed: Float,
+                      val driftAmp: Float,
+                      val driftFreq: Float,
+                      val phase: Float,
+                      val alpha: Int,
+                      val foreground: Boolean,
+                  )
+
+                  @Volatile private var cachedEnabled: Boolean = Defaults.PREF_XMAS_SNOWFALL
+                  @Volatile private var lastSyncMs: Long = 0L
+                  private var lastFrameMs: Long = 0L
+
+                  private val flakes: Array<Flake> = Array(26) { i ->
+                      val f = (i + 1).toFloat()
+                      val x0 = ((i * 37 + 13) % 100) / 100f
+                      val y0 = ((i * 53 + 7) % 100) / 100f
+                      val fg = i >= 20
+                      Flake(
+                          x = x0,
+                          y = y0,
+                          radiusDp = if (fg) (1.2f + (i % 3) * 0.45f) else (1.4f + (i % 4) * 0.55f),
+                          speed = if (fg) (0.065f + (i % 3) * 0.018f) else (0.042f + (i % 5) * 0.014f),
+                          driftAmp = 0.008f + (i % 4) * 0.004f,
+                          driftFreq = 0.8f + (i % 3) * 0.35f,
+                          phase = (f * 1.17f) % (2f * PI.toFloat()),
+                          alpha = if (fg) (55 + (i % 3) * 18) else (95 + (i % 4) * 24),
+                          foreground = fg,
+                      )
+                  }
+
+                  private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+                  private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+
+                  @JvmStatic
+                  fun invalidateCache() {
+                      lastSyncMs = 0L
+                  }
+
+                  private fun sync(ctx: Context) {
+                      val now = SystemClock.uptimeMillis()
+                      if (lastSyncMs != 0L && now - lastSyncMs < 450L) return
+                      lastSyncMs = now
+                      cachedEnabled = ctx.prefs().getBoolean(Settings.PREF_XMAS_SNOWFALL, Defaults.PREF_XMAS_SNOWFALL)
+                  }
+
+                  private fun isActive(view: View): Boolean {
+                      if (view !is MainKeyboardView) return false
+                      sync(view.context)
+                      if (!cachedEnabled) return false
+                      return SMBoardGlassHelper.isChristmasTheme(SMBoardGlassHelper.getCachedTheme())
+                  }
+
+                  @JvmStatic
+                  fun drawBackgroundSnow(view: View, canvas: Canvas): Boolean {
+                      if (!isActive(view)) {
+                          lastFrameMs = 0L
+                          return false
+                      }
+                      val w = view.width.toFloat()
+                      val h = view.height.toFloat()
+                      if (w <= 10f || h <= 10f) return false
+
+                      val now = SystemClock.uptimeMillis()
+                      val dt = if (lastFrameMs == 0L) 0.016f else ((now - lastFrameMs).coerceIn(1L, 50L) / 1000f)
+                      lastFrameMs = now
+
+                      val d = view.resources.displayMetrics.density
+                      val isLightSnow = SMBoardGlassHelper.getCachedTheme() == KeyboardTheme.THEME_XMAS_SNOW_LIGHT
+                      val tSec = (now % 100000L) / 1000f
+
+                      for (fl in flakes) {
+                          fl.y += fl.speed * dt
+                          if (fl.y > 1.04f) {
+                              fl.y = -0.04f
+                              fl.x = (fl.x + 0.27f) % 1f
+                          }
+                          if (fl.foreground) continue
+                          val px = ((fl.x + sin((tSec * fl.driftFreq + fl.phase).toDouble()).toFloat() * fl.driftAmp + 1f) % 1f) * w
+                          val py = fl.y * h
+                          val r = fl.radiusDp * d
+                          if (isLightSnow) {
+                              haloPaint.color = Color.argb((fl.alpha * 0.42f).roundToInt(), 110, 165, 224)
+                              canvas.drawCircle(px, py, r * 1.45f, haloPaint)
+                              paint.color = Color.argb((fl.alpha + 40).coerceAtMost(230), 255, 255, 255)
+                              canvas.drawCircle(px, py, r, paint)
+                          } else {
+                              haloPaint.color = Color.argb((fl.alpha * 0.30f).roundToInt(), 255, 232, 236)
+                              canvas.drawCircle(px, py, r * 1.55f, haloPaint)
+                              paint.color = Color.argb(fl.alpha, 255, 255, 255)
+                              canvas.drawCircle(px, py, r, paint)
+                          }
+                      }
+                      return true
+                  }
+
+                  @JvmStatic
+                  fun drawForegroundSnow(view: View, canvas: Canvas) {
+                      if (!isActive(view)) return
+                      val w = view.width.toFloat()
+                      val h = view.height.toFloat()
+                      if (w <= 10f || h <= 10f) return
+                      val d = view.resources.displayMetrics.density
+                      val isLightSnow = SMBoardGlassHelper.getCachedTheme() == KeyboardTheme.THEME_XMAS_SNOW_LIGHT
+                      val tSec = (SystemClock.uptimeMillis() % 100000L) / 1000f
+
+                      for (fl in flakes) {
+                          if (!fl.foreground) continue
+                          val px = ((fl.x + sin((tSec * fl.driftFreq + fl.phase).toDouble()).toFloat() * fl.driftAmp + 1f) % 1f) * w
+                          val py = fl.y * h
+                          val r = fl.radiusDp * d
+                          if (isLightSnow) {
+                              paint.color = Color.argb((fl.alpha * 0.85f).roundToInt(), 155, 200, 242)
+                          } else {
+                              paint.color = Color.argb(fl.alpha, 255, 255, 255)
+                          }
+                          canvas.drawCircle(px, py, r, paint)
+                      }
+                  }
+              }
+          """)
+          write_file("app/src/main/java/helium314/keyboard/keyboard/SMBoardSnowHelper.kt", snow_helper_kt, "SMBoardSnowHelper.kt")
+
+          must_replace(
+              "app/src/main/java/helium314/keyboard/keyboard/KeyboardView.java",
+              "        boolean smNeedsNextFrame = false;\n"
+              "        if (drawAllKeys || isHardwareAccelerated) {",
+              "        boolean smNeedsNextFrame = false;\n"
+              "        final boolean smSnowActive = SMBoardSnowHelper.drawBackgroundSnow(this, canvas);\n"
+              "        if (drawAllKeys || isHardwareAccelerated) {",
+              "KeyboardView.java background snow draw",
+              already_marker="SMBoardSnowHelper.drawBackgroundSnow"
+          )
+
+          must_replace(
+              "app/src/main/java/helium314/keyboard/keyboard/KeyboardView.java",
+              "        final boolean smAnyAnim = smNeedsNextFrame || SMBoardGlassHelper.consumeFrameGlow();",
+              "        if (smSnowActive) {\n"
+              "            SMBoardSnowHelper.drawForegroundSnow(this, canvas);\n"
+              "        }\n"
+              "        final boolean smAnyAnim = smNeedsNextFrame || SMBoardGlassHelper.consumeFrameGlow() || smSnowActive;",
+              "KeyboardView.java foreground snow draw & animation loop",
+              already_marker="SMBoardSnowHelper.drawForegroundSnow"
+          )
+
+          # ==================================================================
+          # 4. #2 HOLIDAY APP ICON (5th Icon Option)
+          # ==================================================================
+          holiday_icon_xml = textwrap.dedent("""\
+              <?xml version="1.0" encoding="utf-8"?>
+              <vector xmlns:android="http://schemas.android.com/apk/res/android"
+                  android:width="108dp"
+                  android:height="108dp"
+                  android:viewportWidth="108"
+                  android:viewportHeight="108">
+                  <path android:fillColor="#B71C1C" android:pathData="M0,0h108v108h-108z" />
+                  <path android:fillColor="#7B111E" android:pathData="M24,33 C24,29.7 26.7,27 30,27 L78,27 C81.3,27 84,29.7 84,33 L84,75 C84,78.3 81.3,81 78,81 L30,81 C26.7,81 24,78.3 24,75 Z" />
+                  <path android:fillColor="#FFFFFF" android:pathData="M31,36 h10 v10 h-10 z M44,36 h10 v10 h-10 z M57,36 h10 v10 h-10 z M70,36 h7 v10 h-7 z" />
+                  <path android:fillColor="#FFFFFF" android:pathData="M31,50 h10 v10 h-10 z M44,50 h10 v10 h-10 z M57,50 h10 v10 h-10 z M70,50 h7 v10 h-7 z" />
+                  <path android:fillColor="#FFF3F4" android:pathData="M31,64 h30 v9 h-30 z" />
+                  <path android:fillColor="#FFD54F" android:pathData="M64,64 h13 v9 h-13 z" />
+                  <path android:fillColor="#FFD54F" android:pathData="M54,14 L56,19 L61,19 L57,22 L58.5,26.5 L54,23.8 L49.5,26.5 L51,22 L47,19 L52,19 Z" />
+              </vector>
+          """)
+          write_file("app/src/main/res/drawable/ic_sm_appicon_christmas.xml", holiday_icon_xml, "ic_sm_appicon_christmas.xml")
+
+          must_replace(
+              "app/src/main/AndroidManifest.xml",
+              '        <activity-alias android:name="helium314.keyboard.settings.LauncherEmerald"\n'
+              '                android:targetActivity="helium314.keyboard.settings.SettingsActivity"\n'
+              '                android:label="@string/english_ime_name"\n'
+              '                android:icon="@drawable/ic_sm_appicon_emerald"\n'
+              '                android:roundIcon="@drawable/ic_sm_appicon_emerald"\n'
+              '                android:enabled="false"\n'
+              '                android:exported="true">\n'
+              '            <intent-filter>\n'
+              '                <action android:name="android.intent.action.MAIN" />\n'
+              '                <category android:name="android.intent.category.LAUNCHER" />\n'
+              '            </intent-filter>\n'
+              '        </activity-alias>',
+              '        <activity-alias android:name="helium314.keyboard.settings.LauncherEmerald"\n'
+              '                android:targetActivity="helium314.keyboard.settings.SettingsActivity"\n'
+              '                android:label="@string/english_ime_name"\n'
+              '                android:icon="@drawable/ic_sm_appicon_emerald"\n'
+              '                android:roundIcon="@drawable/ic_sm_appicon_emerald"\n'
+              '                android:enabled="false"\n'
+              '                android:exported="true">\n'
+              '            <intent-filter>\n'
+              '                <action android:name="android.intent.action.MAIN" />\n'
+              '                <category android:name="android.intent.category.LAUNCHER" />\n'
+              '            </intent-filter>\n'
+              '        </activity-alias>\n\n'
+              '        <activity-alias android:name="helium314.keyboard.settings.LauncherChristmas"\n'
+              '                android:targetActivity="helium314.keyboard.settings.SettingsActivity"\n'
+              '                android:label="@string/english_ime_name"\n'
+              '                android:icon="@drawable/ic_sm_appicon_christmas"\n'
+              '                android:roundIcon="@drawable/ic_sm_appicon_christmas"\n'
+              '                android:enabled="false"\n'
+              '                android:exported="true">\n'
+              '            <intent-filter>\n'
+              '                <action android:name="android.intent.action.MAIN" />\n'
+              '                <category android:name="android.intent.category.LAUNCHER" />\n'
+              '            </intent-filter>\n'
+              '        </activity-alias>',
+              "AndroidManifest.xml LauncherChristmas alias",
+              already_marker="helium314.keyboard.settings.LauncherChristmas"
+          )
+
+          must_replace(
+              "app/src/main/java/helium314/keyboard/settings/SMBoardAppIconHelper.kt",
+              '    const val ICON_EMERALD = "emerald"\n\n'
+              '    private val ALIASES = listOf(\n'
+              '        ICON_DEFAULT to "helium314.keyboard.settings.LauncherDefault",\n'
+              '        ICON_OBSIDIAN to "helium314.keyboard.settings.LauncherObsidian",\n'
+              '        ICON_GLASS to "helium314.keyboard.settings.LauncherGlass",\n'
+              '        ICON_EMERALD to "helium314.keyboard.settings.LauncherEmerald",\n'
+              '    )',
+              '    const val ICON_EMERALD = "emerald"\n'
+              '    const val ICON_CHRISTMAS = "christmas"\n\n'
+              '    private val ALIASES = listOf(\n'
+              '        ICON_DEFAULT to "helium314.keyboard.settings.LauncherDefault",\n'
+              '        ICON_OBSIDIAN to "helium314.keyboard.settings.LauncherObsidian",\n'
+              '        ICON_GLASS to "helium314.keyboard.settings.LauncherGlass",\n'
+              '        ICON_EMERALD to "helium314.keyboard.settings.LauncherEmerald",\n'
+              '        ICON_CHRISTMAS to "helium314.keyboard.settings.LauncherChristmas",\n'
+              '    )',
+              "SMBoardAppIconHelper.kt ICON_CHRISTMAS",
+              already_marker="ICON_CHRISTMAS"
+          )
+
+          # ==================================================================
+          # 5. APPEARANCESCREEN.KT (Christmas Cards, Snowfall Toggle & Holiday Icon)
+          # ==================================================================
+          ap_path = Path("app/src/main/java/helium314/keyboard/settings/screens/AppearanceScreen.kt")
+          ap_txt = ap_path.read_text("utf-8")
+          if "THEME_XMAS_SNOW_LIGHT" not in ap_txt:
+              ap_txt = ap_txt.replace(
+                  "import helium314.keyboard.keyboard.SMBoardGlassHelper",
+                  "import helium314.keyboard.keyboard.SMBoardGlassHelper\nimport helium314.keyboard.keyboard.SMBoardSnowHelper",
+                  1
+              )
+              xmas_cards = textwrap.dedent("""\
+                  VisualThemeCardData(
+                      id = "xmas_auto",
+                      title = "Xmas Auto",
+                      isSplitAuto = true,
+                      leftBg = Color(0xFFDCEAF8),
+                      leftKey = Color(0xFFFFFFFF),
+                      leftFn = Color(0xFFCBE0F5),
+                      leftText = Color(0xFF101926),
+                      rightBg = Color(0xFF520812),
+                      rightKey = Color(0xFF8C2332),
+                      rightFn = Color(0xFF6D1522),
+                      rightText = Color(0xFFFFFFFF),
+                      accent = Color(0xFFE02424),
+                  ),
+                  VisualThemeCardData(
+                      id = KeyboardTheme.THEME_XMAS_SNOW_LIGHT,
+                      title = "Frosted Snow",
+                      isSplitAuto = false,
+                      leftBg = Color(0xFFDCEAF8),
+                      leftKey = Color(0xFFFFFFFF),
+                      leftFn = Color(0xFFCBE0F5),
+                      leftText = Color(0xFF101926),
+                      accent = Color(0xFFE02424),
+                  ),
+                  VisualThemeCardData(
+                      id = KeyboardTheme.THEME_XMAS_CRIMSON_DARK,
+                      title = "Festive Crimson",
+                      isSplitAuto = false,
+                      leftBg = Color(0xFF520812),
+                      leftKey = Color(0xFF8C2332),
+                      leftFn = Color(0xFF6D1522),
+                      leftText = Color(0xFFFFFFFF),
+                      accent = Color(0xFF1D8F4E),
+                  ),
+              """)
+              indented_cards = "\n".join(("    " + ln if ln.strip() else "") for ln in xmas_cards.splitlines()) + "\n"
+              anchor_cards = 'private val VISUAL_THEME_CARDS = listOf(\n'
+              if anchor_cards not in ap_txt:
+                  sys.exit("PATCH FAILED: VISUAL_THEME_CARDS not found in AppearanceScreen.kt")
+              ap_txt = ap_txt.replace(anchor_cards, anchor_cards + indented_cards, 1)
+
+              ap_txt = ap_txt.replace(
+                  '    val glassPopup = remember(prefTick) { prefs.getBoolean(Settings.PREF_LIQUID_GLASS_POPUP, Defaults.PREF_LIQUID_GLASS_POPUP) }',
+                  '    val glassPopup = remember(prefTick) { prefs.getBoolean(Settings.PREF_LIQUID_GLASS_POPUP, Defaults.PREF_LIQUID_GLASS_POPUP) }\n'
+                  '    val xmasSnowfall = remember(prefTick) { prefs.getBoolean(Settings.PREF_XMAS_SNOWFALL, Defaults.PREF_XMAS_SNOWFALL) }',
+                  1
+              )
+              ap_txt = ap_txt.replace(
+                  '        dayNightMode && dayTheme == KeyboardTheme.THEME_LIQUID_CLEAR_LIGHT && nightTheme == KeyboardTheme.THEME_LIQUID_CLEAR_DARK -> "ultra_auto"',
+                  '        dayNightMode && dayTheme == KeyboardTheme.THEME_LIQUID_CLEAR_LIGHT && nightTheme == KeyboardTheme.THEME_LIQUID_CLEAR_DARK -> "ultra_auto"\n'
+                  '        dayNightMode && dayTheme == KeyboardTheme.THEME_XMAS_SNOW_LIGHT && nightTheme == KeyboardTheme.THEME_XMAS_CRIMSON_DARK -> "xmas_auto"',
+                  1
+              )
+              ap_txt = ap_txt.replace(
+                  '                "ultra_auto" -> {\n'
+                  '                    putBoolean(Settings.PREF_THEME_DAY_NIGHT, true)\n'
+                  '                    putString(Settings.PREF_THEME_COLORS, KeyboardTheme.THEME_LIQUID_CLEAR_LIGHT)\n'
+                  '                    putString(Settings.PREF_THEME_COLORS_NIGHT, KeyboardTheme.THEME_LIQUID_CLEAR_DARK)\n'
+                  '                }',
+                  '                "ultra_auto" -> {\n'
+                  '                    putBoolean(Settings.PREF_THEME_DAY_NIGHT, true)\n'
+                  '                    putString(Settings.PREF_THEME_COLORS, KeyboardTheme.THEME_LIQUID_CLEAR_LIGHT)\n'
+                  '                    putString(Settings.PREF_THEME_COLORS_NIGHT, KeyboardTheme.THEME_LIQUID_CLEAR_DARK)\n'
+                  '                }\n'
+                  '                "xmas_auto" -> {\n'
+                  '                    putBoolean(Settings.PREF_THEME_DAY_NIGHT, true)\n'
+                  '                    putString(Settings.PREF_THEME_COLORS, KeyboardTheme.THEME_XMAS_SNOW_LIGHT)\n'
+                  '                    putString(Settings.PREF_THEME_COLORS_NIGHT, KeyboardTheme.THEME_XMAS_CRIMSON_DARK)\n'
+                  '                }',
+                  1
+              )
+              # Add Christmas Snowfall toggle right after Liquid Glass Key Popup
+              popup_block = (
+                  '                        AppearanceToggleRow(\n'
+                  '                            title = "Liquid Glass Key Popup",\n'
+                  '                            subtitle = "ခလုတ်နှိပ်ချိန် ဖန်သားပြင်ကြည် Popup",\n'
+                  '                            checked = glassPopup,\n'
+                  '                            titleColor = titleColor,\n'
+                  '                            subColor = subColor,\n'
+                  '                            onToggle = { next ->\n'
+                  '                                prefs.edit { putBoolean(Settings.PREF_LIQUID_GLASS_POPUP, next) }\n'
+                  '                                reloadKeyboardNow()\n'
+                  '                            }\n'
+                  '                        )'
+              )
+              if popup_block not in ap_txt:
+                  sys.exit("PATCH FAILED: Liquid Glass Key Popup toggle not found in AppearanceScreen.kt")
+              snow_block = popup_block + (
+                  '\n                        HorizontalDivider(modifier = Modifier.padding(start = 16.dp), color = divColor, thickness = 0.6.dp)\n\n'
+                  '                        AppearanceToggleRow(\n'
+                  '                            title = "Christmas Snowfall",\n'
+                  '                            subtitle = "ခရစ္စမတ် Theme တွင် နှင်းပွင့်ကျ Animation",\n'
+                  '                            checked = xmasSnowfall,\n'
+                  '                            titleColor = titleColor,\n'
+                  '                            subColor = subColor,\n'
+                  '                            onToggle = { next ->\n'
+                  '                                prefs.edit { putBoolean(Settings.PREF_XMAS_SNOWFALL, next) }\n'
+                  '                                SMBoardSnowHelper.invalidateCache()\n'
+                  '                                reloadKeyboardNow()\n'
+                  '                            }\n'
+                  '                        )'
+              )
+              ap_txt = ap_txt.replace(popup_block, snow_block, 1)
+
+              # Add 5th Holiday App Icon & fit 5 icons neatly
+              ap_txt = ap_txt.replace(
+                  '                            .padding(horizontal = 14.dp, vertical = 14.dp),\n'
+                  '                        horizontalArrangement = Arrangement.SpaceBetween\n'
+                  '                    ) {\n'
+                  '                        val iconChoices = listOf(\n'
+                  '                            Triple(SMBoardAppIconHelper.ICON_DEFAULT, "Default", Pair(Color(0xFF007AFF), Color(0xFFFFFFFF))),\n'
+                  '                            Triple(SMBoardAppIconHelper.ICON_OBSIDIAN, "Obsidian", Pair(Color(0xFF0B0C10), Color(0xFF0A84FF))),\n'
+                  '                            Triple(SMBoardAppIconHelper.ICON_GLASS, "Glass", Pair(Color(0xFFDCE9FA), Color(0xFF1E2532))),\n'
+                  '                            Triple(SMBoardAppIconHelper.ICON_EMERALD, "Emerald", Pair(Color(0xFF34C759), Color(0xFFFFFFFF))),\n'
+                  '                        )',
+                  '                            .padding(horizontal = 8.dp, vertical = 14.dp),\n'
+                  '                        horizontalArrangement = Arrangement.SpaceBetween\n'
+                  '                    ) {\n'
+                  '                        val iconChoices = listOf(\n'
+                  '                            Triple(SMBoardAppIconHelper.ICON_DEFAULT, "Default", Pair(Color(0xFF007AFF), Color(0xFFFFFFFF))),\n'
+                  '                            Triple(SMBoardAppIconHelper.ICON_OBSIDIAN, "Obsidian", Pair(Color(0xFF0B0C10), Color(0xFF0A84FF))),\n'
+                  '                            Triple(SMBoardAppIconHelper.ICON_GLASS, "Glass", Pair(Color(0xFFDCE9FA), Color(0xFF1E2532))),\n'
+                  '                            Triple(SMBoardAppIconHelper.ICON_EMERALD, "Emerald", Pair(Color(0xFF34C759), Color(0xFFFFFFFF))),\n'
+                  '                            Triple(SMBoardAppIconHelper.ICON_CHRISTMAS, "Holiday", Pair(Color(0xFFB71C1C), Color(0xFFFFD54F))),\n'
+                  '                        )',
+                  1
+              )
+              ap_txt = ap_txt.replace('                                    .padding(horizontal = 6.dp, vertical = 4.dp)', '                                    .padding(horizontal = 2.dp, vertical = 4.dp)', 1)
+              ap_txt = ap_txt.replace('                                        .size(52.dp)', '                                        .size(46.dp)', 1)
+
+              # Register PREF_XMAS_SNOWFALL in showClassicAll & createAppearanceSettings
+              ap_txt = ap_txt.replace(
+                  '                Settings.PREF_LIQUID_GLASS_POPUP,',
+                  '                Settings.PREF_LIQUID_GLASS_POPUP,\n                Settings.PREF_XMAS_SNOWFALL,',
+                  1
+              )
+              ap_txt = ap_txt.replace(
+                  '    Setting(context, Settings.PREF_LIQUID_GLASS_POPUP, R.string.smboard_liquid_glass_popup, R.string.smboard_liquid_glass_popup_summary) {\n'
+                  '        SwitchPreference(it, Defaults.PREF_LIQUID_GLASS_POPUP) {\n'
+                  '            SMBoardGlassHelper.invalidateCache()\n'
+                  '            KeyboardSwitcher.getInstance().setThemeNeedsReload()\n'
+                  '        }\n'
+                  '    },',
+                  '    Setting(context, Settings.PREF_LIQUID_GLASS_POPUP, R.string.smboard_liquid_glass_popup, R.string.smboard_liquid_glass_popup_summary) {\n'
+                  '        SwitchPreference(it, Defaults.PREF_LIQUID_GLASS_POPUP) {\n'
+                  '            SMBoardGlassHelper.invalidateCache()\n'
+                  '            KeyboardSwitcher.getInstance().setThemeNeedsReload()\n'
+                  '        }\n'
+                  '    },\n'
+                  '    Setting(context, Settings.PREF_XMAS_SNOWFALL, R.string.smboard_xmas_snowfall, R.string.smboard_xmas_snowfall_summary) {\n'
+                  '        SwitchPreference(it, Defaults.PREF_XMAS_SNOWFALL) {\n'
+                  '            SMBoardSnowHelper.invalidateCache()\n'
+                  '            KeyboardSwitcher.getInstance().setThemeNeedsReload()\n'
+                  '        }\n'
+                  '    },',
+                  1
+              )
+              ap_path.write_text(ap_txt, "utf-8")
+              print("OK: AppearanceScreen.kt updated with Christmas cards, Snowfall toggle & Holiday icon")
+
+          # ==================================================================
+          # 6. #3 PER-KEY IOS TAPTIC HAPTIC + #4 BACKSPACE SWIPE IN PREFERENCESSCREEN
+          # ==================================================================
+          taptic_kt = textwrap.dedent("""\
+              // SPDX-License-Identifier: GPL-3.0-only
+              package helium314.keyboard.latin
+
+              import android.content.Context
+              import android.os.Build
+              import android.os.SystemClock
+              import android.os.VibrationEffect
+              import android.os.Vibrator
+              import android.view.View
+              import helium314.keyboard.event.HapticEvent
+              import helium314.keyboard.latin.settings.Defaults
+              import helium314.keyboard.latin.settings.Settings
+              import helium314.keyboard.latin.utils.prefs
+              import kotlin.math.roundToInt
+
+              object SMBoardTapticHelper {
+                  @Volatile private var cachedEnabled: Boolean = Defaults.PREF_IOS_TAPTIC
+                  @Volatile private var cachedStrength: String = Defaults.PREF_VIBRATION_STRENGTH
+                  @Volatile private var lastSyncMs: Long = 0L
+
+                  @JvmStatic
+                  fun invalidateCache() {
+                      lastSyncMs = 0L
+                  }
+
+                  private fun sync(ctx: Context) {
+                      val now = SystemClock.uptimeMillis()
+                      if (lastSyncMs != 0L && now - lastSyncMs < 400L) return
+                      lastSyncMs = now
+                      val p = ctx.prefs()
+                      cachedEnabled = p.getBoolean(Settings.PREF_IOS_TAPTIC, Defaults.PREF_IOS_TAPTIC)
+                      cachedStrength = p.getString(Settings.PREF_VIBRATION_STRENGTH, Defaults.PREF_VIBRATION_STRENGTH)
+                          ?: Defaults.PREF_VIBRATION_STRENGTH
+                  }
+
+                  @JvmStatic
+                  fun performIfEnabled(
+                      ctx: Context,
+                      vibrator: Vibrator?,
+                      view: View?,
+                      category: Int,
+                      hapticEvent: HapticEvent,
+                  ): Boolean {
+                      sync(ctx)
+                      if (!cachedEnabled || vibrator == null || !vibrator.hasVibrator()) return false
+                      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+
+                      val strengthMult = when (cachedStrength) {
+                          SMBoardFeedbackHelper.VIB_LIGHT -> 0.68f
+                          SMBoardFeedbackHelper.VIB_STRONG -> 1.32f
+                          else -> 1.0f
+                      }
+
+                      return runCatching {
+                          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                              val prim = when (category) {
+                                  SMBoardFeedbackHelper.CAT_SPACE,
+                                  SMBoardFeedbackHelper.CAT_ENTER,
+                                  SMBoardFeedbackHelper.CAT_FUNCTION,
+                                  SMBoardFeedbackHelper.CAT_LONG_PRESS,
+                                  SMBoardFeedbackHelper.CAT_AUTOCORRECT -> VibrationEffect.Composition.PRIMITIVE_CLICK
+                                  else -> VibrationEffect.Composition.PRIMITIVE_TICK
+                              }
+                              if (vibrator.areAllPrimitivesSupported(prim)[0]) {
+                                  val baseScale = when (category) {
+                                      SMBoardFeedbackHelper.CAT_LETTERS -> 0.42f
+                                      SMBoardFeedbackHelper.CAT_TOOLBAR -> 0.36f
+                                      SMBoardFeedbackHelper.CAT_DELETE,
+                                      SMBoardFeedbackHelper.CAT_REPEAT_DELETE,
+                                      SMBoardFeedbackHelper.CAT_SWIPE_DELETE -> 0.64f
+                                      SMBoardFeedbackHelper.CAT_SPACE,
+                                      SMBoardFeedbackHelper.CAT_ENTER,
+                                      SMBoardFeedbackHelper.CAT_FUNCTION -> 0.72f
+                                      else -> 0.85f
+                                  }
+                                  val scale = (baseScale * strengthMult).coerceIn(0.15f, 1.0f)
+                                  val eff = VibrationEffect.startComposition().addPrimitive(prim, scale).compose()
+                                  vibrator.vibrate(eff)
+                                  return@runCatching true
+                              }
+                          }
+
+                          val (ms, baseAmp) = when (category) {
+                              SMBoardFeedbackHelper.CAT_LETTERS -> 9L to 72
+                              SMBoardFeedbackHelper.CAT_TOOLBAR -> 8L to 62
+                              SMBoardFeedbackHelper.CAT_DELETE,
+                              SMBoardFeedbackHelper.CAT_REPEAT_DELETE,
+                              SMBoardFeedbackHelper.CAT_SWIPE_DELETE -> 11L to 112
+                              SMBoardFeedbackHelper.CAT_SPACE,
+                              SMBoardFeedbackHelper.CAT_ENTER,
+                              SMBoardFeedbackHelper.CAT_FUNCTION -> 14L to 136
+                              else -> 17L to 168
+                          }
+                          val amp = (baseAmp * strengthMult).roundToInt().coerceIn(24, 255)
+                          val eff = if (vibrator.hasAmplitudeControl()) {
+                              VibrationEffect.createOneShot(ms, amp)
+                          } else {
+                              VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE)
+                          }
+                          vibrator.vibrate(eff)
+                          true
+                      }.getOrDefault(false)
+                  }
+              }
+          """)
+          write_file("app/src/main/java/helium314/keyboard/latin/SMBoardTapticHelper.kt", taptic_kt, "SMBoardTapticHelper.kt")
+
+          must_replace(
+              "app/src/main/java/helium314/keyboard/latin/AudioAndHapticFeedbackManager.java",
+              "        if (!SMBoardFeedbackHelper.shouldVibrate(mContext, category)) return;\n"
+              "        SMBoardFeedbackHelper.performVibration(mContext, mVibrator, view, hapticEvent, mSettingsValues.mKeypressVibrationDuration);",
+              "        if (!SMBoardFeedbackHelper.shouldVibrate(mContext, category)) return;\n"
+              "        if (SMBoardTapticHelper.performIfEnabled(mContext, mVibrator, view, category, hapticEvent)) return;\n"
+              "        SMBoardFeedbackHelper.performVibration(mContext, mVibrator, view, hapticEvent, mSettingsValues.mKeypressVibrationDuration);",
+              "AudioAndHapticFeedbackManager.java iOS Per-Key Taptic hook",
+              already_marker="SMBoardTapticHelper.performIfEnabled"
+          )
+
+          # Wire iOS Per-Key Taptic & Backspace Swipe into PreferencesScreen.kt
+          ps_path = Path("app/src/main/java/helium314/keyboard/settings/screens/PreferencesScreen.kt")
+          ps_txt = ps_path.read_text("utf-8")
+          if "PREF_IOS_TAPTIC" not in ps_txt:
+              ps_txt = ps_txt.replace(
+                  "import helium314.keyboard.latin.suggestions.MBoardSuggestionHelper",
+                  "import helium314.keyboard.latin.SMBoardTapticHelper\n"
+                  "import helium314.keyboard.latin.suggestions.MBoardSuggestionHelper",
+                  1
+              )
+              ps_txt = ps_txt.replace(
+                  "        Settings.PREF_INLINE_MATH,",
+                  "        Settings.PREF_INLINE_MATH,\n"
+                  "        Settings.PREF_IOS_TAPTIC,\n"
+                  "        Settings.PREF_DELETE_SWIPE,",
+                  1
+              )
+              ps_txt = ps_txt.replace(
+                  "    Setting(context, Settings.PREF_INLINE_MATH, R.string.smboard_inline_math, R.string.smboard_inline_math_summary) {\n"
+                  "        SwitchPreference(it, Defaults.PREF_INLINE_MATH) {\n"
+                  "            MBoardSuggestionHelper.setInlineMathEnabled(it)\n"
+                  "        }\n"
+                  "    },",
+                  "    Setting(context, Settings.PREF_INLINE_MATH, R.string.smboard_inline_math, R.string.smboard_inline_math_summary) {\n"
+                  "        SwitchPreference(it, Defaults.PREF_INLINE_MATH) {\n"
+                  "            MBoardSuggestionHelper.setInlineMathEnabled(it)\n"
+                  "        }\n"
+                  "    },\n"
+                  "    Setting(context, Settings.PREF_IOS_TAPTIC, R.string.smboard_ios_taptic, R.string.smboard_ios_taptic_summary) {\n"
+                  "        SwitchPreference(it, Defaults.PREF_IOS_TAPTIC) {\n"
+                  "            SMBoardTapticHelper.invalidateCache()\n"
+                  "        }\n"
+                  "    },",
+                  1
+              )
+              ps_path.write_text(ps_txt, "utf-8")
+              print("OK: PreferencesScreen.kt iOS Per-Key Taptic & Backspace Swipe added")
+
+          # ==================================================================
+          # 7. BUMP VERSION 1.7.0 (5100) -> 1.8.0 (5200)
+          # ==================================================================
+          must_replace(
+              "app/build.gradle.kts",
+              '        versionCode = 5100\n        versionName = "1.7.0"',
+              '        versionCode = 5200\n        versionName = "1.8.0"',
+              "build.gradle.kts bump v1.8.0",
+              already_marker='versionName = "1.8.0"'
+          )
+
+          print("ALL SM-BOARD v1.8.0 (CHRISTMAS EDITION) PATCHES PASSED.")
+          PYEOF
+
+      - name: Commit, push and summarize
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          {
+            echo "### SM-BOARD v1.8.0 (CHRISTMAS EDITION) SUMMARY"
+            echo '```'
+            git status --short
+            grep -nE "versionCode|versionName" app/build.gradle.kts
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if ! git diff --cached --quiet; then
+            git commit -m "SM-Board v1.8.0 Christmas Edition: Frosted Snow & Festive Crimson themes, Snowfall animation, Holiday App Icon, iOS Per-Key Taptic & Backspace Word Delete [skip ci]"
+            git push
+          fi
