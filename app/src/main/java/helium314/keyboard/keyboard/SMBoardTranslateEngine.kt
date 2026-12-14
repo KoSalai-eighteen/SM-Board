@@ -389,7 +389,7 @@ object SMBoardTranslateEngine {
         samples: FloatArray,
         basicCleanup: Boolean,
         smartCleanup: Boolean,
-    ): String? {
+    ): Pair<String, String>? {
         val (eng, apiKey, model) = currentConfig(ctx.applicationContext)
         if (eng != ENGINE_GEMINI || apiKey.isEmpty()) return null
         return runCatching {
@@ -397,22 +397,29 @@ object SMBoardTranslateEngine {
             val wavBytes = encodeWav16k(trimmed)
             val b64 = Base64.encodeToString(wavBytes, Base64.NO_WRAP)
             val prompt = buildString {
-                append("You are a smart Burmese + English voice-to-text dictation editor. ")
-                append("Listen to the audio and output ONLY the final polished message the speaker intends to type.\n")
-                append("RULES:\n")
-                append("1) Write Burmese in standard Burmese Unicode. Keep spoken English words, apps, tech terms, and brand names in proper English spelling.\n")
-                append("2) Burmese spacing: Do NOT insert spaces between Burmese words (write continuously like 'အကုန်အဆင်ပြေပါတယ်', NOT 'အကုန် အဆင်ပြေ ပါ တယ်'). Put a single space around English words and digits only.\n")
+                append("You are an expert Burmese + English voice dictation editor.\n")
+                append("Do TWO steps and return ONLY a JSON object with keys \"raw\" and \"clean\":\n")
+                append("STEP 1 (\"raw\"): Transcribe literally what was spoken in Burmese Unicode (with English words in English spelling).\n")
+                append("STEP 2 (\"clean\"): Edit \"raw\" into the exact final message the speaker intended to type:\n")
+                append("- Write Burmese continuously with NO spaces between Burmese words (e.g. 'အကုန်အဆင်ပြေပါတယ်'). Put single spaces only around English words and digits.\n")
                 if (basicCleanup) {
-                    append("3) Convert spoken Burmese numbers, times, dates, and quantities to Burmese digits (e.g. 'ငါးနာရီ' -> '၅ နာရီ', 'နှစ်ဆယ့်ငါးခု' -> '၂၅ ခု'). Add natural Burmese punctuation ('။' for statements, '?' for questions).\n")
+                    append("- Write spoken English words/apps/tech terms in proper English spelling.\n")
+                    append("- Convert spoken Burmese numbers/times/quantities to Burmese digits (e.g. 'ငါးနာရီ' -> '၅ နာရီ', 'နှစ်ဆယ့်ငါးခု' -> '၂၅ ခု').\n")
+                    append("- Add natural Burmese punctuation ('။' for statements, '?' for questions).\n")
                 }
                 if (smartCleanup) {
-                    append("4) CRITICAL self-correction cleanup: Remove spoken stutters/fillers. Whenever the speaker corrects themselves using phrases like 'မဟုတ်ဘူး', 'မဟုတ်ပါဘူး', 'ဆောရီး', 'မှားလို့', 'မှားသွားတယ်', 'ပြန်ပြောမယ်', DELETE both the mistaken phrase AND the correction trigger word completely, keeping ONLY the corrected intent.\n")
+                    append("- SELF-CORRECTION RULE: Whenever the speaker corrects themselves using phrases like 'မဟုတ်ဘူး', 'မဟုတ်ပါဘူး', 'ဆောရီး', 'မှားလို့', 'မှားသွားတယ်', 'ပြန်ပြောမယ်', DELETE the mistaken part AND the trigger phrase, and replace ONLY the mistaken part.\n")
+                    append("- IMPORTANT: ALWAYS KEEP unchanged leading context/subject/time-of-day from before the mistake (such as 'သူ', 'ကျွန်တော်', 'မနက်', 'မနက်ဖြန်', 'ဒီနေ့') unless the speaker explicitly replaces it with a new one.\n")
                     append("Examples:\n")
-                    append("- Spoken: 'မနက် ငါးနာရီ မဟုတ်ဘူး ခြောက်နာရီ တွေ့မယ်' -> Output: မနက် ၆ နာရီတွေ့မယ်။\n")
-                    append("- Spoken: 'ကော်ဖီဆိုင်မှာ ဆောရီး စားသောက်ဆိုင်မှာ စောင့်နေမယ်' -> Output: စားသောက်ဆိုင်မှာစောင့်နေမယ်။\n")
-                    append("- Spoken: 'ဒီဗီဒီယိုလေး ကွန်းမန့် နှစ်ဆယ့်ငါးခု ရပြီ' -> Output: ဒီ video လေး comment ၂၅ ခုရပြီ။\n")
+                    append("1) raw: 'မနက် ၅ နာရီကျရင်သွားမယ် မဟုတ်ဘူး ၈ နာရီကျရင်သွားမယ်' -> clean: 'မနက် ၈ နာရီကျရင်သွားမယ်။'\n")
+                    append("2) raw: 'သူအပြင်သွားနေတယ် မဟုတ်ဘူး အပြင်သွားတယ်' -> clean: 'သူအပြင်သွားတယ်။'\n")
+                    append("3) raw: 'ကော်ဖီဆိုင်မှာ ဆောရီး စားသောက်ဆိုင်မှာ စောင့်နေမယ်' -> clean: 'စားသောက်ဆိုင်မှာစောင့်နေမယ်။'\n")
+                    append("4) raw: 'ဒီဗီဒီယိုလေး ကွန်းမန့် နှစ်ဆယ့်ငါးခု ရပြီ' -> clean: 'ဒီ video လေး comment ၂၅ ခု ရပြီ။'\n")
+                    append("5) raw: 'မနက် ၅ နာရီတွေ့မယ် မဟုတ်ဘူး ညနေ ၆ နာရီတွေ့မယ်' -> clean: 'ညနေ ၆ နာရီတွေ့မယ်။'\n")
+                } else {
+                    append("- Keep the exact wording from \"raw\" without removing words.\n")
                 }
-                append("Return ONLY the final text with no quotes, labels, markdown, or explanation. If silent or unintelligible, return an empty string.")
+                append("Return ONLY valid JSON: {\"raw\":\"...\",\"clean\":\"...\"}. If there is no intelligible speech, return {\"raw\":\"\",\"clean\":\"\"}.")
             }
             val parts = JSONArray().apply {
                 put(JSONObject().put("text", prompt))
@@ -421,15 +428,38 @@ object SMBoardTranslateEngine {
                     put("data", b64)
                 }))
             }
-            postGemini(apiKey, model, parts, wantJson = false)
-                .trim { it.isWhitespace() || it == '"' || it == '“' || it == '”' }
-                .takeIf { it.isNotBlank() }
+            val resp = postGemini(apiKey, model, parts, wantJson = true, temperature = 0.0)
+            parseJsonRawClean(resp)
+                .takeIf { it.second.isNotBlank() || it.first.isNotBlank() }
         }.getOrNull()
+    }
+
+    private fun parseJsonRawClean(rawResp: String): Pair<String, String> {
+        var s = rawResp.trim()
+        if (s.startsWith("```")) {
+            s = s.substringAfter('\n', s).substringBeforeLast("```", s).trim()
+        }
+        val braceStart = s.indexOf('{')
+        val braceEnd = s.lastIndexOf('}')
+        if (braceStart >= 0 && braceEnd > braceStart) {
+            val sub = s.substring(braceStart, braceEnd + 1)
+            val parsed = runCatching {
+                val obj = JSONObject(sub)
+                val r = obj.optString("raw", "").trim { it.isWhitespace() || it == '"' || it == '“' || it == '”' }
+                val c = obj.optString("clean", "").trim { it.isWhitespace() || it == '"' || it == '“' || it == '”' }
+                r to c
+            }.getOrNull()
+            if (parsed != null && (parsed.second.isNotEmpty() || parsed.first.isNotEmpty())) {
+                return parsed.first to parsed.second.ifEmpty { parsed.first }
+            }
+        }
+        val plain = s.trim { it.isWhitespace() || it == '"' || it == '“' || it == '”' }
+        return plain to plain
     }
 
     private fun trimSilenceForUpload(samples: FloatArray): FloatArray {
         if (samples.size <= RATE) return samples
-        val threshold = 0.008f
+        val threshold = 0.004f
         var start = 0
         while (start < samples.size) {
             val v = samples[start]
@@ -443,7 +473,7 @@ object SMBoardTranslateEngine {
             end--
         }
         if (end <= start) return samples
-        val pad = RATE / 4
+        val pad = RATE / 3
         val s = (start - pad).coerceAtLeast(0)
         val e = (end + pad).coerceAtMost(samples.size)
         return if (e - s >= 4000 && e - s < samples.size) samples.copyOfRange(s, e) else samples
@@ -543,7 +573,7 @@ object SMBoardTranslateEngine {
         return out
     }
 
-    private fun postGemini(apiKey: String, model: String, parts: JSONArray, wantJson: Boolean): String {
+    private fun postGemini(apiKey: String, model: String, parts: JSONArray, wantJson: Boolean, temperature: Double = 0.2): String {
         val safeModel = model.ifBlank { MODEL_35_LITE }
         val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$safeModel:generateContent")
         val conn = (url.openConnection() as HttpURLConnection).apply {
@@ -555,7 +585,7 @@ object SMBoardTranslateEngine {
             setRequestProperty("x-goog-api-key", apiKey)
         }
         val genCfg = JSONObject().apply {
-            put("temperature", 0.2)
+            put("temperature", temperature)
             if (wantJson) put("responseMimeType", "application/json")
         }
         val payload = JSONObject().apply {

@@ -224,7 +224,7 @@ object MyanmarVoiceController {
                     count += n; ticks++
                     val rms = sqrt(sum / n).toFloat()
                     if (rms > VOICE_RMS) { heard = true; sil = 0 }
-                    else if (heard) { sil += n; if (sil >= (RATE * (if (useGeminiAudio) 1.45f else 1.85f)).toInt()) break }
+                    else if (heard) { sil += n; if (sil >= (RATE * (if (useGeminiAudio) 1.75f else 2.0f)).toInt()) break }
                     else { wait += n; if (wait >= RATE * 7) break }
                     if (ticks % 2 == 0) {
                         pulse(rms)
@@ -262,10 +262,10 @@ object MyanmarVoiceController {
                     var rawText = ""
                     var cleanedText = ""
                     if (useGeminiAudio) {
-                        val aiText = SMBoardTranslateEngine.transcribeVoiceWithGemini(app, audio, basicOn, smartOn)
-                        if (!aiText.isNullOrBlank()) {
-                            rawText = SMBoardVoiceCleanup.fixBurmeseSpacing(aiText)
-                            cleanedText = SMBoardVoiceCleanup.cleanAfterGemini(app, aiText)
+                        val aiPair = SMBoardTranslateEngine.transcribeVoiceWithGemini(app, audio, basicOn, smartOn)
+                        if (aiPair != null && aiPair.second.isNotBlank()) {
+                            rawText = SMBoardVoiceCleanup.fixBurmeseSpacing(aiPair.first.ifBlank { aiPair.second })
+                            cleanedText = SMBoardVoiceCleanup.cleanAfterGemini(app, aiPair.second)
                         }
                     }
                     if (cleanedText.isEmpty()) {
