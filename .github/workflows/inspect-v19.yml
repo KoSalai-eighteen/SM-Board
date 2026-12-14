@@ -1,4 +1,4 @@
-name: Inspect SM-Board v1.9.0 Signatures
+name: Inspect SM-Board v1.9.2 Trackpad
 
 on:
   workflow_dispatch:
@@ -9,26 +9,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Inspect RichInputConnection selection, TranslateEngine Gemini & TranslateSettingsScreen
+      - name: Inspect TouchpadHandler, PointerTracker Spacebar LongPress & KeyboardView alpha/label draw
         run: |
           {
-            echo "### 1. RICHINPUTCONNECTION SELECTION METHODS"
+            echo "### 1. TOUCHPADHANDLER FILE"
+            echo '```kotlin'
+            TH=$(find app/src/main/java -type f -name "TouchpadHandler.*" | head -n 1)
+            echo "FILE: $TH"
+            if [ -f "$TH" ]; then
+              cat "$TH"
+            fi
+            echo '```'
+
+            echo "### 2. POINTERTRACKER.JAVA SPACEBAR LONGPRESS & TOUCHPAD"
             echo '```java'
-            grep -n -E "expectedSelection|setSelection\(|getSelectedText" app/src/main/java/helium314/keyboard/latin/RichInputConnection.java 2>/dev/null | head -n 40 || true
+            grep -n -C 16 "TouchpadHandler\|SHOW_INPUT_METHOD_PICKER\|onLongPressed\|isSpaceKey\|CODE_SPACE" app/src/main/java/helium314/keyboard/keyboard/PointerTracker.java 2>/dev/null | head -n 190 || true
             echo '```'
 
-            echo "### 2. SMBOARDTRANSLATEENGINE.KT (lines 260-440)"
-            echo '```kotlin'
-            sed -n '260,440p' app/src/main/java/helium314/keyboard/keyboard/SMBoardTranslateEngine.kt || true
-            echo '```'
-
-            echo "### 3. KEYBOARDACTIONLISTENERIMPL.KT (lines 180-255)"
-            echo '```kotlin'
-            sed -n '180,255p' app/src/main/java/helium314/keyboard/keyboard/KeyboardActionListenerImpl.kt || true
-            echo '```'
-
-            echo "### 4. TRANSLATESETTINGSSCREEN.KT (lines 1-95)"
-            echo '```kotlin'
-            sed -n '1,95p' app/src/main/java/helium314/keyboard/settings/screens/TranslateSettingsScreen.kt || true
+            echo "### 3. KEYBOARDVIEW.JAVA ONDRAWKEYTOPVISUALS (for blank keys in trackpad)"
+            echo '```java'
+            sed -n '406,445p' app/src/main/java/helium314/keyboard/keyboard/KeyboardView.java 2>/dev/null || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
