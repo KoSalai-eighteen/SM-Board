@@ -539,14 +539,14 @@ object SMBoardVoiceBarHelper {
                 intArrayOf(0x00E02424, 0x30E02424, 0x48FF3B30, 0x30E02424, 0x00E02424)
             }
             val midCols = if (isDark) {
-                intArrayOf(0x00FF5E57, 0x99FF5E57, 0xDDFF7B72, 0x99FF5E57, 0x00FF5E57)
+                intArrayOf(0x00FF5E57, 0x99FF5E57.toInt(), 0xDDFF7B72.toInt(), 0x99FF5E57.toInt(), 0x00FF5E57)
             } else {
-                intArrayOf(0x00E02424, 0x88E02424, 0xCCFF3B30, 0x88E02424, 0x00E02424)
+                intArrayOf(0x00E02424, 0x88E02424.toInt(), 0xCCFF3B30.toInt(), 0x88E02424.toInt(), 0x00E02424)
             }
             val coreCols = if (isDark) {
-                intArrayOf(0x00FF8A80, 0xAAFF9E94, 0xF2FFE3E0, 0xAAFF9E94, 0x00FF8A80)
+                intArrayOf(0x00FF8A80, 0xAAFF9E94.toInt(), 0xF2FFE3E0.toInt(), 0xAAFF9E94.toInt(), 0x00FF8A80)
             } else {
-                intArrayOf(0x00D91E18, 0xBBE02424, 0xFFFF3B30, 0xBBE02424, 0x00D91E18)
+                intArrayOf(0x00D91E18, 0xBBE02424.toInt(), 0xFFFF3B30.toInt(), 0xBBE02424.toInt(), 0x00D91E18)
             }
             val pos = floatArrayOf(0f, 0.22f, 0.50f, 0.78f, 1f)
             glowPaint.shader = LinearGradient(0f, 0f, w, 0f, glowCols, pos, Shader.TileMode.CLAMP)
