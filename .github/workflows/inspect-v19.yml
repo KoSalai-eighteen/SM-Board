@@ -1,4 +1,4 @@
-name: Inspect SM-Board v1.9.0 (Voice, Translate & Icons)
+name: Inspect SM-Board v1.9.0 Details
 
 on:
   workflow_dispatch:
@@ -9,53 +9,37 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Inspect Voice (mspeech), Translate, Toolbar Icons & Spacebar Trackpad hooks
+      - name: Inspect MyanmarVoice.kt, TranslateHelper, Toolbar Icons XML & Spacebar Trackpad
         run: |
           {
-            echo "### 1. VOICE & MSPEECH FILES"
-            echo '```'
-            find app/src/main/assets/mspeech -type f 2>/dev/null | sort || true
-            find app/src/main/java -type f -iname "*Voice*" -o -iname "*Speech*" | sort || true
-            MVC=$(find app/src/main/java -type f -name "MyanmarVoiceController.*" | head -n 1)
-            if [ -f "$MVC" ]; then
-              echo "--- $MVC ---"
-              sed -n '1,180p' "$MVC"
-            fi
+            echo "### 1. MYANMARVOICE.KT (FULL OR FIRST 240 LINES)"
+            echo '```kotlin'
+            sed -n '1,240p' app/src/main/java/helium314/keyboard/keyboard/MyanmarVoice.kt || true
             echo '```'
 
-            echo "### 2. TRANSLATE FILES & IMPLEMENTATION"
+            echo "### 2. WHERE MYANMARVOICE IS CALLED"
             echo '```'
-            find app/src/main/java -type f -iname "*Translate*" | sort || true
-            for f in $(find app/src/main/java -type f -iname "*Translate*" ! -name "*Screen*" | sort | head -n 3); do
-              if [ -f "$f" ]; then
-                echo "--- $f (first 140 lines) ---"
-                sed -n '1,140p' "$f"
+            grep -rn -C 4 "MyanmarVoice" app/src/main/java/ 2>/dev/null | head -n 70 || true
+            echo '```'
+
+            echo "### 3. SMBOARDTRANSLATEHELPER.KT (lines 140-340)"
+            echo '```kotlin'
+            sed -n '140,340p' app/src/main/java/helium314/keyboard/keyboard/SMBoardTranslateHelper.kt || true
+            echo '```'
+
+            echo "### 4. SAMPLE EXISTING TOOLBAR ICON XMLS"
+            echo '```xml'
+            for f in ic_sm_tb_emoji.xml ic_sm_tb_voice.xml ic_sm_tb_translate.xml ic_smboard_toolbar_more.xml; do
+              if [ -f "app/src/main/res/drawable/$f" ]; then
+                echo "--- $f ---"
+                cat "app/src/main/res/drawable/$f"
+                echo ""
               fi
             done
             echo '```'
 
-            echo "### 3. TOOLBAR ICONS (KeyboardIconsSet & SMBoardToolbarHelper)"
+            echo "### 5. ONMOVECURSORHORIZONTALLY & SHIFT STATE"
             echo '```kotlin'
-            KIS=$(find app/src/main/java -type f -name "KeyboardIconsSet.*" | head -n 1)
-            if [ -f "$KIS" ]; then
-              echo "--- $KIS (lines 1-160) ---"
-              sed -n '1,160p' "$KIS"
-            fi
-            echo "--- SMBoardToolbarHelper.kt (lines 1-120) ---"
-            sed -n '1,120p' app/src/main/java/helium314/keyboard/keyboard/SMBoardToolbarHelper.kt 2>/dev/null || true
-            echo '```'
-
-            echo "### 4. SUGGESTIONSTRIPVIEW EXTERNAL/TOOLBAR HOOKS"
-            echo '```kotlin'
-            SSV=$(find app/src/main/java -type f -name "SuggestionStripView.*" | head -n 1)
-            if [ -f "$SSV" ]; then
-              grep -n -C 8 "setExternalSuggestionView\|updateKeys\|toolbarExpandKey" "$SSV" | head -n 75 || true
-            fi
-            echo '```'
-
-            echo "### 5. BUILD.GRADLE DEPENDENCIES & SPACEBAR SWIPE HOOK"
-            echo '```'
-            grep -n -C 5 "onnx\|vosk\|sherpa\|speech\|mlkit\|okhttp\|retrofit" app/build.gradle.kts 2>/dev/null | head -n 40 || true
-            grep -rn -C 5 "onMoveCursorHorizontally\|SPACE_TRACKPAD" app/src/main/java/helium314/keyboard/ 2>/dev/null | head -n 45 || true
+            sed -n '330,385p' app/src/main/java/helium314/keyboard/keyboard/KeyboardActionListenerImpl.kt || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
