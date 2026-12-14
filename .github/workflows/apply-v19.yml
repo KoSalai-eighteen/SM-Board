@@ -1,4 +1,4 @@
-name: Apply SM-Board v1.9.4
+name: Apply SM-Board v1.9.5
 
 on:
   workflow_dispatch:
@@ -7,12 +7,12 @@ permissions:
   contents: write
 
 jobs:
-  apply-v194:
+  apply-v195:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Fix Gemini Voice Clean Up Text, Burmese Word Spacing & Reduce Voice Delay (v1.9.4)
+      - name: Upgrade to 2-Step JSON Gemini Cleanup (temp=0.0) and Anchor/Prefix-Safe Offline Smart Cleanup (v1.9.5)
         run: |
           python3 - <<'PYEOF'
           import re, sys, textwrap
@@ -30,10 +30,29 @@ jobs:
               print(f"OK: {label}")
 
           # ==================================================================
-          # 1. SMBOARDTRANSLATEENGINE.KT — Few-shot Cleanup Prompt + Silence Trim
+          # 1. SMBOARDTRANSLATEENGINE.KT — 2-Step JSON (raw -> clean) + temp=0.0
+          #    + gentler silence trim so soft leading syllables aren't clipped
           # ==================================================================
           te_path = Path("app/src/main/java/helium314/keyboard/keyboard/SMBoardTranslateEngine.kt")
           te_txt = te_path.read_text("utf-8")
+
+          # Add optional temperature param to postGemini
+          if "wantJson: Boolean, temperature: Double = 0.2" not in te_txt:
+              must_replace(
+                  str(te_path),
+                  "    private fun postGemini(apiKey: String, model: String, parts: JSONArray, wantJson: Boolean): String {",
+                  "    private fun postGemini(apiKey: String, model: String, parts: JSONArray, wantJson: Boolean, temperature: Double = 0.2): String {",
+                  "SMBoardTranslateEngine.kt postGemini temperature param",
+                  already_marker="temperature: Double = 0.2"
+              )
+              must_replace(
+                  str(te_path),
+                  '            put("temperature", 0.2)',
+                  '            put("temperature", temperature)',
+                  "SMBoardTranslateEngine.kt postGemini use temperature param",
+                  already_marker='put("temperature", temperature)'
+              )
+              te_txt = te_path.read_text("utf-8")
 
           new_gemini_voice = textwrap.dedent(r"""
               fun transcribeVoiceWithGemini(
@@ -41,7 +60,7 @@ jobs:
                   samples: FloatArray,
                   basicCleanup: Boolean,
                   smartCleanup: Boolean,
-              ): String? {
+              ): Pair<String, String>? {
                   val (eng, apiKey, model) = currentConfig(ctx.applicationContext)
                   if (eng != ENGINE_GEMINI || apiKey.isEmpty()) return null
                   return runCatching {
@@ -49,22 +68,29 @@ jobs:
                       val wavBytes = encodeWav16k(trimmed)
                       val b64 = Base64.encodeToString(wavBytes, Base64.NO_WRAP)
                       val prompt = buildString {
-                          append("You are a smart Burmese + English voice-to-text dictation editor. ")
-                          append("Listen to the audio and output ONLY the final polished message the speaker intends to type.\n")
-                          append("RULES:\n")
-                          append("1) Write Burmese in standard Burmese Unicode. Keep spoken English words, apps, tech terms, and brand names in proper English spelling.\n")
-                          append("2) Burmese spacing: Do NOT insert spaces between Burmese words (write continuously like 'အကုန်အဆင်ပြေပါတယ်', NOT 'အကုန် အဆင်ပြေ ပါ တယ်'). Put a single space around English words and digits only.\n")
+                          append("You are an expert Burmese + English voice dictation editor.\n")
+                          append("Do TWO steps and return ONLY a JSON object with keys \"raw\" and \"clean\":\n")
+                          append("STEP 1 (\"raw\"): Transcribe literally what was spoken in Burmese Unicode (with English words in English spelling).\n")
+                          append("STEP 2 (\"clean\"): Edit \"raw\" into the exact final message the speaker intended to type:\n")
+                          append("- Write Burmese continuously with NO spaces between Burmese words (e.g. 'အကုန်အဆင်ပြေပါတယ်'). Put single spaces only around English words and digits.\n")
                           if (basicCleanup) {
-                              append("3) Convert spoken Burmese numbers, times, dates, and quantities to Burmese digits (e.g. 'ငါးနာရီ' -> '၅ နာရီ', 'နှစ်ဆယ့်ငါးခု' -> '၂၅ ခု'). Add natural Burmese punctuation ('။' for statements, '?' for questions).\n")
+                              append("- Write spoken English words/apps/tech terms in proper English spelling.\n")
+                              append("- Convert spoken Burmese numbers/times/quantities to Burmese digits (e.g. 'ငါးနာရီ' -> '၅ နာရီ', 'နှစ်ဆယ့်ငါးခု' -> '၂၅ ခု').\n")
+                              append("- Add natural Burmese punctuation ('။' for statements, '?' for questions).\n")
                           }
                           if (smartCleanup) {
-                              append("4) CRITICAL self-correction cleanup: Remove spoken stutters/fillers. Whenever the speaker corrects themselves using phrases like 'မဟုတ်ဘူး', 'မဟုတ်ပါဘူး', 'ဆောရီး', 'မှားလို့', 'မှားသွားတယ်', 'ပြန်ပြောမယ်', DELETE both the mistaken phrase AND the correction trigger word completely, keeping ONLY the corrected intent.\n")
+                              append("- SELF-CORRECTION RULE: Whenever the speaker corrects themselves using phrases like 'မဟုတ်ဘူး', 'မဟုတ်ပါဘူး', 'ဆောရီး', 'မှားလို့', 'မှားသွားတယ်', 'ပြန်ပြောမယ်', DELETE the mistaken part AND the trigger phrase, and replace ONLY the mistaken part.\n")
+                              append("- IMPORTANT: ALWAYS KEEP unchanged leading context/subject/time-of-day from before the mistake (such as 'သူ', 'ကျွန်တော်', 'မနက်', 'မနက်ဖြန်', 'ဒီနေ့') unless the speaker explicitly replaces it with a new one.\n")
                               append("Examples:\n")
-                              append("- Spoken: 'မနက် ငါးနာရီ မဟုတ်ဘူး ခြောက်နာရီ တွေ့မယ်' -> Output: မနက် ၆ နာရီတွေ့မယ်။\n")
-                              append("- Spoken: 'ကော်ဖီဆိုင်မှာ ဆောရီး စားသောက်ဆိုင်မှာ စောင့်နေမယ်' -> Output: စားသောက်ဆိုင်မှာစောင့်နေမယ်။\n")
-                              append("- Spoken: 'ဒီဗီဒီယိုလေး ကွန်းမန့် နှစ်ဆယ့်ငါးခု ရပြီ' -> Output: ဒီ video လေး comment ၂၅ ခုရပြီ။\n")
+                              append("1) raw: 'မနက် ၅ နာရီကျရင်သွားမယ် မဟုတ်ဘူး ၈ နာရီကျရင်သွားမယ်' -> clean: 'မနက် ၈ နာရီကျရင်သွားမယ်။'\n")
+                              append("2) raw: 'သူအပြင်သွားနေတယ် မဟုတ်ဘူး အပြင်သွားတယ်' -> clean: 'သူအပြင်သွားတယ်။'\n")
+                              append("3) raw: 'ကော်ဖီဆိုင်မှာ ဆောရီး စားသောက်ဆိုင်မှာ စောင့်နေမယ်' -> clean: 'စားသောက်ဆိုင်မှာစောင့်နေမယ်။'\n")
+                              append("4) raw: 'ဒီဗီဒီယိုလေး ကွန်းမန့် နှစ်ဆယ့်ငါးခု ရပြီ' -> clean: 'ဒီ video လေး comment ၂၅ ခု ရပြီ။'\n")
+                              append("5) raw: 'မနက် ၅ နာရီတွေ့မယ် မဟုတ်ဘူး ညနေ ၆ နာရီတွေ့မယ်' -> clean: 'ညနေ ၆ နာရီတွေ့မယ်။'\n")
+                          } else {
+                              append("- Keep the exact wording from \"raw\" without removing words.\n")
                           }
-                          append("Return ONLY the final text with no quotes, labels, markdown, or explanation. If silent or unintelligible, return an empty string.")
+                          append("Return ONLY valid JSON: {\"raw\":\"...\",\"clean\":\"...\"}. If there is no intelligible speech, return {\"raw\":\"\",\"clean\":\"\"}.")
                       }
                       val parts = JSONArray().apply {
                           put(JSONObject().put("text", prompt))
@@ -73,15 +99,38 @@ jobs:
                               put("data", b64)
                           }))
                       }
-                      postGemini(apiKey, model, parts, wantJson = false)
-                          .trim { it.isWhitespace() || it == '"' || it == '“' || it == '”' }
-                          .takeIf { it.isNotBlank() }
+                      val resp = postGemini(apiKey, model, parts, wantJson = true, temperature = 0.0)
+                      parseJsonRawClean(resp)
+                          .takeIf { it.second.isNotBlank() || it.first.isNotBlank() }
                   }.getOrNull()
+              }
+
+              private fun parseJsonRawClean(rawResp: String): Pair<String, String> {
+                  var s = rawResp.trim()
+                  if (s.startsWith("```")) {
+                      s = s.substringAfter('\n', s).substringBeforeLast("```", s).trim()
+                  }
+                  val braceStart = s.indexOf('{')
+                  val braceEnd = s.lastIndexOf('}')
+                  if (braceStart >= 0 && braceEnd > braceStart) {
+                      val sub = s.substring(braceStart, braceEnd + 1)
+                      val parsed = runCatching {
+                          val obj = JSONObject(sub)
+                          val r = obj.optString("raw", "").trim { it.isWhitespace() || it == '"' || it == '“' || it == '”' }
+                          val c = obj.optString("clean", "").trim { it.isWhitespace() || it == '"' || it == '“' || it == '”' }
+                          r to c
+                      }.getOrNull()
+                      if (parsed != null && (parsed.second.isNotEmpty() || parsed.first.isNotEmpty())) {
+                          return parsed.first to parsed.second.ifEmpty { parsed.first }
+                      }
+                  }
+                  val plain = s.trim { it.isWhitespace() || it == '"' || it == '“' || it == '”' }
+                  return plain to plain
               }
 
               private fun trimSilenceForUpload(samples: FloatArray): FloatArray {
                   if (samples.size <= RATE) return samples
-                  val threshold = 0.008f
+                  val threshold = 0.004f
                   var start = 0
                   while (start < samples.size) {
                       val v = samples[start]
@@ -95,7 +144,7 @@ jobs:
                       end--
                   }
                   if (end <= start) return samples
-                  val pad = RATE / 4
+                  val pad = RATE / 3
                   val s = (start - pad).coerceAtLeast(0)
                   val e = (end + pad).coerceAtMost(samples.size)
                   return if (e - s >= 4000 && e - s < samples.size) samples.copyOfRange(s, e) else samples
@@ -104,7 +153,7 @@ jobs:
 
           indented_gemini_voice = "\n".join(("    " + ln if ln.strip() else "") for ln in new_gemini_voice.splitlines()) + "\n\n"
 
-          if "private fun trimSilenceForUpload(" not in te_txt:
+          if "private fun parseJsonRawClean(" not in te_txt:
               pat = re.compile(
                   r'    fun transcribeVoiceWithGemini\([\s\S]*?(?=    private fun encodeWav16k\(samples: FloatArray\): ByteArray \{)'
               )
@@ -112,13 +161,13 @@ jobs:
               if count != 1:
                   sys.exit("PATCH FAILED: transcribeVoiceWithGemini block not found in SMBoardTranslateEngine.kt")
               te_path.write_text(new_te_txt, "utf-8")
-              print("OK: SMBoardTranslateEngine.kt updated with strict few-shot cleanup prompt & silence trimming")
+              print("OK: SMBoardTranslateEngine.kt upgraded to 2-step JSON raw->clean (temp=0.0)")
           else:
-              print("SKIP (already present): SMBoardTranslateEngine.kt v1.9.4 update")
+              print("SKIP (already present): SMBoardTranslateEngine.kt v1.9.5")
 
           # ==================================================================
-          # 2. SMBOARDVOICECLEANUP.KT — Burmese Spacing Fix + Expanded Self-Corrections
-          #    + cleanAfterGemini() Safety Net
+          # 2. SMBOARDVOICECLEANUP.KT — Anchor & Prefix-Safe Smart Cleanup
+          #    Fixes both Fast Free (Offline) & Gemini Safety Net
           # ==================================================================
           cleanup_kt = textwrap.dedent(r"""
               // SPDX-License-Identifier: GPL-3.0-only
@@ -213,6 +262,26 @@ jobs:
                       "လိုက်ပါ", "ပေးပါ", "ကျေးဇူးပါ", "နော်", "ခင်ဗျာ", "ခင်ဗျ", "ရှင့်", "ပါ"
                   )
 
+                  private val SUBJECT_PREFIXES = listOf(
+                      "ကျွန်တော်တို့", "ကျွန်မတို့", "ကျနော်တို့", "ငါတို့", "သူတို့", "မင်းတို့", "နင်တို့",
+                      "ကျွန်တော်က", "ကျွန်မက", "ကျနော်က", "ကျွန်တော်", "ကျွန်မ", "ကျနော်",
+                      "အစ်ကို", "အစ်မ", "ညီလေး", "ညီမလေး", "အမေ", "အဖေ",
+                      "ကိုယ်", "မင်း", "နင်", "ငါက", "သူက", "ငါ", "သူ"
+                  )
+
+                  private val TIME_PREFIXES = listOf(
+                      "မနက်ဖြန်မနက်", "မနက်ဖြန်ညနေ", "မနက်ဖြန်ည", "မနက်ဖြန်",
+                      "ဒီနေ့မနက်", "ဒီနေ့ညနေ", "ဒီနေ့ည", "ဒီနေ့",
+                      "မနေ့က", "ညက", "မနက်ပိုင်း", "နေ့လယ်ပိုင်း", "ညနေပိုင်း", "ညပိုင်း",
+                      "တနင်္လာနေ့", "အင်္ဂါနေ့", "ဗုဒ္ဓဟူးနေ့", "ကြာသပတေးနေ့", "သောကြာနေ့", "စနေနေ့", "တနင်္ဂနွေနေ့",
+                      "မနက်", "နေ့လယ်", "ညနေ", "နောက်နေ့", "ခုနက", "အခု", "ည"
+                  )
+
+                  private val GENERIC_ANCHORS = setOf(
+                      "သွားတယ်", "သွားမယ်", "သွားပြီ", "သွားနေ", "လာတယ်", "လာမယ်",
+                      "နေတယ်", "ပါတယ်", "လုပ်တယ်", "လုပ်မယ်", "ရှိတယ်", "ဖြစ်တယ်", "မယ်", "တယ်"
+                  )
+
                   private val UNIT_PATTERN = UNITS.joinToString("|") { Regex.escape(it) }
 
                   private val D_PAT = "(?:ခုနစ်|ခုနှစ်|ခြောက်|တစ်|နှစ်|သုံး|လေး|ငါး|ရှစ်|ကိုး|သုည)"
@@ -220,12 +289,12 @@ jobs:
                       "(?:(?:$D_PAT)?(?:သန်း|သိန်း|သောင်း|ထောင့်|ထောင်|ရာ့|ရာ|ဆယ့်|ဆယ်)(?:(?:$D_PAT)?(?:သိန်း|သောင်း|ထောင့်|ထောင်|ရာ့|ရာ|ဆယ့်|ဆယ်))*(?:$D_PAT)?(?:ခွဲ)?)"
 
                   private val COMPOUND_REGEX = Regex(COMPOUND_PAT)
-                  private val SINGLE_UNIT_REGEX = Regex("(?<!က)(?<!ငယ်)(?<!သား)(?<!သမီး)($D_PAT)\\s*($UNIT_PATTERN)")
+                  private val SINGLE_UNIT_REGEX = Regex("(?<!သား)(?<!သမီး)($D_PAT)\\s*($UNIT_PATTERN)")
                   private val COMPOUND_UNIT_REGEX = Regex("($COMPOUND_PAT)\\s*($UNIT_PATTERN)")
                   private val HALF_UNIT_REGEX = Regex("([၀-၉]+)($UNIT_PATTERN)")
 
                   private const val CORE_TRIGGER =
-                      "(?:အဲ့ဒါမဟုတ်ပါဘူး|အဲဒါမဟုတ်ပါဘူး|အဲ့ဒါမဟုတ်ဘူး|အဲဒါမဟုတ်ဘူး|အဲ့လိုမဟုတ်ဘူး|အဲလိုမဟုတ်ဘူး|မဟုတ်ပါဘူး|မဟုတ်သေးဘူး|မဟုတ်ဘူးဗျာ|မဟုတ်ဘူးဗျ|မဟုတ်ဘူးနော်|မဟုတ်ဘူးလေ|မဟုတ်ဘူး|ဆောရီးပါ|ဆော်ရီးပါ|ဆောရီးနော်|ဆောရီးဗျာ|ဆောရီး|ဆော်ရီး|sorry|မှားပြောမိလို့|မှားပြောမိတယ်|မှားပြောတယ်|မှားသွားလို့|မှားသွားတယ်|မှားလို့ပါ|မှားလို့|ပြန်ပြောမယ်|ပြင်ပြောမယ်|ပြန်ပြင်မယ်)"
+                      "(?:ခုနကပြောတာဖျက်လိုက်|အကုန်ဖျက်လိုက်|အဲ့ဒါမဟုတ်ပါဘူး|အဲဒါမဟုတ်ပါဘူး|အဲ့ဒါမဟုတ်ဘူး|အဲဒါမဟုတ်ဘူး|အဲ့လိုမဟုတ်ဘူး|အဲလိုမဟုတ်ဘူး|မဟုတ်ပါဘူး|မဟုတ်သေးဘူး|မဟုတ်ဘူးဗျာ|မဟုတ်ဘူးဗျ|မဟုတ်ဘူးနော်|မဟုတ်ဘူးလေ|မဟုတ်ဘူး|ဆောရီးပါ|ဆော်ရီးပါ|ဆောရီးနော်|ဆောရီးဗျာ|ဆောရီး|ဆော်ရီး|sorry|မှားပြောမိလို့|မှားပြောမိတယ်|မှားပြောတယ်|မှားသွားလို့|မှားသွားတယ်|မှားလို့ပါ|မှားလို့|ပြန်ပြောမယ်|ပြင်ပြောမယ်|ပြန်ပြင်မယ်)"
                   private val TRIGGER_REGEX = Regex(
                       "($CORE_TRIGGER(?:[\\s,၊။\\-]*$CORE_TRIGGER)*)[\\s,၊။\\-]*",
                       RegexOption.IGNORE_CASE
@@ -241,6 +310,8 @@ jobs:
                   // Burmese spacing normalization patterns
                   private val MY_TO_EN_REGEX = Regex("([\u1000-\u103F\u1040-\u1049\u104C-\u109F])([A-Za-z0-9])")
                   private val EN_TO_MY_REGEX = Regex("([A-Za-z0-9])([\u1000-\u103F\u1040-\u1049\u104C-\u109F])")
+                  private val MY_TO_DIG_REGEX = Regex("([\u1000-\u103F\u104C-\u109F])([\u1040-\u1049])")
+                  private val DIG_TO_MY_REGEX = Regex("([\u1040-\u1049])([\u1000-\u103F\u104C-\u109F])")
                   private val MY_GAP_REGEX = Regex("([\u1000-\u103F\u104C-\u109F])[ \\t]+([\u1000-\u103F\u104C-\u109F])")
 
                   fun toMyanmarDigits(num: Long): String {
@@ -323,6 +394,8 @@ jobs:
                       if (text.isEmpty()) return text
                       text = MY_TO_EN_REGEX.replace(text, "$1 $2")
                       text = EN_TO_MY_REGEX.replace(text, "$1 $2")
+                      text = MY_TO_DIG_REGEX.replace(text, "$1 $2")
+                      text = DIG_TO_MY_REGEX.replace(text, "$1 $2")
                       for (i in 0 until 4) {
                           val next = MY_GAP_REGEX.replace(text, "$1$2")
                           if (next == text) break
@@ -385,6 +458,41 @@ jobs:
                       return text
                   }
 
+                  private fun isCombiningMark(c: Char): Boolean {
+                      val code = c.code
+                      return (code in 0x102B..0x103E) || (code in 0x1056..0x1059) || (code in 0x105E..0x1060)
+                  }
+
+                  private fun extractPreservedPrefix(left: String, right: String): String {
+                      val rightHasSubject = SUBJECT_PREFIXES.any { right.startsWith(it) }
+                      val rightHasTime = TIME_PREFIXES.any { right.startsWith(it) }
+
+                      var pos = 0
+                      val sb = StringBuilder()
+
+                      // Check Subject -> Time OR Time -> Subject order at start of left
+                      for (pass in 0 until 2) {
+                          val rem = left.substring(pos).trimStart()
+                          val sub = SUBJECT_PREFIXES.firstOrNull { rem.startsWith(it) }
+                          if (sub != null && !rightHasSubject && sb.isEmpty()) {
+                              sb.append(sub)
+                              pos = left.indexOf(sub, pos) + sub.length
+                              continue
+                          }
+                          val tim = TIME_PREFIXES.firstOrNull { rem.startsWith(it) }
+                          if (tim != null && !rightHasTime) {
+                              if (sb.isNotEmpty()) sb.append(' ')
+                              sb.append(tim)
+                              pos = left.indexOf(tim, pos) + tim.length
+                              continue
+                          }
+                          break
+                      }
+
+                      val kept = sb.toString().trim()
+                      return if (kept.isNotEmpty() && kept.length < left.length) kept else ""
+                  }
+
                   fun applySmartCleanup(input: String): String {
                       var text = input.trim()
                       if (text.isEmpty()) return text
@@ -393,20 +501,27 @@ jobs:
                       while (safety < 8) {
                           safety++
                           val match = TRIGGER_REGEX.find(text) ?: break
-                          val leftRaw = text.substring(0, match.range.first).trimEnd(' ', '၊', ',', '။', '-')
+                          val trig = match.value
+                          val leftAll = text.substring(0, match.range.first).trimEnd(' ', '၊', ',', '။', '-')
                           val rightRaw = text.substring(match.range.last + 1).trimStart(' ', '၊', ',', '။', '-')
 
                           if (rightRaw.isEmpty()) {
-                              text = leftRaw
+                              text = if (trig.contains("ဖျက်")) "" else leftAll
                               break
                           }
-                          if (leftRaw.isEmpty()) {
+                          if (leftAll.isEmpty()) {
                               text = rightRaw
                               continue
                           }
 
-                          val trimmedLeft = trimMistakeFromLeft(leftRaw, rightRaw)
-                          text = if (trimmedLeft.isEmpty()) rightRaw else "$trimmedLeft $rightRaw"
+                          // Protect earlier completed sentences before the last '။'
+                          val lastSentEnd = leftAll.lastIndexOf('။')
+                          val keptPrior = if (lastSentEnd >= 0) leftAll.substring(0, lastSentEnd + 1).trim() else ""
+                          val leftClause = if (lastSentEnd >= 0) leftAll.substring(lastSentEnd + 1).trim() else leftAll
+
+                          val trimmedClause = trimMistakeFromLeft(leftClause, rightRaw)
+                          val mergedClause = if (trimmedClause.isEmpty()) rightRaw else "$trimmedClause $rightRaw"
+                          text = if (keptPrior.isEmpty()) mergedClause else "$keptPrior $mergedClause"
                           text = text.replace(Regex("\\s{2,}"), " ").trim()
                       }
 
@@ -415,52 +530,62 @@ jobs:
                   }
 
                   private fun trimMistakeFromLeft(left: String, right: String): String {
+                      if (left.isEmpty()) return ""
+
+                      // Case 1: Replacement starts with number + unit (e.g. "၈ နာရီကျရင်သွားမယ်")
                       val numUnit = NUM_UNIT_START_REGEX.find(right)
                       if (numUnit != null) {
                           val unit = numUnit.groupValues[2]
                           val sameUnitInLeft = Regex("[၀-၉0-9]+\\s*${Regex.escape(unit)}").findAll(left).lastOrNull()
-                          if (sameUnitInLeft != null && sameUnitInLeft.range.first >= left.length - 28) {
+                          if (sameUnitInLeft != null && sameUnitInLeft.range.first >= left.length - 60) {
                               return left.substring(0, sameUnitInLeft.range.first).trimEnd(' ', '၊', ',')
                           }
                           val anyNumInLeft = Regex("[၀-၉0-9]+\\s*(?:$UNIT_PATTERN)?").findAll(left).lastOrNull()
-                          if (anyNumInLeft != null && anyNumInLeft.range.first >= left.length - 24) {
+                          if (anyNumInLeft != null && anyNumInLeft.range.first >= left.length - 50) {
                               return left.substring(0, anyNumInLeft.range.first).trimEnd(' ', '၊', ',')
                           }
                       }
 
-                      val firstRightToken = right.substringBefore(' ').trimEnd('၊', '။', ',')
-                      for (suf in POSTPOSITIONS) {
-                          val idxInRight = firstRightToken.indexOf(suf)
-                          if (idxInRight > 0 && idxInRight <= 18) {
-                              if (left.endsWith(suf)) {
-                                  val lastSpace = left.lastIndexOf(' ')
-                                  if (lastSpace >= 0) {
-                                      return left.substring(0, lastSpace).trimEnd(' ', '၊', ',')
+                      // Case 2: Shared stem/anchor near start of right (e.g. "သူပြင်သွားနေတယ်" vs "အပြင်သွားတယ်" -> keeps "သူ")
+                      val maxOff = minOf(2, (right.length - 4).coerceAtLeast(0))
+                      for (off in 0..maxOff) {
+                          if (isCombiningMark(right[off])) continue
+                          val maxLen = minOf(8, right.length - off)
+                          for (len in maxLen downTo 4) {
+                              val anchor = right.substring(off, off + len)
+                              if (anchor.contains(' ') || GENERIC_ANCHORS.contains(anchor)) continue
+                              val idx = left.lastIndexOf(anchor)
+                              if (idx >= 0) {
+                                  if (idx == 0) return ""
+                                  // Ensure we don't split inside a Burmese combining sequence
+                                  if (!isCombiningMark(left[idx])) {
+                                      return left.substring(0, idx).trimEnd(' ', '၊', ',')
                                   }
-                                  val cut = (left.length - suf.length - 8).coerceAtLeast(0)
-                                  return left.substring(0, cut).trimEnd(' ', '၊', ',')
                               }
                           }
                       }
 
-                      val lastSpace = left.lastIndexOf(' ')
-                      if (lastSpace > 0) {
-                          val lastTok = left.substring(lastSpace + 1)
-                          if (UNITS.contains(lastTok)) {
-                              val prevSpace = left.lastIndexOf(' ', lastSpace - 1)
-                              if (prevSpace >= 0) return left.substring(0, prevSpace).trimEnd(' ', '၊', ',')
+                      // Case 3: Replacement shares a Burmese postposition (e.g. "ကော်ဖီဆိုင်မှာ" vs "စားသောက်ဆိုင်မှာ")
+                      val firstRightToken = right.substringBefore(' ').trimEnd('၊', '။', ',')
+                      for (suf in POSTPOSITIONS) {
+                          val idxInRight = firstRightToken.indexOf(suf)
+                          if (idxInRight > 0 && idxInRight <= 18 && left.endsWith(suf)) {
+                              val preserved = extractPreservedPrefix(left, right)
+                              if (preserved.isNotEmpty()) return preserved
                               return ""
                           }
-                          return left.substring(0, lastSpace).trimEnd(' ', '၊', ',')
                       }
-                      return ""
+
+                      // Case 4: Preserve unchanged leading subject/time-of-day (e.g. "သူ", "မနက်") if right didn't provide a new one;
+                      // otherwise replace the entire mistaken clause cleanly (NEVER chop only the trailing "တယ်")
+                      return extractPreservedPrefix(left, right)
                   }
 
                   fun cleanAfterGemini(ctx: Context, geminiText: String): String {
                       val p = ctx.prefs()
                       val basicOn = p.getBoolean(Settings.PREF_VOICE_CLEANUP, Defaults.PREF_VOICE_CLEANUP)
                       val smartOn = p.getBoolean(Settings.PREF_VOICE_SMART_CLEANUP, Defaults.PREF_VOICE_SMART_CLEANUP)
-                      var out = geminiText.trim()
+                      var out = fixBurmeseSpacing(geminiText)
                       if (out.isEmpty()) return out
                       if (basicOn) out = applyBasicCleanup(out)
                       if (smartOn) out = applySmartCleanup(out)
@@ -473,7 +598,7 @@ jobs:
                       val p = ctx.prefs()
                       val basicOn = p.getBoolean(Settings.PREF_VOICE_CLEANUP, Defaults.PREF_VOICE_CLEANUP)
                       val smartOn = p.getBoolean(Settings.PREF_VOICE_SMART_CLEANUP, Defaults.PREF_VOICE_SMART_CLEANUP)
-                      var out = rawText.trim()
+                      var out = fixBurmeseSpacing(rawText)
                       if (out.isEmpty()) return out
                       if (basicOn) out = applyBasicCleanup(out)
                       if (smartOn) out = applySmartCleanup(out)
@@ -483,112 +608,66 @@ jobs:
                   }
 
                   fun cleanText(ctx: Context, rawText: String): String {
-                      val p = ctx.prefs()
-                      val basicOn = p.getBoolean(Settings.PREF_VOICE_CLEANUP, Defaults.PREF_VOICE_CLEANUP)
-                      val smartOn = p.getBoolean(Settings.PREF_VOICE_SMART_CLEANUP, Defaults.PREF_VOICE_SMART_CLEANUP)
-                      var out = rawText.trim()
-                      if (out.isEmpty()) return out
-                      if (basicOn) out = applyBasicCleanup(out)
-                      if (smartOn) out = applySmartCleanup(out)
-                      out = fixBurmeseSpacing(out)
-                      if (basicOn) out = applyAutoPunctuation(out)
-
-                      if (smartOn) {
-                          val eng = p.getString(Settings.PREF_TRANS_ENGINE, Defaults.PREF_TRANS_ENGINE)
-                          val key = (p.getString(Settings.PREF_TRANS_GEMINI_KEY, Defaults.PREF_TRANS_GEMINI_KEY) ?: "").trim()
-                          val model = p.getString(Settings.PREF_TRANS_GEMINI_MODEL, Defaults.PREF_TRANS_GEMINI_MODEL) ?: Defaults.PREF_TRANS_GEMINI_MODEL
-                          if (eng == SMBoardTranslateEngine.ENGINE_GEMINI && key.isNotEmpty() && rawText.length >= 10) {
-                              val aiOut = tryGeminiCleanup(key, model, rawText)
-                              if (!aiOut.isNullOrBlank()) return cleanAfterGemini(ctx, aiOut)
-                          }
-                      }
-                      return out
-                  }
-
-                  private fun tryGeminiCleanup(apiKey: String, model: String, rawText: String): String? {
-                      return runCatching {
-                          val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey")
-                          val conn = (url.openConnection() as HttpURLConnection).apply {
-                              requestMethod = "POST"
-                              connectTimeout = 2800
-                              readTimeout = 4200
-                              doOutput = true
-                              setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-                          }
-                          val prompt =
-                              "Clean up this Burmese voice dictation text. " +
-                              "1) Do NOT insert spaces between Burmese words. Keep single spaces around English words and digits. " +
-                              "2) Convert spoken Burmese numbers/times to Burmese digits (e.g. ငါးနာရီ -> ၅ နာရီ, နှစ်ဆယ့်ငါးခု -> ၂၅ ခု). " +
-                              "3) Convert spoken English loanwords to natural English spelling. " +
-                              "4) If the speaker corrected themselves (e.g. မဟုတ်ဘူး, ဆောရီး, မှားလို့), remove the mistaken part and trigger word, keeping only the intended meaning. " +
-                              "5) Add natural Burmese punctuation (။ or ?). Return ONLY the cleaned text.\n\nText: $rawText"
-                          val body = JSONObject().apply {
-                              put("contents", JSONArray().put(JSONObject().apply {
-                                  put("parts", JSONArray().put(JSONObject().put("text", prompt)))
-                              }))
-                              put("generationConfig", JSONObject().put("temperature", 0.1))
-                          }.toString()
-                          conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-                          if (conn.responseCode !in 200..299) return null
-                          val resp = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                          val json = JSONObject(resp)
-                          json.getJSONArray("candidates")
-                              .getJSONObject(0)
-                              .getJSONObject("content")
-                              .getJSONArray("parts")
-                              .getJSONObject(0)
-                              .getString("text")
-                              .trim()
-                              .trim('"', '“', '”')
-                      }.getOrNull()
+                      return cleanTextOffline(ctx, rawText)
                   }
               }
           """).lstrip("\n")
           Path("app/src/main/java/helium314/keyboard/keyboard/SMBoardVoiceCleanup.kt").write_text(cleanup_kt, "utf-8")
-          print("OK: SMBoardVoiceCleanup.kt upgraded with Burmese spacing fix & cleanAfterGemini()")
+          print("OK: SMBoardVoiceCleanup.kt upgraded with Anchor & Prefix-Safe Smart Cleanup")
 
           # ==================================================================
-          # 3. MYANMARVOICE.KT — Faster Silence Auto-Stop + Apply cleanAfterGemini()
+          # 3. MYANMARVOICE.KT — Consume Pair<raw, clean> from Gemini & Comfortable Pause Window
           # ==================================================================
           must_replace(
               "app/src/main/java/helium314/keyboard/keyboard/MyanmarVoice.kt",
-              "else if (heard) { sil += n; if (sil >= (RATE * 2.4f).toInt()) break }",
               "else if (heard) { sil += n; if (sil >= (RATE * (if (useGeminiAudio) 1.45f else 1.85f)).toInt()) break }",
-              "MyanmarVoice.kt faster silence auto-stop for Gemini Audio",
-              already_marker="if (useGeminiAudio) 1.45f else 1.85f"
+              "else if (heard) { sil += n; if (sil >= (RATE * (if (useGeminiAudio) 1.75f else 2.0f)).toInt()) break }",
+              "MyanmarVoice.kt comfortable pause timeout for self-corrections",
+              already_marker="if (useGeminiAudio) 1.75f else 2.0f"
           )
 
           mv_path = Path("app/src/main/java/helium314/keyboard/keyboard/MyanmarVoice.kt")
           mv_txt = mv_path.read_text("utf-8")
-          if "SMBoardVoiceCleanup.cleanAfterGemini(app, aiText)" not in mv_txt:
+          if "val aiPair = SMBoardTranslateEngine.transcribeVoiceWithGemini" not in mv_txt:
               pat_mv = re.compile(
-                  r'(^[ \t]*)rawText = aiText\n[ \t]*cleanedText = aiText',
+                  r'(^[ \t]*)if \(useGeminiAudio\) \{\n'
+                  r'[ \t]*val aiText = SMBoardTranslateEngine\.transcribeVoiceWithGemini\(app, audio, basicOn, smartOn\)\n'
+                  r'[ \t]*if \(!aiText\.isNullOrBlank\(\)\) \{\n'
+                  r'[ \t]*rawText = [^\n]+\n'
+                  r'[ \t]*cleanedText = [^\n]+\n'
+                  r'[ \t]*\}\n'
+                  r'[ \t]*\}',
                   re.MULTILINE,
               )
-              mv_new, n_mv = pat_mv.subn(
-                  r'\1rawText = SMBoardVoiceCleanup.fixBurmeseSpacing(aiText)\n\1cleanedText = SMBoardVoiceCleanup.cleanAfterGemini(app, aiText)',
-                  mv_txt,
-                  count=1,
+              replacement_mv = (
+                  r'\1if (useGeminiAudio) {\n'
+                  r'\1    val aiPair = SMBoardTranslateEngine.transcribeVoiceWithGemini(app, audio, basicOn, smartOn)\n'
+                  r'\1    if (aiPair != null && aiPair.second.isNotBlank()) {\n'
+                  r'\1        rawText = SMBoardVoiceCleanup.fixBurmeseSpacing(aiPair.first.ifBlank { aiPair.second })\n'
+                  r'\1        cleanedText = SMBoardVoiceCleanup.cleanAfterGemini(app, aiPair.second)\n'
+                  r'\1    }\n'
+                  r'\1}'
               )
+              mv_new, n_mv = pat_mv.subn(replacement_mv, mv_txt, count=1)
               if n_mv != 1:
-                  sys.exit("PATCH FAILED: rawText = aiText block not found in MyanmarVoice.kt")
+                  sys.exit("PATCH FAILED: useGeminiAudio block not found in MyanmarVoice.kt")
               mv_path.write_text(mv_new, "utf-8")
-              print("OK: MyanmarVoice.kt applies cleanAfterGemini() on Gemini output")
+              print("OK: MyanmarVoice.kt updated for 2-step JSON Gemini (raw, clean) pair")
           else:
-              print("SKIP (already present): MyanmarVoice.kt cleanAfterGemini()")
+              print("SKIP (already present): MyanmarVoice.kt v1.9.5")
 
           # ==================================================================
-          # 4. BUMP VERSION 1.9.3 (5330) -> 1.9.4 (5340)
+          # 4. BUMP VERSION 1.9.4 (5340) -> 1.9.5 (5350)
           # ==================================================================
           must_replace(
               "app/build.gradle.kts",
-              '        versionCode = 5330\n        versionName = "1.9.3"',
               '        versionCode = 5340\n        versionName = "1.9.4"',
-              "build.gradle.kts bump v1.9.4",
-              already_marker='versionName = "1.9.4"'
+              '        versionCode = 5350\n        versionName = "1.9.5"',
+              "build.gradle.kts bump v1.9.5",
+              already_marker='versionName = "1.9.5"'
           )
 
-          # Sanity check: ensure no leading backslash crept into patched files
+          # Sanity check: ensure no leading backslash in modified files
           for f in [
               "app/src/main/java/helium314/keyboard/keyboard/SMBoardTranslateEngine.kt",
               "app/src/main/java/helium314/keyboard/keyboard/SMBoardVoiceCleanup.kt",
@@ -597,7 +676,7 @@ jobs:
               if Path(f).read_text("utf-8").startswith("\\"):
                   sys.exit(f"SANITY CHECK FAILED: leading backslash in {f}")
 
-          print("ALL SM-BOARD v1.9.4 PATCHES PASSED.")
+          print("ALL SM-BOARD v1.9.5 PATCHES PASSED.")
           PYEOF
 
       - name: Commit, push and summarize
@@ -606,13 +685,13 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           {
-            echo "### SM-BOARD v1.9.4 SUMMARY"
+            echo "### SM-BOARD v1.9.5 SUMMARY"
             echo '```'
             git status --short
             grep -nE "versionCode|versionName" app/build.gradle.kts
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           if ! git diff --cached --quiet; then
-            git commit -m "SM-Board v1.9.4: Fix Gemini 3.5 Flash-Lite Clean Up Text, Burmese spacing & faster voice response [skip ci]"
+            git commit -m "SM-Board v1.9.5: 2-step JSON Gemini voice cleanup (temp=0.0) & anchor/prefix-safe offline smart cleanup [skip ci]"
             git push
           fi
