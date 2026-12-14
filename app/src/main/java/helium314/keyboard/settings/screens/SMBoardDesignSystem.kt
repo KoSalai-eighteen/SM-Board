@@ -108,7 +108,8 @@ data class SMBoardColors(
 
 @Composable
 fun rememberSMBoardColors(): SMBoardColors {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val bg = MaterialTheme.colorScheme.background
+    val isDark = (bg.red * 0.299f + bg.green * 0.587f + bg.blue * 0.114f) < 0.5f
     return remember(isDark) {
         if (isDark) {
             SMBoardColors(
