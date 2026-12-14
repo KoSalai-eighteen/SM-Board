@@ -1362,4 +1362,12 @@ New dictionary:
     <string name="smboard_xmas_snowfall_summary">Gentle falling snow animation on Christmas themes</string>
     <string name="smboard_ios_taptic">iOS Per-Key Taptic</string>
     <string name="smboard_ios_taptic_summary">Distinct light/firm iPhone-style haptic feedback per key type</string>
+    <string name="smboard_voice_cleanup">Voice Basic Cleanup</string>
+    <string name="smboard_voice_cleanup_summary">Convert spoken Burmese numbers to digits and clean spacing offline</string>
+    <string name="smboard_voice_smart_cleanup">Voice Smart Cleanup (Self-Correction)</string>
+    <string name="smboard_voice_smart_cleanup_summary">Automatically remove spoken mistakes after မဟုတ်ဘူး / ဆောရီး / မှားလို့</string>
+    <string name="smboard_voice_post_bar">Post-Voice Translate &amp; Undo Bar</string>
+    <string name="smboard_voice_post_bar_summary">Show 1-tap Undo, 18-language in-place Translate &amp; TTS after voice typing</string>
+    <string name="smboard_shift_space_select">Shift + Spacebar Text Selection</string>
+    <string name="smboard_shift_space_select_summary">Hold or tap Shift and slide Spacebar left/right to highlight text</string>
 </resources>

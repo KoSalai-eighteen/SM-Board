@@ -181,6 +181,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         updateKeys()
         if (mToolbarMode == ToolbarMode.EXPANDABLE && SMBoardUiHelper.shouldAutoShowToolbar(context)) setToolbarVisibility(true)
         SMBoardUiHelper.styleToolbarExpandKey(toolbarExpandKey, colors, false)
+        helium314.keyboard.keyboard.SMBoardVoiceBarHelper.attachStripView(this)
         SMBoardToolbarHelper.bindMoreLongClick(toolbarExpandKey) {
             if (this::listener.isInitialized) listener.onCodeInput(KeyCode.SETTINGS, Constants.NOT_A_COORDINATE, Constants.NOT_A_COORDINATE, false)
         }

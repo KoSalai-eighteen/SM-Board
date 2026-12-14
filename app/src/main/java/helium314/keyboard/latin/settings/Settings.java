@@ -103,6 +103,11 @@ public final class Settings implements SharedPreferences.OnSharedPreferenceChang
     public static final String PREF_LIQUID_GLASS_POPUP = "smboard_liquid_glass_popup";
     public static final String PREF_XMAS_SNOWFALL = "smboard_xmas_snowfall";
     public static final String PREF_IOS_TAPTIC = "smboard_ios_taptic";
+    public static final String PREF_VOICE_CLEANUP = "smboard_voice_cleanup";
+    public static final String PREF_VOICE_SMART_CLEANUP = "smboard_voice_smart_cleanup";
+    public static final String PREF_VOICE_POST_BAR = "smboard_voice_post_bar";
+    public static final String PREF_VOICE_POST_LANG = "smboard_voice_post_lang";
+    public static final String PREF_SHIFT_SPACE_SELECT = "smboard_shift_space_select";
     public static final String PREF_MYANMAR_4ROW = "smboard_myanmar_4row";
     public static final String PREF_MYANGLISH_ENABLED = "smboard_myanglish_enabled";
     public static final String PREF_MYANGLISH_SPACE_CONVERT = "smboard_myanglish_space_convert";

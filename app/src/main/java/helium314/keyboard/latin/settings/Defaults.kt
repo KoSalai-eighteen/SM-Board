@@ -88,6 +88,11 @@ object Defaults {
     const val PREF_LIQUID_GLASS_POPUP = true
     const val PREF_XMAS_SNOWFALL = true
     const val PREF_IOS_TAPTIC = true
+    const val PREF_VOICE_CLEANUP = true
+    const val PREF_VOICE_SMART_CLEANUP = true
+    const val PREF_VOICE_POST_BAR = true
+    const val PREF_VOICE_POST_LANG = "en"
+    const val PREF_SHIFT_SPACE_SELECT = true
     const val PREF_MYANMAR_4ROW = false
     const val PREF_MYANGLISH_ENABLED = false
     const val PREF_MYANGLISH_SPACE_CONVERT = true

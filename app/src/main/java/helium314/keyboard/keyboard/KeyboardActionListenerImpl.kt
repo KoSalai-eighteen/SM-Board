@@ -329,6 +329,23 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
 
     private fun onMoveCursorHorizontally(rawSteps: Int): Boolean {
         if (rawSteps == 0) return false
+        val smShiftSel = keyboardSwitcher.mainKeyboardView?.keyboard?.mId?.element?.isAlphabetShiftedManually == true
+        if (smShiftSel && latinIME.prefs().getBoolean(helium314.keyboard.latin.settings.Settings.PREF_SHIFT_SPACE_SELECT, helium314.keyboard.latin.settings.Defaults.PREF_SHIFT_SPACE_SELECT)) {
+            val ic = latinIME.currentInputConnection
+            if (ic != null) {
+                val rtlSel = RichInputMethodManager.getInstance().currentSubtype.isRtlSubtype
+                val selSteps = if (rtlSel) -rawSteps else rawSteps
+                val kc = if (selSteps < 0) android.view.KeyEvent.KEYCODE_DPAD_LEFT else android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+                val now = android.os.SystemClock.uptimeMillis()
+                val meta = android.view.KeyEvent.META_SHIFT_ON or android.view.KeyEvent.META_SHIFT_LEFT_ON
+                repeat(kotlin.math.abs(selSteps)) {
+                    ic.sendKeyEvent(android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_DOWN, kc, 0, meta))
+                    ic.sendKeyEvent(android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_UP, kc, 0, meta))
+                }
+                if (selSteps < 0) gestureMoveBackHaptics() else gestureMoveForwardHaptics(true)
+                return true
+            }
+        }
         // for RTL languages we want to invert pointer movement
         val rtl = RichInputMethodManager.getInstance().currentSubtype.isRtlSubtype
         val steps = if (rtl) -rawSteps else rawSteps

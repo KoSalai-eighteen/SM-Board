@@ -101,6 +101,10 @@ fun PreferencesScreen(
         Settings.PREF_SMART_OTP_CHIP,
         Settings.PREF_INLINE_MATH,
         Settings.PREF_IOS_TAPTIC,
+        Settings.PREF_VOICE_CLEANUP,
+        Settings.PREF_VOICE_SMART_CLEANUP,
+        Settings.PREF_VOICE_POST_BAR,
+        Settings.PREF_SHIFT_SPACE_SELECT,
         Settings.PREF_DELETE_SWIPE,
         Settings.PREF_MYANGLISH_RESET,
         Settings.PREF_SHOW_NUMBER_ROW,
@@ -280,6 +284,18 @@ fun createPreferencesSettings(context: Context) = listOf(
         SwitchPreference(it, Defaults.PREF_IOS_TAPTIC) {
             SMBoardTapticHelper.invalidateCache()
         }
+    },
+    Setting(context, Settings.PREF_VOICE_CLEANUP, R.string.smboard_voice_cleanup, R.string.smboard_voice_cleanup_summary) {
+        SwitchPreference(it, Defaults.PREF_VOICE_CLEANUP)
+    },
+    Setting(context, Settings.PREF_VOICE_SMART_CLEANUP, R.string.smboard_voice_smart_cleanup, R.string.smboard_voice_smart_cleanup_summary) {
+        SwitchPreference(it, Defaults.PREF_VOICE_SMART_CLEANUP)
+    },
+    Setting(context, Settings.PREF_VOICE_POST_BAR, R.string.smboard_voice_post_bar, R.string.smboard_voice_post_bar_summary) {
+        SwitchPreference(it, Defaults.PREF_VOICE_POST_BAR)
+    },
+    Setting(context, Settings.PREF_SHIFT_SPACE_SELECT, R.string.smboard_shift_space_select, R.string.smboard_shift_space_select_summary) {
+        SwitchPreference(it, Defaults.PREF_SHIFT_SPACE_SELECT)
     },
     Setting(context, Settings.PREF_MYANGLISH_SPACE_CONVERT, R.string.smboard_myanglish_space_convert, R.string.smboard_myanglish_space_convert_summary) {
         SwitchPreference(it, Defaults.PREF_MYANGLISH_SPACE_CONVERT)
