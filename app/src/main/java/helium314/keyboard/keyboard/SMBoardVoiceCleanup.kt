@@ -28,9 +28,76 @@ object SMBoardVoiceCleanup {
         "လုံး", "ခု", "ကြိမ်", "ခေါက်", "ခါ", "ထပ်", "လွှာ", "ခန်း", "စောင်", "အုပ်", "မျိုး", "စုံ", "တွဲ", "စီး"
     )
 
+    // Everyday English loanwords spoken in Burmese voice typing -> clean English spelling
+    private val EN_LOANWORDS: List<Pair<String, String>> = listOf(
+        // Social & Media
+        "ဗီဒီယိုကောလ်" to "video call", "ဗီဒီယိုကော" to "video call",
+        "ဗီဒီယို" to "video", "ဗွီဒီယို" to "video",
+        "ကွန်းမန့်" to "comment", "ကွန်မန့်" to "comment", "ကောမန့်" to "comment", "ကွမ့်မန့်" to "comment",
+        "ဖေ့စ်ဘွတ်ခ်" to "Facebook", "ဖေ့စ်ဘွတ်" to "Facebook", "ဖေ့ဘွတ်ခ်" to "Facebook", "ဖေ့ဘွတ်" to "Facebook",
+        "ယူကျု့" to "YouTube", "ယူကျု" to "YouTube", "ယူကျူ့" to "YouTube", "ယူကျူ" to "YouTube",
+        "တစ်ခ်တော့ခ်" to "TikTok", "တစ်တော့ခ်" to "TikTok", "တစ်တော့" to "TikTok", "တစ်ခ်တော့" to "TikTok",
+        "အင်စတာဂရမ်" to "Instagram", "အင်စတာ" to "Instagram",
+        "မက်ဆင်ဂျာ" to "Messenger", "မက်ဆေ့ချ်" to "message", "မက်ဆေ့" to "message",
+        "တယ်လီဂရမ်" to "Telegram", "ဗိုက်ဘာ" to "Viber", "ဝှက်စ်အပ်" to "WhatsApp",
+        "ဂူဂဲလ်" to "Google", "ဂျီမေးလ်" to "Gmail", "အီးမေးလ်" to "email",
+        "စခရင်ရှော့" to "screenshot", "စခရင်ရှော့တ်" to "screenshot", "စခရင်" to "screen",
+        "ပရိုဖိုင်" to "profile", "ပို့စ်" to "post", "စတိုရီ" to "story", "ရီးလ်" to "reel",
+        "ဖော်လိုဝါ" to "follower", "ဖော်လို" to "follow", "ဆပ်စ်ခရိုက်" to "subscribe", "ဆပ်ခရိုက်" to "subscribe",
+        "လိုက်ခ်" to "like", "ရှယ်ယာ" to "share", "ဗျူး" to "view", "လိုက်ဖ်" to "live",
+        "ချတ်ဘောက်စ်" to "chatbox", "ချတ်" to "chat", "ဂရု" to "group", "ဂရုဖ်" to "group", "ပေ့ချ်" to "page",
+        "လင့်ခ်" to "link", "ကော်ပီ" to "copy", "ပေ့စ်" to "paste", "အက်ဒ်မင်" to "admin",
+        "နိုတီ" to "noti", "နိုတီဖီကေးရှင်း" to "notification", "ရီပလိုင်း" to "reply", "ရီအက်" to "react",
+        "စတစ်ကာ" to "sticker", "အီမိုဂျီ" to "emoji", "ဖိုတို" to "photo", "ကင်မရာ" to "camera",
+        "အယ်လ်ဘမ်" to "album", "ပလေးလစ်" to "playlist", "မူဗီ" to "movie", "စီးရီး" to "series",
+
+        // Devices, Apps & Tech
+        "အိုင်ဖုန်း" to "iPhone", "အိုင်ပက်" to "iPad", "အန်းဒရွိုက်" to "Android",
+        "ဆမ်ဆောင်း" to "Samsung", "ရှောင်မီ" to "Xiaomi", "အော့ပို" to "Oppo", "ဗီဗို" to "Vivo",
+        "ကွန်ပျူတာ" to "computer", "လက်တော့ပ်" to "laptop", "လက်တော့" to "laptop", "တက်ဘလက်" to "tablet",
+        "ကီးဘုတ်" to "keyboard", "မောက်စ်" to "mouse", "စပီကာ" to "speaker", "ဟက်ဖုန်း" to "headphone",
+        "ဘလူးတုသ်" to "Bluetooth", "ဘလူးတု" to "Bluetooth", "ဝိုင်ဖိုင်" to "Wi-Fi", "အင်တာနက်" to "internet",
+        "အွန်လိုင်း" to "online", "အော့ဖ်လိုင်း" to "offline", "ဒေတာ" to "data", "ဆာဗာ" to "server",
+        "အက်ပ်" to "app", "အက်ပလီကေးရှင်း" to "application", "ဆော့ဖ်ဝဲ" to "software", "ဆော့ဝဲ" to "software",
+        "အပ်ဒိတ်" to "update", "ဒေါင်းလုဒ်" to "download", "ဒေါင်းလုတ်" to "download", "အပ်လုဒ်" to "upload",
+        "အင်စတော" to "install", "ဗားရှင်း" to "version", "စက်တင်" to "setting", "ဆက်တင်" to "setting",
+        "လော့ဂ်အင်" to "login", "လော့အင်" to "login", "အကောင့်" to "account", "ပတ်စ်ဝါ့ဒ်" to "password", "ပတ်စ်ဝက်" to "password",
+        "ဘက်ထရီ" to "battery", "ချာဂျာ" to "charger", "ပါဝါဘဏ်" to "power bank",
+        "ဝက်ဘ်ဆိုက်" to "website", "ဝက်ဆိုက်" to "website", "ဘရောက်ဇာ" to "browser", "ဖိုင်" to "file", "ဖိုဒါ" to "folder",
+        "ဘက်ကပ်" to "backup", "ရီစတတ်" to "restart", "ကုဒ်" to "code", "ဘတ်ဂ်" to "bug", "အယ်ရာ" to "error",
+        "ဂိမ်း" to "game", "ပလေယာ" to "player", "စကင်း" to "skin", "ရန့်ခ်" to "rank", "ဒိုင်းမွန်း" to "diamond",
+
+        // Work, Daily & Lifestyle
+        "အိုတီ" to "OT", "အော့ဖ်ဒေး" to "off day", "ဒေးရှစ်" to "day shift", "နိုက်ရှစ်" to "night shift",
+        "မီတင်" to "meeting", "အင်တာဗျူး" to "interview", "စီဗီ" to "CV", "ပရောဂျက်" to "project",
+        "အော်ဒါ" to "order", "ဒီလီဗာရီ" to "delivery", "ဒီလီ" to "deli", "ပရိုမိုးရှင်း" to "promotion",
+        "ဒစ်စကောင့်" to "discount", "စတော့ခ်" to "stock", "ဘောက်ချာ" to "voucher", "ဘီလ်" to "bill",
+        "ကတ်စတန်မာ" to "customer", "ဆားဗစ်" to "service", "မန်နေဂျာ" to "manager", "စူပါဗိုက်ဇာ" to "supervisor",
+        "ပတ်စ်ပို့" to "passport", "ဗီဇာ" to "visa", "တစ်ကက်" to "ticket", "ဟိုတယ်" to "hotel",
+        "တက္ကစီ" to "taxi", "ဘတ်စ်ကား" to "bus", "အဲကွန်း" to "aircon", "မီနူး" to "menu",
+        "ဖက်ရှင်" to "fashion", "စတိုင်" to "style", "ဒီဇိုင်း" to "design", "ဆိုဒ်" to "size",
+        "ပါတီ" to "party", "ဘတ်ဒေး" to "birthday", "ဟက်ပီးဘတ်ဒေး" to "Happy Birthday",
+        "အိုကေ" to "OK", "အိုခေ" to "OK", "သန့်စ်" to "thanks", "သန့်ကျူး" to "thank you", "ဘိုင်ဘိုင်" to "bye bye"
+    ).sortedByDescending { it.first.length }
+
+    private val EN_REGEX = Regex(EN_LOANWORDS.joinToString("|") { Regex.escape(it.first) })
+    private val EN_MAP = EN_LOANWORDS.toMap()
+
+    private val QUESTION_ENDINGS = listOf(
+        "မလား", "ပြီလား", "သေးလား", "နိုင်လား", "ရလား", "ဟုတ်လား", "လား",
+        "ဘာလဲ", "ဘယ်လဲ", "ဘယ်မှာလဲ", "ဘယ်တော့လဲ", "ဘယ်လောက်လဲ", "ဘယ်သူလဲ", "ဘာဖြစ်လို့လဲ", "ဘာကြောင့်လဲ", "လဲ"
+    )
+
+    private val STATEMENT_ENDINGS = listOf(
+        "သွားပြီ", "လာပြီ", "ရပြီ", "ပြီးပြီ", "ဟုတ်ပြီ", "ပြီ",
+        "ပါတယ်", "ကောင်းတယ်", "ဖြစ်တယ်", "ရှိတယ်", "လုပ်တယ်", "တယ်",
+        "ပါမယ်", "တွေ့မယ်", "သွားမယ်", "လာမယ်", "လုပ်မယ်", "မယ်",
+        "ပါဘူး", "မဟုတ်ဘူး", "မရှိဘူး", "မရဘူး", "ဘူး",
+        "လိုက်ပါ", "ပေးပါ", "ကျေးဇူးပါ", "နော်", "ခင်ဗျာ", "ခင်ဗျ", "ရှင့်", "ပါ"
+    )
+
     private val UNIT_PATTERN = UNITS.joinToString("|") { Regex.escape(it) }
 
-    // Spoken number phrase: e.g., နှစ်ထောင့်ငါးရာ, ဆယ့်နှစ်, ငါး, သုံးဆယ့်ငါး
     private val D_PAT = "(?:ခုနစ်|ခုနှစ်|ခြောက်|တစ်|နှစ်|သုံး|လေး|ငါး|ရှစ်|ကိုး|သုည)"
     private val COMPOUND_PAT =
         "(?:(?:$D_PAT)?(?:သန်း|သိန်း|သောင်း|ထောင့်|ထောင်|ရာ့|ရာ|ဆယ့်|ဆယ်)(?:(?:$D_PAT)?(?:သိန်း|သောင်း|ထောင့်|ထောင်|ရာ့|ရာ|ဆယ့်|ဆယ်))*(?:$D_PAT)?(?:ခွဲ)?)"
@@ -40,11 +107,10 @@ object SMBoardVoiceCleanup {
     private val COMPOUND_UNIT_REGEX = Regex("($COMPOUND_PAT)\\s*($UNIT_PATTERN)")
     private val HALF_UNIT_REGEX = Regex("([၀-၉]+)($UNIT_PATTERN)")
 
-    // Self-correction triggers (supports repeated triggers like မဟုတ်ဘူး၊ မဟုတ်ဘူး)
     private const val CORE_TRIGGER =
         "(?:အဲ့ဒါမဟုတ်ပါဘူး|အဲဒါမဟုတ်ပါဘူး|အဲ့ဒါမဟုတ်ဘူး|အဲဒါမဟုတ်ဘူး|မဟုတ်ပါဘူး|မဟုတ်သေးဘူး|မဟုတ်ဘူး|ဆောရီးပါ|ဆော်ရီးပါ|ဆောရီး|ဆော်ရီး|sorry|မှားပြောမိလို့|မှားသွားလို့|မှားလို့|ပြန်ပြောမယ်|ပြင်ပြောမယ်)"
     private val TRIGGER_REGEX = Regex(
-        "($CORE_TRIGGER(?:[\\s,၊။။\\-]*$CORE_TRIGGER)*)[\\s,၊။။\\-]*",
+        "($CORE_TRIGGER(?:[\\s,၊။\\-]*$CORE_TRIGGER)*)[\\s,၊။\\-]*",
         RegexOption.IGNORE_CASE
     )
 
@@ -122,11 +188,38 @@ object SMBoardVoiceCleanup {
         return total
     }
 
+    fun applyEnglishLoanwords(input: String): String {
+        if (input.isEmpty()) return input
+        return EN_REGEX.replace(input) { m ->
+            val en = EN_MAP[m.value] ?: return@replace m.value
+            " $en "
+        }
+    }
+
+    fun applyAutoPunctuation(input: String): String {
+        val t = input.trim()
+        if (t.length < 4) return t
+        val last = t.last()
+        if (last == '။' || last == '၊' || last == '?' || last == '!' || last == '.' || last == '…') {
+            return t
+        }
+        if (QUESTION_ENDINGS.any { t.endsWith(it) }) {
+            return "$t?"
+        }
+        if (STATEMENT_ENDINGS.any { t.endsWith(it) }) {
+            return "$t။"
+        }
+        return t
+    }
+
     fun applyBasicCleanup(input: String): String {
         var text = input.trim()
         if (text.isEmpty()) return text
 
-        // 1. Compound spoken numbers + unit (e.g. ဆယ့်နှစ်နာရီ -> ၁၂ နာရီ)
+        // 1. Convert spoken English loanwords to clean English (e.g. ဗီဒီယို -> video, ကွန်းမန့် -> comment)
+        text = applyEnglishLoanwords(text)
+
+        // 2. Compound spoken numbers + unit (e.g. နှစ်ဆယ့်ငါးခု -> ၂၅ ခု, ဆယ့်နှစ်နာရီ -> ၁၂ နာရီ)
         text = COMPOUND_UNIT_REGEX.replace(text) { m ->
             val rawNum = m.groupValues[1]
             val unit = m.groupValues[2]
@@ -134,19 +227,17 @@ object SMBoardVoiceCleanup {
             if (parsed != null) " ${toMyanmarDigits(parsed)} $unit " else m.value
         }
 
-        // 2. Single spoken digits + unit (e.g. ငါးနာရီ -> ၅ နာရီ, ခြောက်နာရီ -> ၆ နာရီ)
+        // 3. Single spoken digits + unit (e.g. ငါးနာရီ -> ၅ နာရီ, ခြောက်နာရီ -> ၆ နာရီ)
         text = SINGLE_UNIT_REGEX.replace(text) { m ->
             val dWord = m.groupValues[1]
             val unit = m.groupValues[2]
-            // Avoid converting standalone "နှစ်လ" if it means "year/month" ambiguity? "နှစ်လ" = 2 months is fine!
             val parsed = DIGIT_WORDS[dWord]
             if (parsed != null) " ${toMyanmarDigits(parsed.toLong())} $unit " else m.value
         }
 
-        // 3. Standalone compound numbers (e.g. နှစ်ထောင့်ငါးရာ -> ၂၅၀၀, ငါးသောင်း -> ၅၀၀၀၀)
+        // 4. Standalone compound numbers (e.g. နှစ်ထောင့်ငါးရာ -> ၂၅၀၀, ငါးသောင်း -> ၅၀၀၀၀)
         text = COMPOUND_REGEX.replace(text) { m ->
             val raw = m.value
-            // Skip very short ambiguous words like "ဆယ်" alone unless prefixed/suffixed
             if (raw == "ဆယ်" || raw == "ရာ" || raw == "ထောင်" || raw == "သောင်း" || raw == "သိန်း") {
                 raw
             } else {
@@ -155,7 +246,7 @@ object SMBoardVoiceCleanup {
             }
         }
 
-        // 4. Clean spacing around Myanmar digits & units
+        // 5. Clean spacing around digits, English words & punctuation
         text = HALF_UNIT_REGEX.replace(text) { m -> "${m.groupValues[1]} ${m.groupValues[2]}" }
         text = text.replace(Regex("\\s+([၊။?!.,])"), "$1")
         text = text.replace(Regex("\\s{2,}"), " ").trim()
@@ -187,13 +278,11 @@ object SMBoardVoiceCleanup {
             text = text.replace(Regex("\\s{2,}"), " ").trim()
         }
 
-        // Remove immediate stuttered duplicate words (e.g. "တွေ့မယ် တွေ့မယ်")
         text = text.replace(Regex("(\\S{2,})\\s+\\1(?=\\s|$)"), "$1")
         return text.replace(Regex("\\s{2,}"), " ").trim()
     }
 
     private fun trimMistakeFromLeft(left: String, right: String): String {
-        // Case 1: Replacement starts with number + unit (e.g. "၆ နာရီ ...")
         val numUnit = NUM_UNIT_START_REGEX.find(right)
         if (numUnit != null) {
             val unit = numUnit.groupValues[2]
@@ -207,7 +296,6 @@ object SMBoardVoiceCleanup {
             }
         }
 
-        // Case 2: Replacement starts with a phrase sharing a Burmese postposition/suffix (e.g. "စားသောက်ဆိုင်မှာ" vs "ကော်ဖီဆိုင်မှာ")
         val firstRightToken = right.substringBefore(' ').trimEnd('၊', '။', ',')
         for (suf in POSTPOSITIONS) {
             val idxInRight = firstRightToken.indexOf(suf)
@@ -217,18 +305,15 @@ object SMBoardVoiceCleanup {
                     if (lastSpace >= 0) {
                         return left.substring(0, lastSpace).trimEnd(' ', '၊', ',')
                     }
-                    // No spaces: cut back ~10 chars before suffix
                     val cut = (left.length - suf.length - 8).coerceAtLeast(0)
                     return left.substring(0, cut).trimEnd(' ', '၊', ',')
                 }
             }
         }
 
-        // Case 3: Fallback — remove last space-separated token (or last short phrase)
         val lastSpace = left.lastIndexOf(' ')
         if (lastSpace > 0) {
             val lastTok = left.substring(lastSpace + 1)
-            // If last token is a unit preceded by a number, cut both number and unit
             if (UNITS.contains(lastTok)) {
                 val prevSpace = left.lastIndexOf(' ', lastSpace - 1)
                 if (prevSpace >= 0) return left.substring(0, prevSpace).trimEnd(' ', '၊', ',')
@@ -247,13 +332,13 @@ object SMBoardVoiceCleanup {
         if (out.isEmpty()) return out
         if (basicOn) out = applyBasicCleanup(out)
         if (smartOn) out = applySmartCleanup(out)
+        if (basicOn) out = applyAutoPunctuation(out)
 
-        // Optional Gemini AI boost if user enabled Gemini Pro engine with API key & text has correction markers
         if (smartOn) {
             val eng = p.getString(Settings.PREF_TRANS_ENGINE, Defaults.PREF_TRANS_ENGINE)
             val key = (p.getString(Settings.PREF_TRANS_GEMINI_KEY, Defaults.PREF_TRANS_GEMINI_KEY) ?: "").trim()
             val model = p.getString(Settings.PREF_TRANS_GEMINI_MODEL, Defaults.PREF_TRANS_GEMINI_MODEL) ?: Defaults.PREF_TRANS_GEMINI_MODEL
-            if (eng == SMBoardTranslateEngine.ENGINE_GEMINI && key.isNotEmpty() && rawText.length >= 14) {
+            if (eng == SMBoardTranslateEngine.ENGINE_GEMINI && key.isNotEmpty() && rawText.length >= 10) {
                 val aiOut = tryGeminiCleanup(key, model, rawText)
                 if (!aiOut.isNullOrBlank()) return aiOut.trim()
             }
@@ -273,9 +358,10 @@ object SMBoardVoiceCleanup {
             }
             val prompt =
                 "Clean up this Burmese voice dictation text. " +
-                "1) Convert spoken Burmese numbers/times to Burmese digits (e.g. ငါးနာရီ -> ၅ နာရီ). " +
-                "2) If the speaker corrected themselves (e.g. မဟုတ်ဘူး, ဆောရီး, မှားလို့), remove the mistaken part and keep only the intended meaning. " +
-                "3) Keep the original Burmese wording natural and concise. Return ONLY the cleaned text, no quotes or explanation.\n\nText: $rawText"
+                "1) Convert spoken Burmese numbers/times to Burmese digits (e.g. ငါးနာရီ -> ၅ နာရီ, နှစ်ဆယ့်ငါးခု -> ၂၅ ခု). " +
+                "2) Convert spoken English loanwords written phonetically in Burmese to natural English spelling with clean spacing (e.g. ဒီဗီဒီယိုလေး ကွန်းမန့် နှစ်ဆယ့်ငါးခု ရပြီ -> ဒီ video လေး comment ၂၅ ခု ရပြီ။). " +
+                "3) If the speaker corrected themselves (e.g. မဟုတ်ဘူး, ဆောရီး, မှားလို့), remove the mistaken part and keep only the intended meaning. " +
+                "4) Add natural Burmese punctuation (။ or ?) where appropriate. Return ONLY the cleaned text, no quotes or explanation.\n\nText: $rawText"
             val body = JSONObject().apply {
                 put("contents", JSONArray().put(JSONObject().apply {
                     put("parts", JSONArray().put(JSONObject().put("text", prompt)))

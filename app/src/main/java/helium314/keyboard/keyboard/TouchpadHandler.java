@@ -40,14 +40,40 @@ public class TouchpadHandler {
         sTouchpadModeActive = active;
     }
 
+    public static boolean isTouchpadModeActive() {
+        return sTouchpadModeActive;
+    }
+
+    public boolean isInTouchpadMode() {
+        return mInTouchpadMode;
+    }
+
+    public void activateImmediately(int x, int y, KeyboardActionListener listener) {
+        sTouchpadModeActive = true;
+        mListener = listener;
+        mInTouchpadMode = true;
+        mHasVibrated = true;
+        mTouchpadLastX = x;
+        mTouchpadLastY = y;
+        mTouchpadAccX = 0;
+        mTouchpadAccY = 0;
+        mTouchpadActivationTime = 0L;
+        if (mListener != null) {
+            mListener.onCustomRequest(KeyboardActionListener.CustomAction.TOUCHPAD_ON);
+            mListener.onCustomRequest(KeyboardActionListener.CustomAction.PERFORM_HAPTIC);
+        }
+    }
+
     public void disableTouchpadMode() {
-        if (!mInTouchpadMode) return;
+        if (!mInTouchpadMode && !sTouchpadModeActive) return;
         stopEdgeScrolling();
         stopHapticRunnable();
         mInTouchpadMode = false;
         sTouchpadModeActive = false;
-        mListener.onCustomRequest(KeyboardActionListener.CustomAction.TOUCHPAD_OFF);
-        mListener = null;
+        if (mListener != null) {
+            mListener.onCustomRequest(KeyboardActionListener.CustomAction.TOUCHPAD_OFF);
+            mListener = null;
+        }
     }
 
     public void enableTouchpadMove(int x, int y, KeyboardActionListener listener) {

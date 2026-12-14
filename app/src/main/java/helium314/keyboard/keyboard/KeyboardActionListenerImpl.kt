@@ -183,11 +183,11 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
     override fun onCustomRequest(request: KeyboardActionListener.CustomAction) = when (request) {
         KeyboardActionListener.CustomAction.SHOW_INPUT_METHOD_PICKER -> true
         KeyboardActionListener.CustomAction.TOUCHPAD_ON -> {
-            keyboardSwitcher.mainKeyboardView?.alpha = 0.5f
+            keyboardSwitcher.mainKeyboardView?.invalidateAllKeys()
             true
         }
         KeyboardActionListener.CustomAction.TOUCHPAD_OFF -> {
-            keyboardSwitcher.mainKeyboardView?.alpha = 1f
+            keyboardSwitcher.mainKeyboardView?.invalidateAllKeys()
             true
         }
         KeyboardActionListener.CustomAction.PERFORM_HAPTIC -> {

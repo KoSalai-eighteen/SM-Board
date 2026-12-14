@@ -777,8 +777,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     private boolean isSwiper(final int code) {
         final SettingsValues sv = Settings.getValues();
         return switch (code) {
-            case Constants.CODE_SPACE -> sv.mSpaceSwipeHorizontal != KeyboardActionListener.SwipeAction.NONE
-                    || sv.mSpaceSwipeVertical != KeyboardActionListener.SwipeAction.NONE;
+            case Constants.CODE_SPACE -> true;
             case KeyCode.DELETE -> sv.mDeleteSwipe > 0;
             default -> false;
         };
@@ -962,7 +961,11 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             int dX = x - mStartX;
             int dY = y - mStartY;
 
-            // Touchpad mode
+            // Touchpad mode (Spacebar hold -> 2D cursor move without triggering language swipe)
+            if (TouchpadHandler.isTouchpadModeActive()) {
+                mTouchpadHandler.enableTouchpadMove(x, y, sListener);
+                return;
+            }
             mTouchpadHandler.enableTouchpadMove(x, y, sListener);
 
             // Vertical movement
@@ -1115,9 +1118,10 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             sInKeySwipe = false;
 
             // Touchpad mode
+            final boolean wasInTouchpad = mTouchpadHandler.isInTouchpadMode();
             mTouchpadHandler.disableTouchpadMode();
 
-            if (mInHorizontalSwipe || mInVerticalSwipe) {
+            if (wasInTouchpad || mInHorizontalSwipe || mInVerticalSwipe) {
                 mInHorizontalSwipe = false;
                 mInVerticalSwipe = false;
                 sListener.onEndSpaceSwipe();
@@ -1181,10 +1185,14 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             sListener.onReleaseKey(popupKeyCode, false);
             return;
         }
-        if (code == KeyCode.LANGUAGE_SWITCH
-                || (code == Constants.CODE_SPACE && key.getPopupKeys() == null && Settings.getValues().mSpaceForLangChange)
-        ) {
-            // Long pressing the space key invokes IME switcher dialog.
+        if (code == Constants.CODE_SPACE && !mInHorizontalSwipe && !mInVerticalSwipe) {
+            // iOS / TTKeyboard-style Spacebar hold -> 2D Trackpad cursor mode
+            mKeySwipeAllowed = true;
+            sInKeySwipe = true;
+            mTouchpadHandler.activateImmediately(mStartX, mStartY, sListener);
+            return;
+        }
+        if (code == KeyCode.LANGUAGE_SWITCH) {
             if (sListener.onCustomRequest(KeyboardActionListener.CustomAction.SHOW_INPUT_METHOD_PICKER)) {
                 cancelKeyTracking();
                 sListener.onReleaseKey(code, false);
