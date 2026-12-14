@@ -1,4 +1,4 @@
-name: Inspect SM-Board v1.9.3 (Settings & Gemini Audio)
+name: Inspect SM-Board v1.9.3 Rows
 
 on:
   workflow_dispatch:
@@ -9,30 +9,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Inspect MainSettingsScreen, SettingsNavHost, TranslateSettingsScreen & SMBoardTranslateEngine
+      - name: Inspect MainSettingsScreen rows & TranslateSettingsScreen bottom
         run: |
           {
-            echo "### 1. TRANSLATESETTINGSSCREEN REFERENCES & ROUTES"
-            echo '```'
-            grep -rn -C 5 "TranslateSettingsScreen\|TRANSLATE\|onClickTranslate" app/src/main/java/helium314/keyboard/settings/ 2>/dev/null | head -n 90 || true
+            echo "### 1. MAINSETTINGSSCREEN.KT (lines 200-380)"
+            echo '```kotlin'
+            sed -n '200,380p' app/src/main/java/helium314/keyboard/settings/screens/MainSettingsScreen.kt || true
             echo '```'
 
-            echo "### 2. MAINSETTINGSSCREEN.KT (ROWS & CALLBACKS)"
+            echo "### 2. TRANSLATESETTINGSSCREEN.KT (lines 220-360)"
             echo '```kotlin'
-            MSS=$(find app/src/main/java/helium314/keyboard/settings -type f -name "*MainSettingsScreen*.kt" | head -n 1)
-            echo "FILE: $MSS"
-            if [ -f "$MSS" ]; then
-              sed -n '1,200p' "$MSS"
-            fi
-            echo '```'
-
-            echo "### 3. SMBOARDTRANSLATEENGINE.KT (lines 360-end)"
-            echo '```kotlin'
-            sed -n '360,600p' app/src/main/java/helium314/keyboard/keyboard/SMBoardTranslateEngine.kt 2>/dev/null || true
-            echo '```'
-
-            echo "### 4. TRANSLATESETTINGSSCREEN.KT (lines 95-220)"
-            echo '```kotlin'
-            sed -n '95,220p' app/src/main/java/helium314/keyboard/settings/screens/TranslateSettingsScreen.kt 2>/dev/null || true
+            sed -n '220,360p' app/src/main/java/helium314/keyboard/settings/screens/TranslateSettingsScreen.kt || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
