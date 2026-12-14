@@ -1,0 +1,61 @@
+name: Inspect SM-Board v1.9.0 (Voice, Translate & Icons)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Inspect Voice (mspeech), Translate, Toolbar Icons & Spacebar Trackpad hooks
+        run: |
+          {
+            echo "### 1. VOICE & MSPEECH FILES"
+            echo '```'
+            find app/src/main/assets/mspeech -type f 2>/dev/null | sort || true
+            find app/src/main/java -type f -iname "*Voice*" -o -iname "*Speech*" | sort || true
+            MVC=$(find app/src/main/java -type f -name "MyanmarVoiceController.*" | head -n 1)
+            if [ -f "$MVC" ]; then
+              echo "--- $MVC ---"
+              sed -n '1,180p' "$MVC"
+            fi
+            echo '```'
+
+            echo "### 2. TRANSLATE FILES & IMPLEMENTATION"
+            echo '```'
+            find app/src/main/java -type f -iname "*Translate*" | sort || true
+            for f in $(find app/src/main/java -type f -iname "*Translate*" ! -name "*Screen*" | sort | head -n 3); do
+              if [ -f "$f" ]; then
+                echo "--- $f (first 140 lines) ---"
+                sed -n '1,140p' "$f"
+              fi
+            done
+            echo '```'
+
+            echo "### 3. TOOLBAR ICONS (KeyboardIconsSet & SMBoardToolbarHelper)"
+            echo '```kotlin'
+            KIS=$(find app/src/main/java -type f -name "KeyboardIconsSet.*" | head -n 1)
+            if [ -f "$KIS" ]; then
+              echo "--- $KIS (lines 1-160) ---"
+              sed -n '1,160p' "$KIS"
+            fi
+            echo "--- SMBoardToolbarHelper.kt (lines 1-120) ---"
+            sed -n '1,120p' app/src/main/java/helium314/keyboard/keyboard/SMBoardToolbarHelper.kt 2>/dev/null || true
+            echo '```'
+
+            echo "### 4. SUGGESTIONSTRIPVIEW EXTERNAL/TOOLBAR HOOKS"
+            echo '```kotlin'
+            SSV=$(find app/src/main/java -type f -name "SuggestionStripView.*" | head -n 1)
+            if [ -f "$SSV" ]; then
+              grep -n -C 8 "setExternalSuggestionView\|updateKeys\|toolbarExpandKey" "$SSV" | head -n 75 || true
+            fi
+            echo '```'
+
+            echo "### 5. BUILD.GRADLE DEPENDENCIES & SPACEBAR SWIPE HOOK"
+            echo '```'
+            grep -n -C 5 "onnx\|vosk\|sherpa\|speech\|mlkit\|okhttp\|retrofit" app/build.gradle.kts 2>/dev/null | head -n 40 || true
+            grep -rn -C 5 "onMoveCursorHorizontally\|SPACE_TRACKPAD" app/src/main/java/helium314/keyboard/ 2>/dev/null | head -n 45 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
