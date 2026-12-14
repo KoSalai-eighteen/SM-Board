@@ -1,4 +1,4 @@
-name: Apply SM-Board v1.9.2
+name: Apply SM-Board v1.9.3
 
 on:
   workflow_dispatch:
@@ -7,15 +7,15 @@ permissions:
   contents: write
 
 jobs:
-  apply-v192:
+  apply-v193:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Apply Spacebar Hold Trackpad (Blank Keys), Shift+Space Select on Lang Switch & Voice English/Punctuation Cleanup (v1.9.2)
+      - name: Add Voice & Translate AI Row to MainSettings and Enable Direct Gemini Audio Voice with Offline Fallback (v1.9.3)
         run: |
           python3 - <<'PYEOF'
-          import sys, textwrap
+          import re, sys, textwrap
           from pathlib import Path
 
           def must_replace(path_str: str, old: str, new: str, label: str, already_marker: str = None):
@@ -30,616 +30,287 @@ jobs:
               print(f"OK: {label}")
 
           # ==================================================================
-          # 1. TOUCHPADHANDLER.JAVA — Instant activation on Spacebar long-press
+          # 1. MAINSETTINGSSCREEN.KT — Add "Voice & Translate AI" row
+          # ==================================================================
+          mss_path = Path("app/src/main/java/helium314/keyboard/settings/screens/MainSettingsScreen.kt")
+          mss_txt = mss_path.read_text("utf-8")
+          if '"Voice & Translate AI"' not in mss_txt:
+              # Add dynamic Gemini status state right after langSummary
+              m_lang = re.search(
+                  r'(^[ \t]*)(val langSummary = remember\(resumeTick, prefTick\) \{[^\n]+\n[^\n]+\n[ \t]*\})',
+                  mss_txt,
+                  re.MULTILINE,
+              )
+              if not m_lang:
+                  sys.exit("PATCH FAILED: langSummary block not found in MainSettingsScreen.kt")
+              ind = m_lang.group(1)
+              extra_state = (
+                  f"\n{ind}val transEngine = remember(prefTick) {{\n"
+                  f"{ind}    prefs.getString(Settings.PREF_TRANS_ENGINE, Defaults.PREF_TRANS_ENGINE) ?: Defaults.PREF_TRANS_ENGINE\n"
+                  f"{ind}}}\n"
+                  f"{ind}val hasGeminiKey = remember(prefTick) {{\n"
+                  f"{ind}    !prefs.getString(Settings.PREF_TRANS_GEMINI_KEY, Defaults.PREF_TRANS_GEMINI_KEY).isNullOrBlank()\n"
+                  f"{ind}}}"
+              )
+              mss_txt = mss_txt[:m_lang.end()] + extra_state + mss_txt[m_lang.end():]
+
+              # Insert Voice & Translate AI row right after Typing & suggestions row
+              m_row = re.search(
+                  r'(^[ \t]*)(IosNavRow\(\s*Color\(0xFF34C759\),[\s\S]*?onClickPreferences,\s*p,\s*\))',
+                  mss_txt,
+                  re.MULTILINE,
+              )
+              if not m_row:
+                  sys.exit("PATCH FAILED: Typing & suggestions IosNavRow not found in MainSettingsScreen.kt")
+              rind = m_row.group(1)
+              trans_row = (
+                  f"\n{rind}IosInsetDivider(p)\n"
+                  f"{rind}IosNavRow(\n"
+                  f"{rind}    Color(0xFFFF2D55),\n"
+                  f"{rind}    R.drawable.ic_sm_tb_translate,\n"
+                  f'{rind}    "Voice & Translate AI",\n'
+                  f'{rind}    if (transEngine == "gemini" && hasGeminiKey)\n'
+                  f'{rind}        "Gemini Audio Voice ✦ · 18-Lang Translate"\n'
+                  f'{rind}    else\n'
+                  f'{rind}        "Voice AI · Gemini API Key · 18-Lang Translate",\n'
+                  f"{rind}    onClickTranslate,\n"
+                  f"{rind}    p,\n"
+                  f"{rind})"
+              )
+              mss_txt = mss_txt[:m_row.end()] + trans_row + mss_txt[m_row.end():]
+              mss_path.write_text(mss_txt, "utf-8")
+              print("OK: MainSettingsScreen.kt added Voice & Translate AI row")
+          else:
+              print("SKIP (already present): MainSettingsScreen.kt Voice & Translate AI row")
+
+          # ==================================================================
+          # 2. TRANSLATESETTINGSSCREEN.KT — Clarify Gemini Direct Audio Voice support
           # ==================================================================
           must_replace(
-              "app/src/main/java/helium314/keyboard/keyboard/TouchpadHandler.java",
-              "    public static void setTouchpadModeActive(boolean active) {\n"
-              "        sTouchpadModeActive = active;\n"
-              "    }\n\n"
-              "    public void disableTouchpadMode() {\n"
-              "        if (!mInTouchpadMode) return;\n"
-              "        stopEdgeScrolling();\n"
-              "        stopHapticRunnable();\n"
-              "        mInTouchpadMode = false;\n"
-              "        sTouchpadModeActive = false;\n"
-              "        mListener.onCustomRequest(KeyboardActionListener.CustomAction.TOUCHPAD_OFF);\n"
-              "        mListener = null;\n"
-              "    }",
-              "    public static void setTouchpadModeActive(boolean active) {\n"
-              "        sTouchpadModeActive = active;\n"
-              "    }\n\n"
-              "    public static boolean isTouchpadModeActive() {\n"
-              "        return sTouchpadModeActive;\n"
-              "    }\n\n"
-              "    public boolean isInTouchpadMode() {\n"
-              "        return mInTouchpadMode;\n"
-              "    }\n\n"
-              "    public void activateImmediately(int x, int y, KeyboardActionListener listener) {\n"
-              "        sTouchpadModeActive = true;\n"
-              "        mListener = listener;\n"
-              "        mInTouchpadMode = true;\n"
-              "        mHasVibrated = true;\n"
-              "        mTouchpadLastX = x;\n"
-              "        mTouchpadLastY = y;\n"
-              "        mTouchpadAccX = 0;\n"
-              "        mTouchpadAccY = 0;\n"
-              "        mTouchpadActivationTime = 0L;\n"
-              "        if (mListener != null) {\n"
-              "            mListener.onCustomRequest(KeyboardActionListener.CustomAction.TOUCHPAD_ON);\n"
-              "            mListener.onCustomRequest(KeyboardActionListener.CustomAction.PERFORM_HAPTIC);\n"
-              "        }\n"
-              "    }\n\n"
-              "    public void disableTouchpadMode() {\n"
-              "        if (!mInTouchpadMode && !sTouchpadModeActive) return;\n"
-              "        stopEdgeScrolling();\n"
-              "        stopHapticRunnable();\n"
-              "        mInTouchpadMode = false;\n"
-              "        sTouchpadModeActive = false;\n"
-              "        if (mListener != null) {\n"
-              "            mListener.onCustomRequest(KeyboardActionListener.CustomAction.TOUCHPAD_OFF);\n"
-              "            mListener = null;\n"
-              "        }\n"
-              "    }",
-              "TouchpadHandler.java activateImmediately & state accessors",
-              already_marker="public void activateImmediately("
+              "app/src/main/java/helium314/keyboard/settings/screens/TranslateSettingsScreen.kt",
+              '"Gemini AI: မြန်မာအသံ တိုက်ရိုက်နားထောင်ပြီး ထိုင်း/EN သဘာဝကျကျ အမှန်ဆုံးပြန် (Key မရရင် Fast ဆီ Auto Fallback)"',
+              '"Gemini AI: မြန်မာ+English ရောပြော Voice တိုက်ရိုက်နားထောင်ပြီး စာလုံး/ဂဏန်း/ပုဒ်မ ၁၀၀% မှန်အောင်ရေးပေး (အင်တာနက်မရှိရင် Offline ဆီ Auto Fallback)"',
+              "TranslateSettingsScreen.kt updated Gemini AI description",
+              already_marker="မြန်မာ+English ရောပြော Voice"
           )
 
           # ==================================================================
-          # 2. KEYBOARDVIEW.JAVA — Hide key labels/icons during Trackpad mode
+          # 3. SMBOARDTRANSLATEENGINE.KT — Add Direct Gemini Audio Voice Transcription
           # ==================================================================
-          must_replace(
-              "app/src/main/java/helium314/keyboard/keyboard/KeyboardView.java",
-              "    protected void onDrawKeyTopVisuals(@NonNull final Key key, @NonNull final Canvas canvas,\n"
-              "            @NonNull final Paint paint, @NonNull final KeyDrawParams params) {\n"
-              "        final int keyWidth = key.getDrawWidth();",
-              "    protected void onDrawKeyTopVisuals(@NonNull final Key key, @NonNull final Canvas canvas,\n"
-              "            @NonNull final Paint paint, @NonNull final KeyDrawParams params) {\n"
-              "        if (TouchpadHandler.isTouchpadModeActive()) {\n"
-              "            return;\n"
-              "        }\n"
-              "        final int keyWidth = key.getDrawWidth();",
-              "KeyboardView.java blank key labels in Trackpad mode",
-              already_marker="TouchpadHandler.isTouchpadModeActive()"
-          )
-
-          # ==================================================================
-          # 3. POINTERTRACKER.JAVA — Hold Spacebar -> 2D Trackpad; Normal swipe -> Lang Switch
-          # ==================================================================
-          must_replace(
-              "app/src/main/java/helium314/keyboard/keyboard/PointerTracker.java",
-              "            case Constants.CODE_SPACE -> sv.mSpaceSwipeHorizontal != KeyboardActionListener.SwipeAction.NONE\n"
-              "                    || sv.mSpaceSwipeVertical != KeyboardActionListener.SwipeAction.NONE;",
-              "            case Constants.CODE_SPACE -> true;",
-              "PointerTracker.java always allow Spacebar swipe/trackpad",
-              already_marker="case Constants.CODE_SPACE -> true;"
-          )
-
-          must_replace(
-              "app/src/main/java/helium314/keyboard/keyboard/PointerTracker.java",
-              "            // Touchpad mode\n"
-              "            mTouchpadHandler.enableTouchpadMove(x, y, sListener);",
-              "            // Touchpad mode (Spacebar hold -> 2D cursor move without triggering language swipe)\n"
-              "            if (TouchpadHandler.isTouchpadModeActive()) {\n"
-              "                mTouchpadHandler.enableTouchpadMove(x, y, sListener);\n"
-              "                return;\n"
-              "            }\n"
-              "            mTouchpadHandler.enableTouchpadMove(x, y, sListener);",
-              "PointerTracker.java isolate Touchpad mode from horizontal/vertical space swipes",
-              already_marker="if (TouchpadHandler.isTouchpadModeActive()) {"
-          )
-
-          must_replace(
-              "app/src/main/java/helium314/keyboard/keyboard/PointerTracker.java",
-              "            // Touchpad mode\n"
-              "            mTouchpadHandler.disableTouchpadMode();\n\n"
-              "            if (mInHorizontalSwipe || mInVerticalSwipe) {",
-              "            // Touchpad mode\n"
-              "            final boolean wasInTouchpad = mTouchpadHandler.isInTouchpadMode();\n"
-              "            mTouchpadHandler.disableTouchpadMode();\n\n"
-              "            if (wasInTouchpad || mInHorizontalSwipe || mInVerticalSwipe) {",
-              "PointerTracker.java suppress stray space on Trackpad release",
-              already_marker="final boolean wasInTouchpad = mTouchpadHandler.isInTouchpadMode();"
-          )
-
-          must_replace(
-              "app/src/main/java/helium314/keyboard/keyboard/PointerTracker.java",
-              "        if (code == KeyCode.LANGUAGE_SWITCH\n"
-              "                || (code == Constants.CODE_SPACE && key.getPopupKeys() == null && Settings.getValues().mSpaceForLangChange)\n"
-              "        ) {\n"
-              "            // Long pressing the space key invokes IME switcher dialog.\n"
-              "            if (sListener.onCustomRequest(KeyboardActionListener.CustomAction.SHOW_INPUT_METHOD_PICKER)) {\n"
-              "                cancelKeyTracking();\n"
-              "                sListener.onReleaseKey(code, false);\n"
-              "                return;\n"
-              "            }\n"
-              "        }",
-              "        if (code == Constants.CODE_SPACE && !mInHorizontalSwipe && !mInVerticalSwipe) {\n"
-              "            // iOS / TTKeyboard-style Spacebar hold -> 2D Trackpad cursor mode\n"
-              "            mKeySwipeAllowed = true;\n"
-              "            sInKeySwipe = true;\n"
-              "            mTouchpadHandler.activateImmediately(mStartX, mStartY, sListener);\n"
-              "            return;\n"
-              "        }\n"
-              "        if (code == KeyCode.LANGUAGE_SWITCH) {\n"
-              "            if (sListener.onCustomRequest(KeyboardActionListener.CustomAction.SHOW_INPUT_METHOD_PICKER)) {\n"
-              "                cancelKeyTracking();\n"
-              "                sListener.onReleaseKey(code, false);\n"
-              "                return;\n"
-              "            }\n"
-              "        }",
-              "PointerTracker.java Spacebar long-press triggers Trackpad mode",
-              already_marker="mTouchpadHandler.activateImmediately(mStartX, mStartY, sListener);"
-          )
-
-          # ==================================================================
-          # 4. KEYBOARDACTIONLISTENERIMPL.KT — Blank Keys Redraw + Shift+Space Works with Lang Switch
-          # ==================================================================
-          must_replace(
-              "app/src/main/java/helium314/keyboard/keyboard/KeyboardActionListenerImpl.kt",
-              "        KeyboardActionListener.CustomAction.TOUCHPAD_ON -> {\n"
-              "            keyboardSwitcher.mainKeyboardView?.alpha = 0.5f\n"
-              "            true\n"
-              "        }\n"
-              "        KeyboardActionListener.CustomAction.TOUCHPAD_OFF -> {\n"
-              "            keyboardSwitcher.mainKeyboardView?.alpha = 1f\n"
-              "            true\n"
-              "        }",
-              "        KeyboardActionListener.CustomAction.TOUCHPAD_ON -> {\n"
-              "            keyboardSwitcher.mainKeyboardView?.invalidateAllKeys()\n"
-              "            true\n"
-              "        }\n"
-              "        KeyboardActionListener.CustomAction.TOUCHPAD_OFF -> {\n"
-              "            keyboardSwitcher.mainKeyboardView?.invalidateAllKeys()\n"
-              "            true\n"
-              "        }",
-              "KeyboardActionListenerImpl.kt redraw blank keys on Trackpad on/off",
-              already_marker="keyboardSwitcher.mainKeyboardView?.invalidateAllKeys()"
-          )
-
-          must_replace(
-              "app/src/main/java/helium314/keyboard/keyboard/KeyboardActionListenerImpl.kt",
-              "    override fun onHorizontalSpaceSwipe(steps: Int): Boolean = when (Settings.getValues().mSpaceSwipeHorizontal) {\n"
-              "        KeyboardActionListener.SwipeAction.MOVE_CURSOR -> onMoveCursorHorizontally(steps)\n"
-              "        KeyboardActionListener.SwipeAction.SWITCH_LANGUAGE -> onLanguageSlide(steps)\n"
-              "        KeyboardActionListener.SwipeAction.TOGGLE_NUMPAD -> {\n"
-              "            toggleLayout(LayoutDirective.Utility.NUMPAD, latinIME.currentAutoCapsState, latinIME.currentRecapitalizeState)\n"
-              "            true\n"
-              "        }\n"
-              "        KeyboardActionListener.SwipeAction.TOGGLE_DPAD -> {\n"
-              "            toggleLayout(LayoutDirective.Utility.DPAD, latinIME.currentAutoCapsState, latinIME.currentRecapitalizeState)\n"
-              "            true\n"
-              "        }\n"
-              "        else -> false\n"
-              "    }",
-              "    override fun onHorizontalSpaceSwipe(steps: Int): Boolean {\n"
-              "        val smShiftSel = keyboardSwitcher.mainKeyboardView?.keyboard?.mId?.element?.isAlphabetShiftedManually == true\n"
-              "        if (smShiftSel && latinIME.prefs().getBoolean(helium314.keyboard.latin.settings.Settings.PREF_SHIFT_SPACE_SELECT, helium314.keyboard.latin.settings.Defaults.PREF_SHIFT_SPACE_SELECT)) {\n"
-              "            return onMoveCursorHorizontally(steps)\n"
-              "        }\n"
-              "        return when (Settings.getValues().mSpaceSwipeHorizontal) {\n"
-              "            KeyboardActionListener.SwipeAction.MOVE_CURSOR -> onMoveCursorHorizontally(steps)\n"
-              "            KeyboardActionListener.SwipeAction.SWITCH_LANGUAGE -> onLanguageSlide(steps)\n"
-              "            KeyboardActionListener.SwipeAction.TOGGLE_NUMPAD -> {\n"
-              "                toggleLayout(LayoutDirective.Utility.NUMPAD, latinIME.currentAutoCapsState, latinIME.currentRecapitalizeState)\n"
-              "                true\n"
-              "            }\n"
-              "            KeyboardActionListener.SwipeAction.TOGGLE_DPAD -> {\n"
-              "                toggleLayout(LayoutDirective.Utility.DPAD, latinIME.currentAutoCapsState, latinIME.currentRecapitalizeState)\n"
-              "                true\n"
-              "            }\n"
-              "            else -> false\n"
-              "        }\n"
-              "    }",
-              "KeyboardActionListenerImpl.kt allow Shift+Spacebar text selection even when Space swipe is Switch Language",
-              already_marker="if (smShiftSel && latinIME.prefs().getBoolean(helium314.keyboard.latin.settings.Settings.PREF_SHIFT_SPACE_SELECT"
-          )
-
-          # ==================================================================
-          # 5. SMBOARDVOICECLEANUP.KT — Offline English Loanwords + Auto Punctuation (။ / ?)
-          # ==================================================================
-          cleanup_kt = textwrap.dedent(r"""
-              // SPDX-License-Identifier: GPL-3.0-only
-              package helium314.keyboard.keyboard
-
-              import android.content.Context
-              import helium314.keyboard.latin.settings.Defaults
-              import helium314.keyboard.latin.settings.Settings
-              import helium314.keyboard.latin.utils.prefs
-              import org.json.JSONArray
-              import org.json.JSONObject
-              import java.net.HttpURLConnection
-              import java.net.URL
-
-              object SMBoardVoiceCleanup {
-                  private val MY_DIGITS = charArrayOf('၀', '၁', '၂', '၃', '၄', '၅', '၆', '၇', '၈', '၉')
-
-                  private val DIGIT_WORDS = linkedMapOf(
-                      "ခုနစ်" to 7, "ခုနှစ်" to 7,
-                      "ခြောက်" to 6,
-                      "တစ်" to 1, "နှစ်" to 2, "သုံး" to 3, "လေး" to 4,
-                      "ငါး" to 5, "ရှစ်" to 8, "ကိုး" to 9, "သုည" to 0
-                  )
-
-                  private val UNITS = listOf(
-                      "နာရီ", "မိနစ်", "စက္ကန့်", "ရက်", "ပတ်", "လ",
-                      "ကျပ်", "ဘတ်", "ဒေါ်လာ", "ယူရို", "ယွမ်", "ယန်း", "ဝမ်",
-                      "ရာခိုင်နှုန်း", "ကီလို", "ဂရမ်", "မီတာ", "လက်မ", "မိုင်", "ပေ",
-                      "ယောက်", "ကောင်", "ချောင်း", "ပုလင်း", "ပန်းကန်", "ထုပ်", "ခွက်",
-                      "လုံး", "ခု", "ကြိမ်", "ခေါက်", "ခါ", "ထပ်", "လွှာ", "ခန်း", "စောင်", "အုပ်", "မျိုး", "စုံ", "တွဲ", "စီး"
-                  )
-
-                  // Everyday English loanwords spoken in Burmese voice typing -> clean English spelling
-                  private val EN_LOANWORDS: List<Pair<String, String>> = listOf(
-                      // Social & Media
-                      "ဗီဒီယိုကောလ်" to "video call", "ဗီဒီယိုကော" to "video call",
-                      "ဗီဒီယို" to "video", "ဗွီဒီယို" to "video",
-                      "ကွန်းမန့်" to "comment", "ကွန်မန့်" to "comment", "ကောမန့်" to "comment", "ကွမ့်မန့်" to "comment",
-                      "ဖေ့စ်ဘွတ်ခ်" to "Facebook", "ဖေ့စ်ဘွတ်" to "Facebook", "ဖေ့ဘွတ်ခ်" to "Facebook", "ဖေ့ဘွတ်" to "Facebook",
-                      "ယူကျု့" to "YouTube", "ယူကျု" to "YouTube", "ယူကျူ့" to "YouTube", "ယူကျူ" to "YouTube",
-                      "တစ်ခ်တော့ခ်" to "TikTok", "တစ်တော့ခ်" to "TikTok", "တစ်တော့" to "TikTok", "တစ်ခ်တော့" to "TikTok",
-                      "အင်စတာဂရမ်" to "Instagram", "အင်စတာ" to "Instagram",
-                      "မက်ဆင်ဂျာ" to "Messenger", "မက်ဆေ့ချ်" to "message", "မက်ဆေ့" to "message",
-                      "တယ်လီဂရမ်" to "Telegram", "ဗိုက်ဘာ" to "Viber", "ဝှက်စ်အပ်" to "WhatsApp",
-                      "ဂူဂဲလ်" to "Google", "ဂျီမေးလ်" to "Gmail", "အီးမေးလ်" to "email",
-                      "စခရင်ရှော့" to "screenshot", "စခရင်ရှော့တ်" to "screenshot", "စခရင်" to "screen",
-                      "ပရိုဖိုင်" to "profile", "ပို့စ်" to "post", "စတိုရီ" to "story", "ရီးလ်" to "reel",
-                      "ဖော်လိုဝါ" to "follower", "ဖော်လို" to "follow", "ဆပ်စ်ခရိုက်" to "subscribe", "ဆပ်ခရိုက်" to "subscribe",
-                      "လိုက်ခ်" to "like", "ရှယ်ယာ" to "share", "ဗျူး" to "view", "လိုက်ဖ်" to "live",
-                      "ချတ်ဘောက်စ်" to "chatbox", "ချတ်" to "chat", "ဂရု" to "group", "ဂရုဖ်" to "group", "ပေ့ချ်" to "page",
-                      "လင့်ခ်" to "link", "ကော်ပီ" to "copy", "ပေ့စ်" to "paste", "အက်ဒ်မင်" to "admin",
-                      "နိုတီ" to "noti", "နိုတီဖီကေးရှင်း" to "notification", "ရီပလိုင်း" to "reply", "ရီအက်" to "react",
-                      "စတစ်ကာ" to "sticker", "အီမိုဂျီ" to "emoji", "ဖိုတို" to "photo", "ကင်မရာ" to "camera",
-                      "အယ်လ်ဘမ်" to "album", "ပလေးလစ်" to "playlist", "မူဗီ" to "movie", "စီးရီး" to "series",
-
-                      // Devices, Apps & Tech
-                      "အိုင်ဖုန်း" to "iPhone", "အိုင်ပက်" to "iPad", "အန်းဒရွိုက်" to "Android",
-                      "ဆမ်ဆောင်း" to "Samsung", "ရှောင်မီ" to "Xiaomi", "အော့ပို" to "Oppo", "ဗီဗို" to "Vivo",
-                      "ကွန်ပျူတာ" to "computer", "လက်တော့ပ်" to "laptop", "လက်တော့" to "laptop", "တက်ဘလက်" to "tablet",
-                      "ကီးဘုတ်" to "keyboard", "မောက်စ်" to "mouse", "စပီကာ" to "speaker", "ဟက်ဖုန်း" to "headphone",
-                      "ဘလူးတုသ်" to "Bluetooth", "ဘလူးတု" to "Bluetooth", "ဝိုင်ဖိုင်" to "Wi-Fi", "အင်တာနက်" to "internet",
-                      "အွန်လိုင်း" to "online", "အော့ဖ်လိုင်း" to "offline", "ဒေတာ" to "data", "ဆာဗာ" to "server",
-                      "အက်ပ်" to "app", "အက်ပလီကေးရှင်း" to "application", "ဆော့ဖ်ဝဲ" to "software", "ဆော့ဝဲ" to "software",
-                      "အပ်ဒိတ်" to "update", "ဒေါင်းလုဒ်" to "download", "ဒေါင်းလုတ်" to "download", "အပ်လုဒ်" to "upload",
-                      "အင်စတော" to "install", "ဗားရှင်း" to "version", "စက်တင်" to "setting", "ဆက်တင်" to "setting",
-                      "လော့ဂ်အင်" to "login", "လော့အင်" to "login", "အကောင့်" to "account", "ပတ်စ်ဝါ့ဒ်" to "password", "ပတ်စ်ဝက်" to "password",
-                      "ဘက်ထရီ" to "battery", "ချာဂျာ" to "charger", "ပါဝါဘဏ်" to "power bank",
-                      "ဝက်ဘ်ဆိုက်" to "website", "ဝက်ဆိုက်" to "website", "ဘရောက်ဇာ" to "browser", "ဖိုင်" to "file", "ဖိုဒါ" to "folder",
-                      "ဘက်ကပ်" to "backup", "ရီစတတ်" to "restart", "ကုဒ်" to "code", "ဘတ်ဂ်" to "bug", "အယ်ရာ" to "error",
-                      "ဂိမ်း" to "game", "ပလေယာ" to "player", "စကင်း" to "skin", "ရန့်ခ်" to "rank", "ဒိုင်းမွန်း" to "diamond",
-
-                      // Work, Daily & Lifestyle
-                      "အိုတီ" to "OT", "အော့ဖ်ဒေး" to "off day", "ဒေးရှစ်" to "day shift", "နိုက်ရှစ်" to "night shift",
-                      "မီတင်" to "meeting", "အင်တာဗျူး" to "interview", "စီဗီ" to "CV", "ပရောဂျက်" to "project",
-                      "အော်ဒါ" to "order", "ဒီလီဗာရီ" to "delivery", "ဒီလီ" to "deli", "ပရိုမိုးရှင်း" to "promotion",
-                      "ဒစ်စကောင့်" to "discount", "စတော့ခ်" to "stock", "ဘောက်ချာ" to "voucher", "ဘီလ်" to "bill",
-                      "ကတ်စတန်မာ" to "customer", "ဆားဗစ်" to "service", "မန်နေဂျာ" to "manager", "စူပါဗိုက်ဇာ" to "supervisor",
-                      "ပတ်စ်ပို့" to "passport", "ဗီဇာ" to "visa", "တစ်ကက်" to "ticket", "ဟိုတယ်" to "hotel",
-                      "တက္ကစီ" to "taxi", "ဘတ်စ်ကား" to "bus", "အဲကွန်း" to "aircon", "မီနူး" to "menu",
-                      "ဖက်ရှင်" to "fashion", "စတိုင်" to "style", "ဒီဇိုင်း" to "design", "ဆိုဒ်" to "size",
-                      "ပါတီ" to "party", "ဘတ်ဒေး" to "birthday", "ဟက်ပီးဘတ်ဒေး" to "Happy Birthday",
-                      "အိုကေ" to "OK", "အိုခေ" to "OK", "သန့်စ်" to "thanks", "သန့်ကျူး" to "thank you", "ဘိုင်ဘိုင်" to "bye bye"
-                  ).sortedByDescending { it.first.length }
-
-                  private val EN_REGEX = Regex(EN_LOANWORDS.joinToString("|") { Regex.escape(it.first) })
-                  private val EN_MAP = EN_LOANWORDS.toMap()
-
-                  private val QUESTION_ENDINGS = listOf(
-                      "မလား", "ပြီလား", "သေးလား", "နိုင်လား", "ရလား", "ဟုတ်လား", "လား",
-                      "ဘာလဲ", "ဘယ်လဲ", "ဘယ်မှာလဲ", "ဘယ်တော့လဲ", "ဘယ်လောက်လဲ", "ဘယ်သူလဲ", "ဘာဖြစ်လို့လဲ", "ဘာကြောင့်လဲ", "လဲ"
-                  )
-
-                  private val STATEMENT_ENDINGS = listOf(
-                      "သွားပြီ", "လာပြီ", "ရပြီ", "ပြီးပြီ", "ဟုတ်ပြီ", "ပြီ",
-                      "ပါတယ်", "ကောင်းတယ်", "ဖြစ်တယ်", "ရှိတယ်", "လုပ်တယ်", "တယ်",
-                      "ပါမယ်", "တွေ့မယ်", "သွားမယ်", "လာမယ်", "လုပ်မယ်", "မယ်",
-                      "ပါဘူး", "မဟုတ်ဘူး", "မရှိဘူး", "မရဘူး", "ဘူး",
-                      "လိုက်ပါ", "ပေးပါ", "ကျေးဇူးပါ", "နော်", "ခင်ဗျာ", "ခင်ဗျ", "ရှင့်", "ပါ"
-                  )
-
-                  private val UNIT_PATTERN = UNITS.joinToString("|") { Regex.escape(it) }
-
-                  private val D_PAT = "(?:ခုနစ်|ခုနှစ်|ခြောက်|တစ်|နှစ်|သုံး|လေး|ငါး|ရှစ်|ကိုး|သုည)"
-                  private val COMPOUND_PAT =
-                      "(?:(?:$D_PAT)?(?:သန်း|သိန်း|သောင်း|ထောင့်|ထောင်|ရာ့|ရာ|ဆယ့်|ဆယ်)(?:(?:$D_PAT)?(?:သိန်း|သောင်း|ထောင့်|ထောင်|ရာ့|ရာ|ဆယ့်|ဆယ်))*(?:$D_PAT)?(?:ခွဲ)?)"
-
-                  private val COMPOUND_REGEX = Regex(COMPOUND_PAT)
-                  private val SINGLE_UNIT_REGEX = Regex("(?<!က)(?<!ငယ်)(?<!သား)(?<!သမီး)($D_PAT)\\s*($UNIT_PATTERN)")
-                  private val COMPOUND_UNIT_REGEX = Regex("($COMPOUND_PAT)\\s*($UNIT_PATTERN)")
-                  private val HALF_UNIT_REGEX = Regex("([၀-၉]+)($UNIT_PATTERN)")
-
-                  private const val CORE_TRIGGER =
-                      "(?:အဲ့ဒါမဟုတ်ပါဘူး|အဲဒါမဟုတ်ပါဘူး|အဲ့ဒါမဟုတ်ဘူး|အဲဒါမဟုတ်ဘူး|မဟုတ်ပါဘူး|မဟုတ်သေးဘူး|မဟုတ်ဘူး|ဆောရီးပါ|ဆော်ရီးပါ|ဆောရီး|ဆော်ရီး|sorry|မှားပြောမိလို့|မှားသွားလို့|မှားလို့|ပြန်ပြောမယ်|ပြင်ပြောမယ်)"
-                  private val TRIGGER_REGEX = Regex(
-                      "($CORE_TRIGGER(?:[\\s,၊။\\-]*$CORE_TRIGGER)*)[\\s,၊။\\-]*",
-                      RegexOption.IGNORE_CASE
-                  )
-
-                  private val NUM_UNIT_START_REGEX = Regex("^([၀-၉0-9]+)\\s*($UNIT_PATTERN)")
-                  private val POSTPOSITIONS = listOf(
-                      "ဆိုင်မှာ", "ဆိုင်ကို", "ဆိုင်က", "ကျောင်းမှာ", "ရုံးမှာ", "အိမ်မှာ",
-                      "နေ့မှာ", "နေ့", "လမှာ", "ပိုင်း", "ဘက်မှာ", "ဘက်ကို",
-                      "မှာ", "ကို", "နဲ့", "နှင့်", "တွင်", "ထဲမှာ", "ပေါ်မှာ", "အောက်မှာ", "ကနေ", "အထိ"
-                  )
-
-                  fun toMyanmarDigits(num: Long): String {
-                      val s = num.toString()
-                      val sb = StringBuilder(s.length)
-                      for (ch in s) {
-                          if (ch in '0'..'9') sb.append(MY_DIGITS[ch - '0']) else sb.append(ch)
-                      }
-                      return sb.toString()
-                  }
-
-                  private fun parseBurmeseNumber(phrase: String): Long? {
-                      var s = phrase.trim()
-                      if (s.isEmpty()) return null
-                      val hasHalf = s.endsWith("ခွဲ")
-                      if (hasHalf) s = s.removeSuffix("ခွဲ")
-                      if (s.isEmpty()) return null
-                      DIGIT_WORDS[s]?.let { return it.toLong() }
-
-                      var total = 0L
-                      var current = 0L
-                      var lastMag = 0L
-                      var idx = 0
-                      var matchedAny = false
-
-                      val mags = listOf(
-                          "သန်း" to 1_000_000L,
-                          "သိန်း" to 100_000L,
-                          "သောင်း" to 10_000L,
-                          "ထောင့်" to 1_000L, "ထောင်" to 1_000L,
-                          "ရာ့" to 100L, "ရာ" to 100L,
-                          "ဆယ့်" to 10L, "ဆယ်" to 10L
-                      )
-
-                      while (idx < s.length) {
-                          var advanced = false
-                          for ((w, v) in DIGIT_WORDS) {
-                              if (s.startsWith(w, idx)) {
-                                  current = v.toLong()
-                                  idx += w.length
-                                  advanced = true
-                                  matchedAny = true
-                                  break
-                              }
-                          }
-                          if (advanced) continue
-                          for ((w, m) in mags) {
-                              if (s.startsWith(w, idx)) {
-                                  val mult = if (current == 0L) 1L else current
-                                  total += mult * m
-                                  current = 0L
-                                  lastMag = m
-                                  idx += w.length
-                                  advanced = true
-                                  matchedAny = true
-                                  break
-                              }
-                          }
-                          if (!advanced) return null
-                      }
-                      total += current
-                      if (!matchedAny) return null
-                      if (hasHalf) {
-                          if (lastMag >= 100L) total += lastMag / 2L
-                          else return null
-                      }
-                      return total
-                  }
-
-                  fun applyEnglishLoanwords(input: String): String {
-                      if (input.isEmpty()) return input
-                      return EN_REGEX.replace(input) { m ->
-                          val en = EN_MAP[m.value] ?: return@replace m.value
-                          " $en "
-                      }
-                  }
-
-                  fun applyAutoPunctuation(input: String): String {
-                      val t = input.trim()
-                      if (t.length < 4) return t
-                      val last = t.last()
-                      if (last == '။' || last == '၊' || last == '?' || last == '!' || last == '.' || last == '…') {
-                          return t
-                      }
-                      if (QUESTION_ENDINGS.any { t.endsWith(it) }) {
-                          return "$t?"
-                      }
-                      if (STATEMENT_ENDINGS.any { t.endsWith(it) }) {
-                          return "$t။"
-                      }
-                      return t
-                  }
-
-                  fun applyBasicCleanup(input: String): String {
-                      var text = input.trim()
-                      if (text.isEmpty()) return text
-
-                      // 1. Convert spoken English loanwords to clean English (e.g. ဗီဒီယို -> video, ကွန်းမန့် -> comment)
-                      text = applyEnglishLoanwords(text)
-
-                      // 2. Compound spoken numbers + unit (e.g. နှစ်ဆယ့်ငါးခု -> ၂၅ ခု, ဆယ့်နှစ်နာရီ -> ၁၂ နာရီ)
-                      text = COMPOUND_UNIT_REGEX.replace(text) { m ->
-                          val rawNum = m.groupValues[1]
-                          val unit = m.groupValues[2]
-                          val parsed = parseBurmeseNumber(rawNum)
-                          if (parsed != null) " ${toMyanmarDigits(parsed)} $unit " else m.value
-                      }
-
-                      // 3. Single spoken digits + unit (e.g. ငါးနာရီ -> ၅ နာရီ, ခြောက်နာရီ -> ၆ နာရီ)
-                      text = SINGLE_UNIT_REGEX.replace(text) { m ->
-                          val dWord = m.groupValues[1]
-                          val unit = m.groupValues[2]
-                          val parsed = DIGIT_WORDS[dWord]
-                          if (parsed != null) " ${toMyanmarDigits(parsed.toLong())} $unit " else m.value
-                      }
-
-                      // 4. Standalone compound numbers (e.g. နှစ်ထောင့်ငါးရာ -> ၂၅၀၀, ငါးသောင်း -> ၅၀၀၀၀)
-                      text = COMPOUND_REGEX.replace(text) { m ->
-                          val raw = m.value
-                          if (raw == "ဆယ်" || raw == "ရာ" || raw == "ထောင်" || raw == "သောင်း" || raw == "သိန်း") {
-                              raw
-                          } else {
-                              val parsed = parseBurmeseNumber(raw)
-                              if (parsed != null && parsed >= 10L) " ${toMyanmarDigits(parsed)} " else raw
-                          }
-                      }
-
-                      // 5. Clean spacing around digits, English words & punctuation
-                      text = HALF_UNIT_REGEX.replace(text) { m -> "${m.groupValues[1]} ${m.groupValues[2]}" }
-                      text = text.replace(Regex("\\s+([၊။?!.,])"), "$1")
-                      text = text.replace(Regex("\\s{2,}"), " ").trim()
-                      return text
-                  }
-
-                  fun applySmartCleanup(input: String): String {
-                      var text = input.trim()
-                      if (text.isEmpty()) return text
-
-                      var safety = 0
-                      while (safety < 8) {
-                          safety++
-                          val match = TRIGGER_REGEX.find(text) ?: break
-                          val leftRaw = text.substring(0, match.range.first).trimEnd(' ', '၊', ',', '။', '-')
-                          val rightRaw = text.substring(match.range.last + 1).trimStart(' ', '၊', ',', '။', '-')
-
-                          if (rightRaw.isEmpty()) {
-                              text = leftRaw
-                              break
-                          }
-                          if (leftRaw.isEmpty()) {
-                              text = rightRaw
-                              continue
-                          }
-
-                          val trimmedLeft = trimMistakeFromLeft(leftRaw, rightRaw)
-                          text = if (trimmedLeft.isEmpty()) rightRaw else "$trimmedLeft $rightRaw"
-                          text = text.replace(Regex("\\s{2,}"), " ").trim()
-                      }
-
-                      text = text.replace(Regex("(\\S{2,})\\s+\\1(?=\\s|$)"), "$1")
-                      return text.replace(Regex("\\s{2,}"), " ").trim()
-                  }
-
-                  private fun trimMistakeFromLeft(left: String, right: String): String {
-                      val numUnit = NUM_UNIT_START_REGEX.find(right)
-                      if (numUnit != null) {
-                          val unit = numUnit.groupValues[2]
-                          val sameUnitInLeft = Regex("[၀-၉0-9]+\\s*${Regex.escape(unit)}").findAll(left).lastOrNull()
-                          if (sameUnitInLeft != null && sameUnitInLeft.range.first >= left.length - 28) {
-                              return left.substring(0, sameUnitInLeft.range.first).trimEnd(' ', '၊', ',')
-                          }
-                          val anyNumInLeft = Regex("[၀-၉0-9]+\\s*(?:$UNIT_PATTERN)?").findAll(left).lastOrNull()
-                          if (anyNumInLeft != null && anyNumInLeft.range.first >= left.length - 24) {
-                              return left.substring(0, anyNumInLeft.range.first).trimEnd(' ', '၊', ',')
-                          }
-                      }
-
-                      val firstRightToken = right.substringBefore(' ').trimEnd('၊', '။', ',')
-                      for (suf in POSTPOSITIONS) {
-                          val idxInRight = firstRightToken.indexOf(suf)
-                          if (idxInRight > 0 && idxInRight <= 18) {
-                              if (left.endsWith(suf)) {
-                                  val lastSpace = left.lastIndexOf(' ')
-                                  if (lastSpace >= 0) {
-                                      return left.substring(0, lastSpace).trimEnd(' ', '၊', ',')
-                                  }
-                                  val cut = (left.length - suf.length - 8).coerceAtLeast(0)
-                                  return left.substring(0, cut).trimEnd(' ', '၊', ',')
-                              }
-                          }
-                      }
-
-                      val lastSpace = left.lastIndexOf(' ')
-                      if (lastSpace > 0) {
-                          val lastTok = left.substring(lastSpace + 1)
-                          if (UNITS.contains(lastTok)) {
-                              val prevSpace = left.lastIndexOf(' ', lastSpace - 1)
-                              if (prevSpace >= 0) return left.substring(0, prevSpace).trimEnd(' ', '၊', ',')
-                              return ""
-                          }
-                          return left.substring(0, lastSpace).trimEnd(' ', '၊', ',')
-                      }
-                      return ""
-                  }
-
-                  fun cleanText(ctx: Context, rawText: String): String {
-                      val p = ctx.prefs()
-                      val basicOn = p.getBoolean(Settings.PREF_VOICE_CLEANUP, Defaults.PREF_VOICE_CLEANUP)
-                      val smartOn = p.getBoolean(Settings.PREF_VOICE_SMART_CLEANUP, Defaults.PREF_VOICE_SMART_CLEANUP)
-                      var out = rawText.trim()
-                      if (out.isEmpty()) return out
-                      if (basicOn) out = applyBasicCleanup(out)
-                      if (smartOn) out = applySmartCleanup(out)
-                      if (basicOn) out = applyAutoPunctuation(out)
-
-                      if (smartOn) {
-                          val eng = p.getString(Settings.PREF_TRANS_ENGINE, Defaults.PREF_TRANS_ENGINE)
-                          val key = (p.getString(Settings.PREF_TRANS_GEMINI_KEY, Defaults.PREF_TRANS_GEMINI_KEY) ?: "").trim()
-                          val model = p.getString(Settings.PREF_TRANS_GEMINI_MODEL, Defaults.PREF_TRANS_GEMINI_MODEL) ?: Defaults.PREF_TRANS_GEMINI_MODEL
-                          if (eng == SMBoardTranslateEngine.ENGINE_GEMINI && key.isNotEmpty() && rawText.length >= 10) {
-                              val aiOut = tryGeminiCleanup(key, model, rawText)
-                              if (!aiOut.isNullOrBlank()) return aiOut.trim()
-                          }
-                      }
-                      return out
-                  }
-
-                  private fun tryGeminiCleanup(apiKey: String, model: String, rawText: String): String? {
-                      return runCatching {
-                          val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey")
-                          val conn = (url.openConnection() as HttpURLConnection).apply {
-                              requestMethod = "POST"
-                              connectTimeout = 2800
-                              readTimeout = 4200
-                              doOutput = true
-                              setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-                          }
-                          val prompt =
-                              "Clean up this Burmese voice dictation text. " +
-                              "1) Convert spoken Burmese numbers/times to Burmese digits (e.g. ငါးနာရီ -> ၅ နာရီ, နှစ်ဆယ့်ငါးခု -> ၂၅ ခု). " +
-                              "2) Convert spoken English loanwords written phonetically in Burmese to natural English spelling with clean spacing (e.g. ဒီဗီဒီယိုလေး ကွန်းမန့် နှစ်ဆယ့်ငါးခု ရပြီ -> ဒီ video လေး comment ၂၅ ခု ရပြီ။). " +
-                              "3) If the speaker corrected themselves (e.g. မဟုတ်ဘူး, ဆောရီး, မှားလို့), remove the mistaken part and keep only the intended meaning. " +
-                              "4) Add natural Burmese punctuation (။ or ?) where appropriate. Return ONLY the cleaned text, no quotes or explanation.\n\nText: $rawText"
-                          val body = JSONObject().apply {
-                              put("contents", JSONArray().put(JSONObject().apply {
-                                  put("parts", JSONArray().put(JSONObject().put("text", prompt)))
-                              }))
-                              put("generationConfig", JSONObject().put("temperature", 0.1))
-                          }.toString()
-                          conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-                          if (conn.responseCode !in 200..299) return null
-                          val resp = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                          val json = JSONObject(resp)
-                          json.getJSONArray("candidates")
-                              .getJSONObject(0)
-                              .getJSONObject("content")
-                              .getJSONArray("parts")
-                              .getJSONObject(0)
-                              .getString("text")
-                              .trim()
-                              .trim('"', '“', '”')
-                      }.getOrNull()
-                  }
+          gemini_voice_methods = textwrap.dedent("""
+              fun isGeminiAudioReady(ctx: Context): Boolean {
+                  val (eng, key, _) = currentConfig(ctx.applicationContext)
+                  return eng == ENGINE_GEMINI && key.isNotEmpty()
               }
-          """).lstrip("\n")
-          Path("app/src/main/java/helium314/keyboard/keyboard/SMBoardVoiceCleanup.kt").write_text(cleanup_kt, "utf-8")
-          print("OK: SMBoardVoiceCleanup.kt upgraded with English loanwords & auto-punctuation")
+
+              fun transcribeVoiceWithGemini(
+                  ctx: Context,
+                  samples: FloatArray,
+                  basicCleanup: Boolean,
+                  smartCleanup: Boolean,
+              ): String? {
+                  val (eng, apiKey, model) = currentConfig(ctx.applicationContext)
+                  if (eng != ENGINE_GEMINI || apiKey.isEmpty()) return null
+                  return runCatching {
+                      val wavBytes = encodeWav16k(samples)
+                      val b64 = Base64.encodeToString(wavBytes, Base64.NO_WRAP)
+                      val prompt = buildString {
+                          append("Listen carefully to this spoken Burmese audio, which may mix Burmese with English words, brand names, tech terms, or numbers. ")
+                          append("Transcribe what the speaker said accurately into natural Burmese Unicode script. ")
+                          if (basicCleanup) {
+                              append("1) Write any spoken English words, apps, tech terms, or loanwords in proper natural English spelling with clean spacing (e.g. 'ဒီ video လေး comment ၂၅ ခု ရပြီ။', 'TikTok', 'Facebook', 'update', 'download', 'iPhone', 'setting', 'API'). ")
+                              append("2) Convert spoken Burmese numbers, times, dates, and quantities into Burmese digits (e.g. ငါးနာရီ -> ၅ နာရီ, နှစ်ဆယ့်ငါးခု -> ၂၅ ခု). ")
+                              append("3) Add natural Burmese punctuation (။ or ?) where appropriate. ")
+                          }
+                          if (smartCleanup) {
+                              append("4) If the speaker corrects themselves mid-sentence (e.g. မဟုတ်ဘူး, ဆောရီး, မှားလို့, ပြန်ပြောမယ်), remove the mistaken part and keep ONLY the intended final wording. ")
+                          }
+                          append("Return ONLY the final text with no quotes, markdown, or explanation. If there is no intelligible speech, return an empty string.")
+                      }
+                      val parts = JSONArray().apply {
+                          put(JSONObject().put("text", prompt))
+                          put(JSONObject().put("inline_data", JSONObject().apply {
+                              put("mime_type", "audio/wav")
+                              put("data", b64)
+                          }))
+                      }
+                      postGemini(apiKey, model, parts, wantJson = false)
+                          .trim()
+                          .trim('"', '“', '”', '\\'')
+                          .takeIf { it.isNotBlank() }
+                  }.getOrNull()
+              }
+
+              private fun encodeWav16k(samples: FloatArray): ByteArray {""").lstrip("\n")
+
+          indented_gemini_voice = "\n".join(("    " + ln if ln.strip() else "") for ln in gemini_voice_methods.splitlines())
+          must_replace(
+              "app/src/main/java/helium314/keyboard/keyboard/SMBoardTranslateEngine.kt",
+              "    private fun encodeWav16k(samples: FloatArray): ByteArray {",
+              indented_gemini_voice,
+              "SMBoardTranslateEngine.kt Direct Gemini Audio Voice methods",
+              already_marker="fun transcribeVoiceWithGemini("
+          )
 
           # ==================================================================
-          # 6. BUMP VERSION 1.9.1 (5310) -> 1.9.2 (5320)
+          # 4. SMBOARDVOICECLEANUP.KT — Add cleanTextOffline helper (for clean fallback)
+          # ==================================================================
+          must_replace(
+              "app/src/main/java/helium314/keyboard/keyboard/SMBoardVoiceCleanup.kt",
+              "    fun cleanText(ctx: Context, rawText: String): String {",
+              "    fun cleanTextOffline(ctx: Context, rawText: String): String {\n"
+              "        val p = ctx.prefs()\n"
+              "        val basicOn = p.getBoolean(Settings.PREF_VOICE_CLEANUP, Defaults.PREF_VOICE_CLEANUP)\n"
+              "        val smartOn = p.getBoolean(Settings.PREF_VOICE_SMART_CLEANUP, Defaults.PREF_VOICE_SMART_CLEANUP)\n"
+              "        var out = rawText.trim()\n"
+              "        if (out.isEmpty()) return out\n"
+              "        if (basicOn) out = applyBasicCleanup(out)\n"
+              "        if (smartOn) out = applySmartCleanup(out)\n"
+              "        if (basicOn) out = applyAutoPunctuation(out)\n"
+              "        return out\n"
+              "    }\n\n"
+              "    fun cleanText(ctx: Context, rawText: String): String {",
+              "SMBoardVoiceCleanup.kt cleanTextOffline helper",
+              already_marker="fun cleanTextOffline("
+          )
+
+          # ==================================================================
+          # 5. MYANMARVOICE.KT — Use Direct Gemini Audio when configured, else Offline ONNX
+          #    Also remove unused mid-recording ONNX preview for smoother waveform & battery
+          # ==================================================================
+          mv_path = Path("app/src/main/java/helium314/keyboard/keyboard/MyanmarVoice.kt")
+          mv_txt = mv_path.read_text("utf-8")
+
+          # Skip preloading ONNX at mic start if Gemini Audio is active (lazy-loaded on fallback)
+          old_preload = "        exec.execute { runCatching { MyanmarVoiceEngine.ensureLoaded(app) } }"
+          new_preload = (
+              "        val useGeminiAudio = SMBoardTranslateEngine.isGeminiAudioReady(app)\n"
+              "        if (!useGeminiAudio) {\n"
+              "            exec.execute { runCatching { MyanmarVoiceEngine.ensureLoaded(app) } }\n"
+              "        }"
+          )
+          if "val useGeminiAudio = SMBoardTranslateEngine.isGeminiAudioReady(app)" not in mv_txt:
+              if old_preload not in mv_txt:
+                  sys.exit("PATCH FAILED: ensureLoaded preload line not found in MyanmarVoice.kt")
+              mv_txt = mv_txt.replace(old_preload, new_preload, 1)
+
+              # Remove unused background preview block inside recording loop
+              old_preview_re = re.compile(
+                  r'\n[ \t]*if \(heard && ticks % 24 == 0 && count >= 8000 && previewBusy\.compareAndSet\(false, true\)\) \{[\s\S]*?finally \{ previewBusy\.set\(false\) \}\s*\}\s*\}',
+                  re.MULTILINE,
+              )
+              mv_txt, n_sub = old_preview_re.subn("", mv_txt, count=1)
+              if n_sub == 0:
+                  print("NOTE: previewBusy loop already absent in MyanmarVoice.kt")
+
+              # Upgrade transcription block to Direct Gemini Audio -> Offline ONNX auto-fallback
+              old_trans_block = """            busy.set(true)
+            setUi(WORK, "✨ Cleaning up...")
+            SMBoardVoiceBarHelper.showWorkingBar("✨ Cleaning up...")
+            val audio = samples.copyOf(count)
+            exec.execute {
+                try {
+                    val rawText = MyanmarVoiceEngine.transcribe(app, audio).trim()
+                    val cleanedText = if (rawText.isNotEmpty()) {
+                        SMBoardVoiceCleanup.cleanText(app, rawText)
+                    } else ""
+                    main.post {
+                        busy.set(false)
+                        if (!cancelled.get() && cleanedText.isNotEmpty()) {
+                            val targetIme = imeRef?.get()
+                            targetIme?.onTextInput(cleanedText)
+                            setUi(IDLE, "")
+                            val showBar = app.prefs().getBoolean(Settings.PREF_VOICE_POST_BAR, Defaults.PREF_VOICE_POST_BAR)
+                            if (showBar && targetIme != null) {
+                                SMBoardVoiceBarHelper.showPostVoiceBar(targetIme, rawText, cleanedText)
+                            } else {
+                                SMBoardVoiceBarHelper.dismiss()
+                            }
+                        } else if (!cancelled.get()) {
+                            SMBoardVoiceBarHelper.dismiss()
+                            flash("စကားသံ မကြားရပါ")
+                        }
+                    }
+                } catch (t: Throwable) {
+                    main.post {
+                        busy.set(false)
+                        SMBoardVoiceBarHelper.dismiss()
+                        flash(t.message?.take(44) ?: "အသံပြောင်းမရပါ")
+                    }
+                }
+            }"""
+
+              new_trans_block = """            busy.set(true)
+            val workLabel = if (useGeminiAudio) "✦ Gemini AI..." else "✨ Cleaning up..."
+            setUi(WORK, workLabel)
+            SMBoardVoiceBarHelper.showWorkingBar(workLabel)
+            val audio = samples.copyOf(count)
+            exec.execute {
+                try {
+                    val p = app.prefs()
+                    val basicOn = p.getBoolean(Settings.PREF_VOICE_CLEANUP, Defaults.PREF_VOICE_CLEANUP)
+                    val smartOn = p.getBoolean(Settings.PREF_VOICE_SMART_CLEANUP, Defaults.PREF_VOICE_SMART_CLEANUP)
+                    var rawText = ""
+                    var cleanedText = ""
+                    if (useGeminiAudio) {
+                        val aiText = SMBoardTranslateEngine.transcribeVoiceWithGemini(app, audio, basicOn, smartOn)
+                        if (!aiText.isNullOrBlank()) {
+                            rawText = aiText
+                            cleanedText = aiText
+                        }
+                    }
+                    if (cleanedText.isEmpty()) {
+                        rawText = MyanmarVoiceEngine.transcribe(app, audio).trim()
+                        cleanedText = if (rawText.isNotEmpty()) {
+                            SMBoardVoiceCleanup.cleanTextOffline(app, rawText)
+                        } else ""
+                    }
+                    main.post {
+                        busy.set(false)
+                        if (!cancelled.get() && cleanedText.isNotEmpty()) {
+                            val targetIme = imeRef?.get()
+                            targetIme?.onTextInput(cleanedText)
+                            setUi(IDLE, "")
+                            val showBar = app.prefs().getBoolean(Settings.PREF_VOICE_POST_BAR, Defaults.PREF_VOICE_POST_BAR)
+                            if (showBar && targetIme != null) {
+                                SMBoardVoiceBarHelper.showPostVoiceBar(targetIme, rawText, cleanedText)
+                            } else {
+                                SMBoardVoiceBarHelper.dismiss()
+                            }
+                        } else if (!cancelled.get()) {
+                            SMBoardVoiceBarHelper.dismiss()
+                            flash("စကားသံ မကြားရပါ")
+                        }
+                    }
+                } catch (t: Throwable) {
+                    main.post {
+                        busy.set(false)
+                        SMBoardVoiceBarHelper.dismiss()
+                        flash(t.message?.take(44) ?: "အသံပြောင်းမရပါ")
+                    }
+                }
+            }"""
+
+              if old_trans_block not in mv_txt:
+                  sys.exit("PATCH FAILED: transcription block not found in MyanmarVoice.kt")
+              mv_txt = mv_txt.replace(old_trans_block, new_trans_block, 1)
+              mv_path.write_text(mv_txt, "utf-8")
+              print("OK: MyanmarVoice.kt upgraded to Direct Gemini Audio Voice + Offline ONNX fallback")
+          else:
+              print("SKIP (already present): MyanmarVoice.kt Direct Gemini Audio Voice")
+
+          # ==================================================================
+          # 6. BUMP VERSION 1.9.2 (5320) -> 1.9.3 (5330)
           # ==================================================================
           must_replace(
               "app/build.gradle.kts",
-              '        versionCode = 5310\n        versionName = "1.9.1"',
               '        versionCode = 5320\n        versionName = "1.9.2"',
-              "build.gradle.kts bump v1.9.2",
-              already_marker='versionName = "1.9.2"'
+              '        versionCode = 5330\n        versionName = "1.9.3"',
+              "build.gradle.kts bump v1.9.3",
+              already_marker='versionName = "1.9.3"'
           )
 
-          print("ALL SM-BOARD v1.9.2 PATCHES PASSED.")
+          print("ALL SM-BOARD v1.9.3 PATCHES PASSED.")
           PYEOF
 
       - name: Commit, push and summarize
@@ -648,13 +319,13 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           {
-            echo "### SM-BOARD v1.9.2 SUMMARY"
+            echo "### SM-BOARD v1.9.3 SUMMARY"
             echo '```'
             git status --short
             grep -nE "versionCode|versionName" app/build.gradle.kts
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           if ! git diff --cached --quiet; then
-            git commit -m "SM-Board v1.9.2: Spacebar hold 2D Trackpad with blank keys, Shift+Space select with lang switch & Voice English loanwords/punctuation [skip ci]"
+            git commit -m "SM-Board v1.9.3: Add Voice & Translate AI row in Main Settings and Direct Gemini Audio Voice with offline fallback [skip ci]"
             git push
           fi
