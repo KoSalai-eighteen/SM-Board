@@ -393,20 +393,26 @@ object SMBoardTranslateEngine {
         val (eng, apiKey, model) = currentConfig(ctx.applicationContext)
         if (eng != ENGINE_GEMINI || apiKey.isEmpty()) return null
         return runCatching {
-            val wavBytes = encodeWav16k(samples)
+            val trimmed = trimSilenceForUpload(samples)
+            val wavBytes = encodeWav16k(trimmed)
             val b64 = Base64.encodeToString(wavBytes, Base64.NO_WRAP)
             val prompt = buildString {
-                append("Listen carefully to this spoken Burmese audio, which may mix Burmese with English words, brand names, tech terms, or numbers. ")
-                append("Transcribe what the speaker said accurately into natural Burmese Unicode script. ")
+                append("You are a smart Burmese + English voice-to-text dictation editor. ")
+                append("Listen to the audio and output ONLY the final polished message the speaker intends to type.\n")
+                append("RULES:\n")
+                append("1) Write Burmese in standard Burmese Unicode. Keep spoken English words, apps, tech terms, and brand names in proper English spelling.\n")
+                append("2) Burmese spacing: Do NOT insert spaces between Burmese words (write continuously like 'အကုန်အဆင်ပြေပါတယ်', NOT 'အကုန် အဆင်ပြေ ပါ တယ်'). Put a single space around English words and digits only.\n")
                 if (basicCleanup) {
-                    append("1) Write any spoken English words, apps, tech terms, or loanwords in proper natural English spelling with clean spacing (e.g. 'ဒီ video လေး comment ၂၅ ခု ရပြီ။', 'TikTok', 'Facebook', 'update', 'download', 'iPhone', 'setting', 'API'). ")
-                    append("2) Convert spoken Burmese numbers, times, dates, and quantities into Burmese digits (e.g. ငါးနာရီ -> ၅ နာရီ, နှစ်ဆယ့်ငါးခု -> ၂၅ ခု). ")
-                    append("3) Add natural Burmese punctuation (။ or ?) where appropriate. ")
+                    append("3) Convert spoken Burmese numbers, times, dates, and quantities to Burmese digits (e.g. 'ငါးနာရီ' -> '၅ နာရီ', 'နှစ်ဆယ့်ငါးခု' -> '၂၅ ခု'). Add natural Burmese punctuation ('။' for statements, '?' for questions).\n")
                 }
                 if (smartCleanup) {
-                    append("4) If the speaker corrects themselves mid-sentence (e.g. မဟုတ်ဘူး, ဆောရီး, မှားလို့, ပြန်ပြောမယ်), remove the mistaken part and keep ONLY the intended final wording. ")
+                    append("4) CRITICAL self-correction cleanup: Remove spoken stutters/fillers. Whenever the speaker corrects themselves using phrases like 'မဟုတ်ဘူး', 'မဟုတ်ပါဘူး', 'ဆောရီး', 'မှားလို့', 'မှားသွားတယ်', 'ပြန်ပြောမယ်', DELETE both the mistaken phrase AND the correction trigger word completely, keeping ONLY the corrected intent.\n")
+                    append("Examples:\n")
+                    append("- Spoken: 'မနက် ငါးနာရီ မဟုတ်ဘူး ခြောက်နာရီ တွေ့မယ်' -> Output: မနက် ၆ နာရီတွေ့မယ်။\n")
+                    append("- Spoken: 'ကော်ဖီဆိုင်မှာ ဆောရီး စားသောက်ဆိုင်မှာ စောင့်နေမယ်' -> Output: စားသောက်ဆိုင်မှာစောင့်နေမယ်။\n")
+                    append("- Spoken: 'ဒီဗီဒီယိုလေး ကွန်းမန့် နှစ်ဆယ့်ငါးခု ရပြီ' -> Output: ဒီ video လေး comment ၂၅ ခုရပြီ။\n")
                 }
-                append("Return ONLY the final text with no quotes, markdown, or explanation. If there is no intelligible speech, return an empty string.")
+                append("Return ONLY the final text with no quotes, labels, markdown, or explanation. If silent or unintelligible, return an empty string.")
             }
             val parts = JSONArray().apply {
                 put(JSONObject().put("text", prompt))
@@ -419,6 +425,28 @@ object SMBoardTranslateEngine {
                 .trim { it.isWhitespace() || it == '"' || it == '“' || it == '”' }
                 .takeIf { it.isNotBlank() }
         }.getOrNull()
+    }
+
+    private fun trimSilenceForUpload(samples: FloatArray): FloatArray {
+        if (samples.size <= RATE) return samples
+        val threshold = 0.008f
+        var start = 0
+        while (start < samples.size) {
+            val v = samples[start]
+            if ((if (v < 0f) -v else v) > threshold) break
+            start++
+        }
+        var end = samples.size - 1
+        while (end > start) {
+            val v = samples[end]
+            if ((if (v < 0f) -v else v) > threshold) break
+            end--
+        }
+        if (end <= start) return samples
+        val pad = RATE / 4
+        val s = (start - pad).coerceAtLeast(0)
+        val e = (end + pad).coerceAtMost(samples.size)
+        return if (e - s >= 4000 && e - s < samples.size) samples.copyOfRange(s, e) else samples
     }
 
     private fun encodeWav16k(samples: FloatArray): ByteArray {

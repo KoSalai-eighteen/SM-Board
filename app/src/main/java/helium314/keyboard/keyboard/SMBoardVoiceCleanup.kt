@@ -28,9 +28,7 @@ object SMBoardVoiceCleanup {
         "လုံး", "ခု", "ကြိမ်", "ခေါက်", "ခါ", "ထပ်", "လွှာ", "ခန်း", "စောင်", "အုပ်", "မျိုး", "စုံ", "တွဲ", "စီး"
     )
 
-    // Everyday English loanwords spoken in Burmese voice typing -> clean English spelling
     private val EN_LOANWORDS: List<Pair<String, String>> = listOf(
-        // Social & Media
         "ဗီဒီယိုကောလ်" to "video call", "ဗီဒီယိုကော" to "video call",
         "ဗီဒီယို" to "video", "ဗွီဒီယို" to "video",
         "ကွန်းမန့်" to "comment", "ကွန်မန့်" to "comment", "ကောမန့်" to "comment", "ကွမ့်မန့်" to "comment",
@@ -50,8 +48,6 @@ object SMBoardVoiceCleanup {
         "နိုတီ" to "noti", "နိုတီဖီကေးရှင်း" to "notification", "ရီပလိုင်း" to "reply", "ရီအက်" to "react",
         "စတစ်ကာ" to "sticker", "အီမိုဂျီ" to "emoji", "ဖိုတို" to "photo", "ကင်မရာ" to "camera",
         "အယ်လ်ဘမ်" to "album", "ပလေးလစ်" to "playlist", "မူဗီ" to "movie", "စီးရီး" to "series",
-
-        // Devices, Apps & Tech
         "အိုင်ဖုန်း" to "iPhone", "အိုင်ပက်" to "iPad", "အန်းဒရွိုက်" to "Android",
         "ဆမ်ဆောင်း" to "Samsung", "ရှောင်မီ" to "Xiaomi", "အော့ပို" to "Oppo", "ဗီဗို" to "Vivo",
         "ကွန်ပျူတာ" to "computer", "လက်တော့ပ်" to "laptop", "လက်တော့" to "laptop", "တက်ဘလက်" to "tablet",
@@ -66,8 +62,6 @@ object SMBoardVoiceCleanup {
         "ဝက်ဘ်ဆိုက်" to "website", "ဝက်ဆိုက်" to "website", "ဘရောက်ဇာ" to "browser", "ဖိုင်" to "file", "ဖိုဒါ" to "folder",
         "ဘက်ကပ်" to "backup", "ရီစတတ်" to "restart", "ကုဒ်" to "code", "ဘတ်ဂ်" to "bug", "အယ်ရာ" to "error",
         "ဂိမ်း" to "game", "ပလေယာ" to "player", "စကင်း" to "skin", "ရန့်ခ်" to "rank", "ဒိုင်းမွန်း" to "diamond",
-
-        // Work, Daily & Lifestyle
         "အိုတီ" to "OT", "အော့ဖ်ဒေး" to "off day", "ဒေးရှစ်" to "day shift", "နိုက်ရှစ်" to "night shift",
         "မီတင်" to "meeting", "အင်တာဗျူး" to "interview", "စီဗီ" to "CV", "ပရောဂျက်" to "project",
         "အော်ဒါ" to "order", "ဒီလီဗာရီ" to "delivery", "ဒီလီ" to "deli", "ပရိုမိုးရှင်း" to "promotion",
@@ -84,7 +78,7 @@ object SMBoardVoiceCleanup {
     private val EN_MAP = EN_LOANWORDS.toMap()
 
     private val QUESTION_ENDINGS = listOf(
-        "မလား", "ပြီလား", "သေးလား", "နိုင်လား", "ရလား", "ဟုတ်လား", "လား",
+        "မလား", "ပြီလား", "သေးလား", "နိုင်လား", "ရလား", "ဟုတ်လား", "ပဲလား", "လား",
         "ဘာလဲ", "ဘယ်လဲ", "ဘယ်မှာလဲ", "ဘယ်တော့လဲ", "ဘယ်လောက်လဲ", "ဘယ်သူလဲ", "ဘာဖြစ်လို့လဲ", "ဘာကြောင့်လဲ", "လဲ"
     )
 
@@ -108,7 +102,7 @@ object SMBoardVoiceCleanup {
     private val HALF_UNIT_REGEX = Regex("([၀-၉]+)($UNIT_PATTERN)")
 
     private const val CORE_TRIGGER =
-        "(?:အဲ့ဒါမဟုတ်ပါဘူး|အဲဒါမဟုတ်ပါဘူး|အဲ့ဒါမဟုတ်ဘူး|အဲဒါမဟုတ်ဘူး|မဟုတ်ပါဘူး|မဟုတ်သေးဘူး|မဟုတ်ဘူး|ဆောရီးပါ|ဆော်ရီးပါ|ဆောရီး|ဆော်ရီး|sorry|မှားပြောမိလို့|မှားသွားလို့|မှားလို့|ပြန်ပြောမယ်|ပြင်ပြောမယ်)"
+        "(?:အဲ့ဒါမဟုတ်ပါဘူး|အဲဒါမဟုတ်ပါဘူး|အဲ့ဒါမဟုတ်ဘူး|အဲဒါမဟုတ်ဘူး|အဲ့လိုမဟုတ်ဘူး|အဲလိုမဟုတ်ဘူး|မဟုတ်ပါဘူး|မဟုတ်သေးဘူး|မဟုတ်ဘူးဗျာ|မဟုတ်ဘူးဗျ|မဟုတ်ဘူးနော်|မဟုတ်ဘူးလေ|မဟုတ်ဘူး|ဆောရီးပါ|ဆော်ရီးပါ|ဆောရီးနော်|ဆောရီးဗျာ|ဆောရီး|ဆော်ရီး|sorry|မှားပြောမိလို့|မှားပြောမိတယ်|မှားပြောတယ်|မှားသွားလို့|မှားသွားတယ်|မှားလို့ပါ|မှားလို့|ပြန်ပြောမယ်|ပြင်ပြောမယ်|ပြန်ပြင်မယ်)"
     private val TRIGGER_REGEX = Regex(
         "($CORE_TRIGGER(?:[\\s,၊။\\-]*$CORE_TRIGGER)*)[\\s,၊။\\-]*",
         RegexOption.IGNORE_CASE
@@ -120,6 +114,11 @@ object SMBoardVoiceCleanup {
         "နေ့မှာ", "နေ့", "လမှာ", "ပိုင်း", "ဘက်မှာ", "ဘက်ကို",
         "မှာ", "ကို", "နဲ့", "နှင့်", "တွင်", "ထဲမှာ", "ပေါ်မှာ", "အောက်မှာ", "ကနေ", "အထိ"
     )
+
+    // Burmese spacing normalization patterns
+    private val MY_TO_EN_REGEX = Regex("([\u1000-\u103F\u1040-\u1049\u104C-\u109F])([A-Za-z0-9])")
+    private val EN_TO_MY_REGEX = Regex("([A-Za-z0-9])([\u1000-\u103F\u1040-\u1049\u104C-\u109F])")
+    private val MY_GAP_REGEX = Regex("([\u1000-\u103F\u104C-\u109F])[ \\t]+([\u1000-\u103F\u104C-\u109F])")
 
     fun toMyanmarDigits(num: Long): String {
         val s = num.toString()
@@ -196,6 +195,21 @@ object SMBoardVoiceCleanup {
         }
     }
 
+    fun fixBurmeseSpacing(input: String): String {
+        var text = input.trim()
+        if (text.isEmpty()) return text
+        text = MY_TO_EN_REGEX.replace(text, "$1 $2")
+        text = EN_TO_MY_REGEX.replace(text, "$1 $2")
+        for (i in 0 until 4) {
+            val next = MY_GAP_REGEX.replace(text, "$1$2")
+            if (next == text) break
+            text = next
+        }
+        text = text.replace(Regex("[ \\t]+([၊။?!.,])"), "$1")
+        text = text.replace(Regex("[ \\t]{2,}"), " ").trim()
+        return text
+    }
+
     fun applyAutoPunctuation(input: String): String {
         val t = input.trim()
         if (t.length < 4) return t
@@ -216,10 +230,8 @@ object SMBoardVoiceCleanup {
         var text = input.trim()
         if (text.isEmpty()) return text
 
-        // 1. Convert spoken English loanwords to clean English (e.g. ဗီဒီယို -> video, ကွန်းမန့် -> comment)
         text = applyEnglishLoanwords(text)
 
-        // 2. Compound spoken numbers + unit (e.g. နှစ်ဆယ့်ငါးခု -> ၂၅ ခု, ဆယ့်နှစ်နာရီ -> ၁၂ နာရီ)
         text = COMPOUND_UNIT_REGEX.replace(text) { m ->
             val rawNum = m.groupValues[1]
             val unit = m.groupValues[2]
@@ -227,7 +239,6 @@ object SMBoardVoiceCleanup {
             if (parsed != null) " ${toMyanmarDigits(parsed)} $unit " else m.value
         }
 
-        // 3. Single spoken digits + unit (e.g. ငါးနာရီ -> ၅ နာရီ, ခြောက်နာရီ -> ၆ နာရီ)
         text = SINGLE_UNIT_REGEX.replace(text) { m ->
             val dWord = m.groupValues[1]
             val unit = m.groupValues[2]
@@ -235,7 +246,6 @@ object SMBoardVoiceCleanup {
             if (parsed != null) " ${toMyanmarDigits(parsed.toLong())} $unit " else m.value
         }
 
-        // 4. Standalone compound numbers (e.g. နှစ်ထောင့်ငါးရာ -> ၂၅၀၀, ငါးသောင်း -> ၅၀၀၀၀)
         text = COMPOUND_REGEX.replace(text) { m ->
             val raw = m.value
             if (raw == "ဆယ်" || raw == "ရာ" || raw == "ထောင်" || raw == "သောင်း" || raw == "သိန်း") {
@@ -246,7 +256,6 @@ object SMBoardVoiceCleanup {
             }
         }
 
-        // 5. Clean spacing around digits, English words & punctuation
         text = HALF_UNIT_REGEX.replace(text) { m -> "${m.groupValues[1]} ${m.groupValues[2]}" }
         text = text.replace(Regex("\\s+([၊။?!.,])"), "$1")
         text = text.replace(Regex("\\s{2,}"), " ").trim()
@@ -324,6 +333,19 @@ object SMBoardVoiceCleanup {
         return ""
     }
 
+    fun cleanAfterGemini(ctx: Context, geminiText: String): String {
+        val p = ctx.prefs()
+        val basicOn = p.getBoolean(Settings.PREF_VOICE_CLEANUP, Defaults.PREF_VOICE_CLEANUP)
+        val smartOn = p.getBoolean(Settings.PREF_VOICE_SMART_CLEANUP, Defaults.PREF_VOICE_SMART_CLEANUP)
+        var out = geminiText.trim()
+        if (out.isEmpty()) return out
+        if (basicOn) out = applyBasicCleanup(out)
+        if (smartOn) out = applySmartCleanup(out)
+        out = fixBurmeseSpacing(out)
+        if (basicOn) out = applyAutoPunctuation(out)
+        return out
+    }
+
     fun cleanTextOffline(ctx: Context, rawText: String): String {
         val p = ctx.prefs()
         val basicOn = p.getBoolean(Settings.PREF_VOICE_CLEANUP, Defaults.PREF_VOICE_CLEANUP)
@@ -332,6 +354,7 @@ object SMBoardVoiceCleanup {
         if (out.isEmpty()) return out
         if (basicOn) out = applyBasicCleanup(out)
         if (smartOn) out = applySmartCleanup(out)
+        out = fixBurmeseSpacing(out)
         if (basicOn) out = applyAutoPunctuation(out)
         return out
     }
@@ -344,6 +367,7 @@ object SMBoardVoiceCleanup {
         if (out.isEmpty()) return out
         if (basicOn) out = applyBasicCleanup(out)
         if (smartOn) out = applySmartCleanup(out)
+        out = fixBurmeseSpacing(out)
         if (basicOn) out = applyAutoPunctuation(out)
 
         if (smartOn) {
@@ -352,7 +376,7 @@ object SMBoardVoiceCleanup {
             val model = p.getString(Settings.PREF_TRANS_GEMINI_MODEL, Defaults.PREF_TRANS_GEMINI_MODEL) ?: Defaults.PREF_TRANS_GEMINI_MODEL
             if (eng == SMBoardTranslateEngine.ENGINE_GEMINI && key.isNotEmpty() && rawText.length >= 10) {
                 val aiOut = tryGeminiCleanup(key, model, rawText)
-                if (!aiOut.isNullOrBlank()) return aiOut.trim()
+                if (!aiOut.isNullOrBlank()) return cleanAfterGemini(ctx, aiOut)
             }
         }
         return out
@@ -370,10 +394,11 @@ object SMBoardVoiceCleanup {
             }
             val prompt =
                 "Clean up this Burmese voice dictation text. " +
-                "1) Convert spoken Burmese numbers/times to Burmese digits (e.g. ငါးနာရီ -> ၅ နာရီ, နှစ်ဆယ့်ငါးခု -> ၂၅ ခု). " +
-                "2) Convert spoken English loanwords written phonetically in Burmese to natural English spelling with clean spacing (e.g. ဒီဗီဒီယိုလေး ကွန်းမန့် နှစ်ဆယ့်ငါးခု ရပြီ -> ဒီ video လေး comment ၂၅ ခု ရပြီ။). " +
-                "3) If the speaker corrected themselves (e.g. မဟုတ်ဘူး, ဆောရီး, မှားလို့), remove the mistaken part and keep only the intended meaning. " +
-                "4) Add natural Burmese punctuation (။ or ?) where appropriate. Return ONLY the cleaned text, no quotes or explanation.\n\nText: $rawText"
+                "1) Do NOT insert spaces between Burmese words. Keep single spaces around English words and digits. " +
+                "2) Convert spoken Burmese numbers/times to Burmese digits (e.g. ငါးနာရီ -> ၅ နာရီ, နှစ်ဆယ့်ငါးခု -> ၂၅ ခု). " +
+                "3) Convert spoken English loanwords to natural English spelling. " +
+                "4) If the speaker corrected themselves (e.g. မဟုတ်ဘူး, ဆောရီး, မှားလို့), remove the mistaken part and trigger word, keeping only the intended meaning. " +
+                "5) Add natural Burmese punctuation (။ or ?). Return ONLY the cleaned text.\n\nText: $rawText"
             val body = JSONObject().apply {
                 put("contents", JSONArray().put(JSONObject().apply {
                     put("parts", JSONArray().put(JSONObject().put("text", prompt)))
