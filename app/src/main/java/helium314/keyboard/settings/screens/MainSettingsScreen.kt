@@ -1,500 +1,922 @@
-    // SPDX-License-Identifier: GPL-3.0-only
-    package helium314.keyboard.settings.screens
+// SPDX-License-Identifier: GPL-3.0-only
+package helium314.keyboard.settings.screens
 
-    import android.Manifest
-    import android.content.Context
-    import android.content.Intent
-    import android.content.SharedPreferences
-    import android.content.pm.PackageManager
-    import android.net.Uri
-    import android.os.Build
-    import android.view.inputmethod.InputMethodManager
-    import androidx.compose.animation.AnimatedVisibility
-    import androidx.compose.foundation.BorderStroke
-    import androidx.compose.foundation.background
-    import androidx.compose.foundation.clickable
-    import androidx.compose.foundation.isSystemInDarkTheme
-    import androidx.compose.foundation.layout.Arrangement
-    import androidx.compose.foundation.layout.Box
-    import androidx.compose.foundation.layout.Column
-    import androidx.compose.foundation.layout.Row
-    import androidx.compose.foundation.layout.Spacer
-    import androidx.compose.foundation.layout.WindowInsets
-    import androidx.compose.foundation.layout.fillMaxSize
-    import androidx.compose.foundation.layout.fillMaxWidth
-    import androidx.compose.foundation.layout.height
-    import androidx.compose.foundation.layout.imePadding
-    import androidx.compose.foundation.layout.padding
-    import androidx.compose.foundation.layout.safeDrawing
-    import androidx.compose.foundation.layout.size
-    import androidx.compose.foundation.layout.width
-    import androidx.compose.foundation.layout.windowInsetsPadding
-    import androidx.compose.foundation.rememberScrollState
-    import androidx.compose.foundation.shape.CircleShape
-    import androidx.compose.foundation.shape.RoundedCornerShape
-    import androidx.compose.foundation.text.BasicTextField
-    import androidx.compose.foundation.verticalScroll
-    import androidx.compose.material3.ExperimentalMaterial3Api
-    import androidx.compose.material3.Icon
-    import androidx.compose.material3.ModalBottomSheet
-    import androidx.compose.material3.Surface
-    import androidx.compose.material3.Text
-    import androidx.compose.runtime.Composable
-    import androidx.compose.runtime.DisposableEffect
-    import androidx.compose.runtime.getValue
-    import androidx.compose.runtime.mutableFloatStateOf
-    import androidx.compose.runtime.mutableIntStateOf
-    import androidx.compose.runtime.mutableStateOf
-    import androidx.compose.runtime.remember
-    import androidx.compose.runtime.setValue
-    import androidx.compose.ui.Alignment
-    import androidx.compose.ui.Modifier
-    import androidx.compose.ui.draw.clip
-    import androidx.compose.ui.focus.onFocusChanged
-    import androidx.compose.ui.graphics.Brush
-    import androidx.compose.ui.graphics.Color
-    import androidx.compose.ui.graphics.SolidColor
-    import androidx.compose.ui.platform.LocalContext
-    import androidx.compose.ui.res.painterResource
-    import androidx.compose.ui.text.TextStyle
-    import androidx.compose.ui.text.font.FontWeight
-    import androidx.compose.ui.text.style.TextAlign
-    import androidx.compose.ui.tooling.preview.Preview
-    import androidx.compose.ui.unit.dp
-    import androidx.compose.ui.unit.sp
-    import androidx.core.content.ContextCompat
-    import androidx.core.content.edit
-    import androidx.lifecycle.Lifecycle
-    import androidx.lifecycle.LifecycleEventObserver
-    import androidx.lifecycle.LifecycleOwner
-    import helium314.keyboard.keyboard.KeyboardActionListener
-    import helium314.keyboard.keyboard.KeyboardSwitcher
-    import helium314.keyboard.keyboard.KeyboardTheme
-import helium314.keyboard.keyboard.SMBoardGestureHelper
-import helium314.keyboard.keyboard.SMBoardMotionHelper
-import helium314.keyboard.latin.SMBoardFeedbackHelper
-    import helium314.keyboard.keyboard.VoicePermissionActivity
-    import helium314.keyboard.latin.BuildConfig
-    import helium314.keyboard.latin.R
-    import helium314.keyboard.latin.settings.Defaults
-    import helium314.keyboard.latin.settings.Settings
-    import helium314.keyboard.latin.settings.createPrefKeyForBooleanSettings
-    import helium314.keyboard.latin.utils.JniUtils
-    import helium314.keyboard.latin.utils.SubtypeLocaleUtils.displayName
-    import helium314.keyboard.latin.utils.SubtypeSettings
-    import helium314.keyboard.latin.utils.Theme
-    import helium314.keyboard.latin.utils.UncachedInputMethodManagerUtils
-    import helium314.keyboard.latin.utils.prefs
-    import helium314.keyboard.latin.utils.previewDark
-    import helium314.keyboard.settings.initPreview
+import android.content.Context
+import android.content.Intent
+import android.content.SharedPreferences
+import android.view.inputmethod.InputMethodManager
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
+import helium314.keyboard.latin.BuildConfig
+import helium314.keyboard.latin.settings.Defaults
+import helium314.keyboard.latin.settings.Settings
+import helium314.keyboard.latin.utils.SubtypeLocaleUtils.displayName
+import helium314.keyboard.latin.utils.SubtypeSettings
+import helium314.keyboard.latin.utils.Theme
+import helium314.keyboard.latin.utils.UncachedInputMethodManagerUtils
+import helium314.keyboard.latin.utils.prefs
+import helium314.keyboard.settings.SettingsActivity
+import helium314.keyboard.settings.initPreview
+import kotlinx.coroutines.delay
 
-    @OptIn(ExperimentalMaterial3Api::class)
-    @Composable
-    fun MainSettingsScreen(
-        onClickAbout: () -> Unit,
-        onClickTextCorrection: () -> Unit,
-        onClickPreferences: () -> Unit,
-        onClickToolbar: () -> Unit,
-        onClickGestureTyping: () -> Unit,
-        onClickDataGathering: () -> Unit,
-        onClickAdvanced: () -> Unit,
-        onClickAppearance: () -> Unit,
-        onClickLanguage: () -> Unit,
-        onClickLayouts: () -> Unit,
-        onClickDictionaries: () -> Unit,
-        onClickVibrationSound: () -> Unit = {},
-        onClickBack: () -> Unit = {},
-        onClickTranslate: () -> Unit = {},
-    ) {
-        val ctx = LocalContext.current
-        val prefs = remember(ctx) { ctx.prefs() }
-        val dark = isSystemInDarkTheme()
-        val p = remember(dark) { iosPalette(dark) }
+private data class SettingsRowModel(
+    val glyph: SMBoardGlyph,
+    val gradStart: Color,
+    val gradEnd: Color,
+    val title: String,
+    val subtitle: String,
+    val badge: String? = null,
+    val searchKeywords: String = "",
+    val onClick: () -> Unit,
+)
 
-        var prefTick by remember { mutableIntStateOf(0) }
-        var resumeTick by remember { mutableIntStateOf(0) }
-        var testText by remember { mutableStateOf("") }
-        var activeSheet by remember { mutableStateOf<String?>(null) }
+private data class SettingsSectionModel(
+    val header: String,
+    val rows: List<SettingsRowModel>,
+)
 
-        DisposableEffect(ctx, prefs) {
-            val owner = ctx as? LifecycleOwner
-            val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) resumeTick++ }
-            owner?.lifecycle?.addObserver(obs)
-            val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> prefTick++ }
-            prefs.registerOnSharedPreferenceChangeListener(listener)
-            onDispose {
-                owner?.lifecycle?.removeObserver(obs)
-                prefs.unregisterOnSharedPreferenceChangeListener(listener)
+private fun formatLanguageLabel(raw: String, compact: Boolean): String {
+    val t = raw.trim()
+    if (t.contains("Burmese", ignoreCase = true) || t.contains("Myanmar", ignoreCase = true) || t.contains("မြန်မာ")) {
+        return "မြန်မာ"
+    }
+    if (compact && t.startsWith("English", ignoreCase = true)) {
+        return "English"
+    }
+    return t
+}
+
+private fun formatThemeName(themeId: String): String {
+    val lower = themeId.lowercase()
+    return when {
+        lower.contains("ios27") || lower.contains("ios_27") -> "iOS 27 Glass"
+        lower.contains("liquid") -> "Liquid Clear"
+        lower.contains("xmas") || lower.contains("crimson") || lower.contains("snow") -> "Festive Glass"
+        lower.contains("obsidian") -> "Obsidian Glass"
+        lower.contains("emerald") -> "Emerald Glass"
+        lower.contains("holo") -> "Classic"
+        else -> themeId.replace('_', ' ').split(' ').filter { it.isNotBlank() }
+            .joinToString(" ") { part -> part.replaceFirstChar { it.uppercase() } }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MainSettingsScreen(
+    onClickAbout: () -> Unit,
+    onClickTextCorrection: () -> Unit,
+    onClickPreferences: () -> Unit,
+    onClickToolbar: () -> Unit,
+    onClickGestureTyping: () -> Unit,
+    onClickDataGathering: () -> Unit,
+    onClickAdvanced: () -> Unit,
+    onClickAppearance: () -> Unit,
+    onClickLanguage: () -> Unit,
+    onClickLayouts: () -> Unit,
+    onClickDictionaries: () -> Unit,
+    onClickVibrationSound: () -> Unit = {},
+    onClickBack: () -> Unit = {},
+    onClickTranslate: () -> Unit = {},
+) {
+    val ctx = LocalContext.current
+    val prefs = remember(ctx) { ctx.prefs() }
+    val colors = rememberSMBoardColors()
+
+    var prefTick by remember { mutableIntStateOf(0) }
+    var resumeTick by remember { mutableIntStateOf(0) }
+    val focusTick by SettingsActivity.windowFocusTick.collectAsState()
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var testText by rememberSaveable { mutableStateOf("") }
+    var activeSheet by remember { mutableStateOf<String?>(null) }
+    val tryFocusRequester = remember { FocusRequester() }
+
+    DisposableEffect(ctx, prefs) {
+        val owner = ctx as? LifecycleOwner
+        val obs = LifecycleEventObserver { _, e ->
+            if (e == Lifecycle.Event.ON_RESUME) resumeTick++
+        }
+        owner?.lifecycle?.addObserver(obs)
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> prefTick++ }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose {
+            owner?.lifecycle?.removeObserver(obs)
+            prefs.unregisterOnSharedPreferenceChangeListener(listener)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (SMBoardUiBridge.requestFocusTryBar) {
+            SMBoardUiBridge.requestFocusTryBar = false
+            delay(160)
+            runCatching { tryFocusRequester.requestFocus() }
+        }
+    }
+
+    val imm = remember(ctx) {
+        runCatching { ctx.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager }.getOrNull()
+    }
+    val isEnabled = remember(resumeTick, focusTick) {
+        imm?.let { runCatching { UncachedInputMethodManagerUtils.isThisImeEnabled(ctx, it) }.getOrDefault(true) } ?: true
+    }
+    val isCurrent = remember(resumeTick, focusTick) {
+        imm?.let { runCatching { UncachedInputMethodManagerUtils.isThisImeCurrent(ctx, it) }.getOrDefault(true) } ?: true
+    }
+    val isDefaultActive = isEnabled && isCurrent
+
+    val enabledSubtypes = remember(resumeTick, focusTick, prefTick) {
+        runCatching { SubtypeSettings.getEnabledSubtypes(true).map { it.displayName() } }.getOrDefault(emptyList())
+    }
+    val rowLangSubtitle = remember(enabledSubtypes) {
+        if (enabledSubtypes.isEmpty()) {
+            "English (US) · မြန်မာ"
+        } else {
+            enabledSubtypes.map { formatLanguageLabel(it, compact = false) }.distinct().take(3).joinToString(" · ")
+        }
+    }
+    val statusLangSummary = remember(enabledSubtypes) {
+        if (enabledSubtypes.isEmpty()) {
+            "English + မြန်မာ"
+        } else {
+            enabledSubtypes.map { formatLanguageLabel(it, compact = true) }.distinct().take(3).joinToString(" + ")
+        }
+    }
+
+    val appearanceSubtitle = remember(prefTick, colors.isDark) {
+        val dayNight = prefs.getBoolean(Settings.PREF_THEME_DAY_NIGHT, Defaults.PREF_THEME_DAY_NIGHT)
+        val themeId = if (dayNight && colors.isDark) {
+            prefs.getString(Settings.PREF_THEME_COLORS_NIGHT, Defaults.PREF_THEME_COLORS_NIGHT) ?: Defaults.PREF_THEME_COLORS_NIGHT
+        } else {
+            prefs.getString(Settings.PREF_THEME_COLORS, Defaults.PREF_THEME_COLORS) ?: Defaults.PREF_THEME_COLORS
+        }
+        "${formatThemeName(themeId)} · iPhone Layout"
+    }
+
+    val voiceSubtitle = remember(prefTick) {
+        val transEngine = prefs.getString(Settings.PREF_TRANS_ENGINE, Defaults.PREF_TRANS_ENGINE) ?: Defaults.PREF_TRANS_ENGINE
+        val hasGeminiKey = !prefs.getString(Settings.PREF_TRANS_GEMINI_KEY, Defaults.PREF_TRANS_GEMINI_KEY).isNullOrBlank()
+        if (transEngine == "gemini" && hasGeminiKey) {
+            "Gemini Voice · 18 Languages"
+        } else {
+            "Offline Voice · 18 Languages"
+        }
+    }
+
+    val sections = remember(rowLangSubtitle, appearanceSubtitle, voiceSubtitle) {
+        listOf(
+            SettingsSectionModel(
+                header = "GENERAL",
+                rows = listOf(
+                    SettingsRowModel(
+                        glyph = SMBoardGlyph.GLOBE,
+                        gradStart = Color(0xFF0A84FF),
+                        gradEnd = Color(0xFF005CE6),
+                        title = "Keyboards & Languages",
+                        subtitle = rowLangSubtitle,
+                        searchKeywords = "language burmese myanmar english subtype",
+                        onClick = onClickLanguage,
+                    ),
+                    SettingsRowModel(
+                        glyph = SMBoardGlyph.PALETTE,
+                        gradStart = Color(0xFFBF5AF2),
+                        gradEnd = Color(0xFFFF375F),
+                        title = "Appearance",
+                        subtitle = appearanceSubtitle,
+                        searchKeywords = "theme dark light glass color icon",
+                        onClick = onClickAppearance,
+                    ),
+                ),
+            ),
+            SettingsSectionModel(
+                header = "TYPING",
+                rows = listOf(
+                    SettingsRowModel(
+                        glyph = SMBoardGlyph.SLIDERS,
+                        gradStart = Color(0xFF30D158),
+                        gradEnd = Color(0xFF16A34A),
+                        title = "Typing & Suggestions",
+                        subtitle = "Myanglish Shortcuts · Space Convert",
+                        searchKeywords = "suggestions cleanup voice shift spacebar taptic",
+                        onClick = onClickPreferences,
+                    ),
+                    SettingsRowModel(
+                        glyph = SMBoardGlyph.SQUIGGLE,
+                        gradStart = Color(0xFF5E5CE6),
+                        gradEnd = Color(0xFF4040C8),
+                        title = "Gesture Typing",
+                        subtitle = "English · မြန်မာ · Myanglish",
+                        searchKeywords = "swipe glide trackpad cursor spacebar",
+                        onClick = onClickGestureTyping,
+                    ),
+                    SettingsRowModel(
+                        glyph = SMBoardGlyph.TEXT_CHECK,
+                        gradStart = Color(0xFFFF9F0A),
+                        gradEnd = Color(0xFFFF7800),
+                        title = "Text Correction & Layouts",
+                        subtitle = "Auto-Capitalization · Layouts",
+                        searchKeywords = "dictionary spellcheck secondary numpad symbols",
+                        onClick = { activeSheet = "correction" },
+                    ),
+                ),
+            ),
+            SettingsSectionModel(
+                header = "INTELLIGENCE",
+                rows = listOf(
+                    SettingsRowModel(
+                        glyph = SMBoardGlyph.MIC_SPARKLE,
+                        gradStart = Color(0xFFFF375F),
+                        gradEnd = Color(0xFFD6005A),
+                        title = "Voice & Translate AI",
+                        subtitle = voiceSubtitle,
+                        badge = "Cloud AI",
+                        searchKeywords = "gemini api key translate thai english tts speech",
+                        onClick = onClickTranslate,
+                    ),
+                ),
+            ),
+            SettingsSectionModel(
+                header = "MORE",
+                rows = listOf(
+                    SettingsRowModel(
+                        glyph = SMBoardGlyph.CODE,
+                        gradStart = Color(0xFF32ADE6),
+                        gradEnd = Color(0xFF008CD2),
+                        title = "Advanced Customization",
+                        subtitle = "Toolbar · Sound & Haptics",
+                        searchKeywords = "vibration backup restore icons advanced",
+                        onClick = { activeSheet = "advanced" },
+                    ),
+                    SettingsRowModel(
+                        glyph = SMBoardGlyph.INFO,
+                        gradStart = Color(0xFF8E8E93),
+                        gradEnd = Color(0xFF636366),
+                        title = "About",
+                        subtitle = "Version ${BuildConfig.VERSION_NAME} · Privacy · Offline",
+                        searchKeywords = "version info license privacy offline",
+                        onClick = onClickAbout,
+                    ),
+                ),
+            ),
+        )
+    }
+
+    val trimmedQuery = searchQuery.trim()
+    val filteredSections = remember(sections, trimmedQuery) {
+        if (trimmedQuery.isEmpty()) {
+            sections
+        } else {
+            sections.mapNotNull { sec ->
+                val matched = sec.rows.filter { row ->
+                    row.title.contains(trimmedQuery, ignoreCase = true) ||
+                        row.subtitle.contains(trimmedQuery, ignoreCase = true) ||
+                        row.searchKeywords.contains(trimmedQuery, ignoreCase = true) ||
+                        sec.header.contains(trimmedQuery, ignoreCase = true)
+                }
+                if (matched.isEmpty()) null else sec.copy(rows = matched)
             }
         }
+    }
 
-        val imm = remember(ctx) {
-            runCatching { ctx.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager }.getOrNull()
+    val onActivateDefaultKeyboard: () -> Unit = {
+        if (!isEnabled) {
+            runCatching {
+                ctx.startActivity(Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS))
+            }
+        } else {
+            runCatching { imm?.showInputMethodPicker() }
         }
-        val isEnabled = remember(resumeTick) {
-            imm?.let { runCatching { UncachedInputMethodManagerUtils.isThisImeEnabled(ctx, it) }.getOrDefault(true) } ?: true
-        }
-        val isCurrent = remember(resumeTick) {
-            imm?.let { runCatching { UncachedInputMethodManagerUtils.isThisImeCurrent(ctx, it) }.getOrDefault(true) } ?: true
-        }
-        val langSummary = remember(resumeTick, prefTick) {
-            runCatching { SubtypeSettings.getEnabledSubtypes(true).joinToString(" · ") { it.displayName() } }.getOrDefault("")
-        }
-        val transEngine = remember(prefTick) {
-            prefs.getString(Settings.PREF_TRANS_ENGINE, Defaults.PREF_TRANS_ENGINE) ?: Defaults.PREF_TRANS_ENGINE
-        }
-        val hasGeminiKey = remember(prefTick) {
-            !prefs.getString(Settings.PREF_TRANS_GEMINI_KEY, Defaults.PREF_TRANS_GEMINI_KEY).isNullOrBlank()
-        }
+    }
 
-        Box(
+    SMBoardAmbientBackground(colors = colors) {
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Brush.verticalGradient(listOf(p.bgTop, p.bgMid, p.bgBot)))
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .imePadding(),
+                .windowInsetsPadding(WindowInsets.safeDrawing),
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp),
+            // Scrollable content area (weight 1f keeps sticky Try Bar from overlapping bottom card)
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = SMBoardDimens.screenHorizontal),
+            ) {
+                Spacer(Modifier.height(14.dp))
+
+                // 1. Large Title + Glass Close Button (32dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    // Minimalist iOS Large Title Header
-                    Row(
+                    Text(
+                        text = "Settings",
+                        color = colors.title,
+                        fontSize = 34.sp,
+                        lineHeight = 40.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.6).sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    val closeInteraction = remember { MutableInteractionSource() }
+                    val closePressed by closeInteraction.collectIsPressedAsState()
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 18.dp, bottom = 18.dp, start = 4.dp, end = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                            .size(48.dp)
+                            .clickable(
+                                interactionSource = closeInteraction,
+                                indication = null,
+                                onClick = onClickBack,
+                            ),
+                        contentAlignment = Alignment.CenterEnd,
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Settings",
-                                color = p.title,
-                                fontSize = 32.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = (-0.6).sp,
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = "SM-Board · v${BuildConfig.VERSION_NAME}",
-                                color = p.subtitle,
-                                fontSize = 13.sp,
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(if (closePressed) colors.pressHighlight else colors.closeBtnBg)
+                                .then(
+                                    if (colors.cardBorder != Color.Transparent) {
+                                        Modifier.border(0.5.dp, colors.cardBorder, CircleShape)
+                                    } else Modifier
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            SMBoardGlyphIcon(
+                                glyph = SMBoardGlyph.CLOSE,
+                                tint = colors.subtitle,
+                                size = 14.dp,
                             )
                         }
-                        Surface(
-                            shape = CircleShape,
-                            color = p.card,
-                            border = BorderStroke(0.75.dp, p.cardBorder),
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+
+                // 2. Frosted Pill Search Bar (38dp min height)
+                SettingsSearchBar(
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    colors = colors,
+                )
+
+                Spacer(Modifier.height(14.dp))
+
+                // 3. Dynamic Status Card (hidden only while searching with non-empty query)
+                if (trimmedQuery.isEmpty()) {
+                    StatusCard(
+                        isDefaultActive = isDefaultActive,
+                        langSummary = statusLangSummary,
+                        colors = colors,
+                        onClickNotDefault = onActivateDefaultKeyboard,
+                    )
+                    Spacer(Modifier.height(SMBoardDimens.sectionSpacing))
+                }
+
+                // 4. Sections & Rows
+                if (filteredSections.isEmpty()) {
+                    SMBoardCardContainer(colors = colors) {
+                        Column(
                             modifier = Modifier
-                                .size(34.dp)
-                                .clickable(onClick = onClickBack),
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_close_rounded),
-                                    contentDescription = "Close",
-                                    tint = p.subtitle,
-                                    modifier = Modifier.size(18.dp),
+                            Text(
+                                text = "No matching settings",
+                                color = colors.title,
+                                fontSize = 16.sp,
+                                lineHeight = 22.sp,
+                                fontWeight = FontWeight.Medium,
+                                textAlign = TextAlign.Center,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "Try a different keyword or clear search",
+                                color = colors.subtitle,
+                                fontSize = 13.sp,
+                                lineHeight = 19.sp,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    }
+                } else {
+                    filteredSections.forEachIndexed { sIndex, section ->
+                        SectionCard(
+                            title = section.header,
+                            colors = colors,
+                        ) {
+                            section.rows.forEachIndexed { rIndex, row ->
+                                SettingsRow(
+                                    glyph = row.glyph,
+                                    gradientStart = row.gradStart,
+                                    gradientEnd = row.gradEnd,
+                                    title = row.title,
+                                    subtitle = row.subtitle,
+                                    badgeText = row.badge,
+                                    colors = colors,
+                                    onClick = row.onClick,
+                                    showDivider = rIndex < section.rows.lastIndex,
                                 )
                             }
                         }
-                    }
-
-                    // Setup Banner (only shown if SM-Board is not enabled or selected)
-                    AnimatedVisibility(visible = !isEnabled || !isCurrent) {
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 16.dp),
-                            shape = RoundedCornerShape(20.dp),
-                            color = p.accent.copy(alpha = if (dark) 0.22f else 0.11f),
-                            border = BorderStroke(1.dp, p.accent.copy(alpha = 0.35f)),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = if (!isEnabled) "Enable SM-Board" else "Select SM-Board",
-                                        color = p.title,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    Text(
-                                        text = if (!isEnabled) "ဖုန်း Settings မှာ ကီးဘုတ်ကို ဖွင့်ပေးပါ" else "လက်ရှိကီးဘုတ်အဖြစ် ရွေးပေးပါ",
-                                        color = p.subtitle,
-                                        fontSize = 12.sp,
-                                    )
-                                }
-                                Spacer(Modifier.width(10.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(p.accent)
-                                        .clickable {
-                                            if (!isEnabled) {
-                                                runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS)) }
-                                            } else {
-                                                runCatching { imm?.showInputMethodPicker() }
-                                            }
-                                        }
-                                        .padding(horizontal = 15.dp, vertical = 8.dp),
-                                ) {
-                                    Text(
-                                        text = if (!isEnabled) "ဖွင့်မည်" else "ရွေးမည်",
-                                        color = Color.White,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                }
-                            }
+                        if (sIndex < filteredSections.lastIndex) {
+                            Spacer(Modifier.height(SMBoardDimens.sectionSpacing))
                         }
                     }
-
-                    // Single Clean Minimalist Settings Card
-                    IosFrostedCard(p = p) {
-                        IosNavRow(
-                            Color(0xFF007AFF),
-                            R.drawable.ic_settings_languages,
-                            "Keyboards & languages",
-                            langSummary.ifEmpty { "မြန်မာ · Myanglish · English" },
-                            onClickLanguage,
-                            p,
-                        )
-                        IosInsetDivider(p)
-                        IosNavRow(
-                            Color(0xFFAF52DE),
-                            R.drawable.ic_settings_appearance,
-                            "Appearance",
-                            "iOS 27 Glass · iPhone Layout · Themes",
-                            onClickAppearance,
-                            p,
-                        )
-                        IosInsetDivider(p)
-                        IosNavRow(
-                            Color(0xFF34C759),
-                            R.drawable.ic_settings_preferences,
-                            "Typing & suggestions",
-                            "Myanglish Shortcuts · Space-convert · 4-row",
-                            onClickPreferences,
-                            p,
-                        )
-                        IosInsetDivider(p)
-                        IosNavRow(
-                            Color(0xFFFF2D55),
-                            R.drawable.ic_sm_tb_translate,
-                            "Voice & Translate AI",
-                            if (transEngine == "gemini" && hasGeminiKey)
-                                "Gemini Audio Voice ✦ · 18-Lang Translate"
-                            else
-                                "Voice AI · Gemini API Key · 18-Lang Translate",
-                            onClickTranslate,
-                            p,
-                        )
-                        IosInsetDivider(p)
-                        IosNavRow(
-                            Color(0xFF5856D6),
-                            R.drawable.ic_settings_gesture,
-                            "Gesture Typing",
-                            "လက်ဆွဲစာရိုက်စနစ် (EN · MY · Myanglish)",
-                            onClickGestureTyping,
-                            p,
-                        )
-                        IosInsetDivider(p)
-                        IosNavRow(
-                            Color(0xFFFF9500),
-                            R.drawable.ic_settings_correction,
-                            "Text Correction & Layouts",
-                            "Auto-cap · Secondary layouts · Dictionary",
-                            { activeSheet = "correction" },
-                            p,
-                        )
-                        IosInsetDivider(p)
-                        IosNavRow(
-                            Color(0xFF30B0C7),
-                            R.drawable.ic_settings_toolbar,
-                            "Advanced Customization",
-                            "Toolbar icons · Sound & vibration · Backup",
-                            { activeSheet = "advanced" },
-                            p,
-                        )
-                        IosInsetDivider(p)
-                        IosNavRow(
-                            Color(0xFF8E8E93),
-                            R.drawable.ic_settings_about,
-                            "About",
-                            "SM-Board v${BuildConfig.VERSION_NAME} · 100% Offline & Private",
-                            onClickAbout,
-                            p,
-                        )
-                    }
-
-                    Spacer(Modifier.height(24.dp))
                 }
 
-                // Pinned Floating Keyboard Test Bar (just like clean iOS keyboard apps)
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 12.dp),
-                    shape = RoundedCornerShape(24.dp),
-                    color = p.card,
-                    border = BorderStroke(0.8.dp, p.cardBorder),
-                    shadowElevation = if (dark) 0.dp else 4.dp,
+                // Extra bottom breathing room above sticky Try Bar
+                Spacer(Modifier.height(20.dp))
+            }
+
+            // 5. Sticky Glass Pill Try Bar
+            StickyTryBar(
+                text = testText,
+                onTextChange = { testText = it },
+                focusRequester = tryFocusRequester,
+                colors = colors,
+                onFocusGained = { resumeTick++ },
+            )
+        }
+    }
+
+    // Existing Bottom Sheet: Text Correction & Layouts
+    if (activeSheet == "correction") {
+        ModalBottomSheet(
+            onDismissRequest = { activeSheet = null },
+            containerColor = colors.sheetBg,
+            contentColor = colors.title,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 28.dp),
+            ) {
+                Text(
+                    text = "Text Correction & Layouts",
+                    color = colors.title,
+                    fontSize = 20.sp,
+                    lineHeight = 26.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(start = 6.dp, bottom = 14.dp),
+                )
+                SectionCard(title = null, colors = colors) {
+                    SettingsRow(
+                        glyph = SMBoardGlyph.TEXT_CHECK,
+                        gradientStart = Color(0xFF30D158),
+                        gradEnd = Color(0xFF16A34A),
+                        title = "Text Correction",
+                        subtitle = "Auto-cap နှင့် စာလုံးပေါင်းပြင်စနစ်",
+                        colors = colors,
+                        onClick = { activeSheet = null; onClickTextCorrection() },
+                        showDivider = true,
+                    )
+                    SettingsRow(
+                        glyph = SMBoardGlyph.KEYBOARD,
+                        gradientStart = Color(0xFF32ADE6),
+                        gradEnd = Color(0xFF008CD2),
+                        title = "Secondary Layouts",
+                        subtitle = "သင်္ကေတနှင့် ဂဏန်းအပြင်အဆင်",
+                        colors = colors,
+                        onClick = { activeSheet = null; onClickLayouts() },
+                        showDivider = true,
+                    )
+                    SettingsRow(
+                        glyph = SMBoardGlyph.GLOBE,
+                        gradientStart = Color(0xFFFF9F0A),
+                        gradEnd = Color(0xFFFF7800),
+                        title = "Personal Dictionary",
+                        subtitle = "ကိုယ်ပိုင်စကားလုံးများ ထည့်သွင်းရန်",
+                        colors = colors,
+                        onClick = { activeSheet = null; onClickDictionaries() },
+                        showDivider = false,
+                    )
+                }
+            }
+        }
+    }
+
+    // Existing Bottom Sheet: Advanced Customization
+    if (activeSheet == "advanced") {
+        ModalBottomSheet(
+            onDismissRequest = { activeSheet = null },
+            containerColor = colors.sheetBg,
+            contentColor = colors.title,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 28.dp),
+            ) {
+                Text(
+                    text = "Advanced Customization",
+                    color = colors.title,
+                    fontSize = 20.sp,
+                    lineHeight = 26.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(start = 6.dp, bottom = 14.dp),
+                )
+                SectionCard(title = null, colors = colors) {
+                    SettingsRow(
+                        glyph = SMBoardGlyph.SLIDERS,
+                        gradientStart = Color(0xFF5E5CE6),
+                        gradEnd = Color(0xFF4040C8),
+                        title = "Toolbar Icons",
+                        subtitle = "ခလုတ်နေရာချိန်းရန် · ထည့်/ဖျောက်ရန်",
+                        colors = colors,
+                        onClick = { activeSheet = null; onClickToolbar() },
+                        showDivider = true,
+                    )
+                    SettingsRow(
+                        glyph = SMBoardGlyph.MIC_SPARKLE,
+                        gradientStart = Color(0xFFFF375F),
+                        gradEnd = Color(0xFFD6005A),
+                        title = "Sound & Vibration",
+                        subtitle = "iPhone ကီးဘုတ်အသံနှင့် တုန်ခါမှု",
+                        colors = colors,
+                        onClick = { activeSheet = null; onClickVibrationSound() },
+                        showDivider = true,
+                    )
+                    SettingsRow(
+                        glyph = SMBoardGlyph.CODE,
+                        gradientStart = Color(0xFF8E8E93),
+                        gradEnd = Color(0xFF636366),
+                        title = "Backup & Advanced",
+                        subtitle = "ဆက်တင်သိမ်းဆည်းခြင်းနှင့် အဆင့်မြင့်",
+                        colors = colors,
+                        onClick = { activeSheet = null; onClickAdvanced() },
+                        showDivider = false,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsSearchBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    colors: SMBoardColors,
+) {
+    val shape = RoundedCornerShape(999.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = SMBoardDimens.searchBarMinHeight)
+            .clip(shape)
+            .background(colors.searchBg)
+            .then(
+                if (colors.searchBorder != Color.Transparent) {
+                    Modifier.border(0.5.dp, colors.searchBorder, shape)
+                } else Modifier
+            )
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SMBoardGlyphIcon(
+            glyph = SMBoardGlyph.SEARCH,
+            tint = colors.subtitle,
+            size = 16.dp,
+        )
+        Spacer(Modifier.width(8.dp))
+        Box(modifier = Modifier.weight(1f)) {
+            if (query.isEmpty()) {
+                Text(
+                    text = "Search settings",
+                    color = colors.subtitle,
+                    fontSize = 15.sp,
+                    lineHeight = 21.sp,
+                )
+            }
+            BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                textStyle = TextStyle(
+                    color = colors.title,
+                    fontSize = 15.sp,
+                    lineHeight = 21.sp,
+                ),
+                cursorBrush = SolidColor(colors.accentBlue),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (query.isNotEmpty()) {
+            Spacer(Modifier.width(6.dp))
+            val clearInteraction = remember { MutableInteractionSource() }
+            Box(
+                modifier = Modifier
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(colors.closeBtnBg)
+                    .clickable(
+                        interactionSource = clearInteraction,
+                        indication = null,
+                        onClick = { onQueryChange("") },
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                SMBoardGlyphIcon(
+                    glyph = SMBoardGlyph.CLOSE,
+                    tint = colors.subtitle,
+                    size = 11.dp,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusCard(
+    isDefaultActive: Boolean,
+    langSummary: String,
+    colors: SMBoardColors,
+    onClickNotDefault: () -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+
+    SMBoardCardContainer(
+        colors = colors,
+        cornerRadius = SMBoardDimens.cardRadius,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(if (!isDefaultActive && pressed) colors.pressHighlight else Color.Transparent)
+                .then(
+                    if (!isDefaultActive) {
+                        Modifier.clickable(
+                            interactionSource = interactionSource,
+                            indication = null,
+                            onClick = onClickNotDefault,
+                        )
+                    } else Modifier
+                )
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            GradientSquircleIcon(
+                glyph = SMBoardGlyph.KEYBOARD,
+                startColor = Color(0xFF0A84FF),
+                endColor = Color(0xFF5E5CE6),
+                size = 44.dp,
+                cornerRadius = 12.dp,
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    Text(
+                        text = "SM-Board",
+                        color = colors.title,
+                        fontSize = 20.sp,
+                        lineHeight = 25.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    val badgeColor = if (isDefaultActive) colors.activeGreen else colors.warningOrange
+                    val badgeBg = if (isDefaultActive) colors.activeGreenBg else colors.warningOrangeBg
+                    val badgeText = if (isDefaultActive) "Active" else "Not default"
                     Row(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(badgeBg)
+                            .then(
+                                if (!isDefaultActive) {
+                                    Modifier.clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                        onClick = onClickNotDefault,
+                                    )
+                                } else Modifier
+                            )
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        BasicTextField(
-                            value = testText,
-                            onValueChange = { testText = it },
-                            textStyle = TextStyle(color = p.title, fontSize = 15.sp),
-                            cursorBrush = SolidColor(p.accent),
-                            maxLines = 2,
+                        Box(
                             modifier = Modifier
-                                .weight(1f)
-                                .onFocusChanged { if (it.isFocused) resumeTick++ },
-                            decorationBox = { inner ->
-                                if (testText.isEmpty()) {
-                                    Text(
-                                        text = "Tap to try your keyboard...",
-                                        color = p.subtitle.copy(alpha = 0.72f),
-                                        fontSize = 15.sp,
-                                    )
-                                }
-                                inner()
-                            },
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(badgeColor),
                         )
-                        if (testText.isNotEmpty()) {
-                            Spacer(Modifier.width(8.dp))
-                            Icon(
-                                painter = painterResource(R.drawable.ic_close_rounded),
-                                contentDescription = "Clear",
-                                tint = p.subtitle,
-                                modifier = Modifier
-                                    .size(18.dp)
-                                    .clickable { testText = "" },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        if (activeSheet == "correction") {
-            ModalBottomSheet(
-                onDismissRequest = { activeSheet = null },
-                containerColor = if (dark) Color(0xFF141418) else Color(0xFFF2F2F7),
-                contentColor = p.title,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 18.dp, end = 18.dp, bottom = 28.dp),
-                ) {
-                    Text(
-                        text = "Text Correction & Layouts",
-                        color = p.title,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(start = 4.dp, bottom = 12.dp),
-                    )
-                    IosFrostedCard(p = p) {
-                        IosNavRow(
-                            Color(0xFF34C759),
-                            R.drawable.ic_settings_correction,
-                            "Text Correction",
-                            "Auto-cap နှင့် စာလုံးပေါင်းပြင်စနစ်",
-                            { activeSheet = null; onClickTextCorrection() },
-                            p,
-                        )
-                        IosInsetDivider(p)
-                        IosNavRow(
-                            Color(0xFF30B0C7),
-                            R.drawable.ic_settings_layout,
-                            "Secondary Layouts",
-                            "သင်္ကေတနှင့် ဂဏန်းအပြင်အဆင်",
-                            { activeSheet = null; onClickLayouts() },
-                            p,
-                        )
-                        IosInsetDivider(p)
-                        IosNavRow(
-                            Color(0xFFFF9500),
-                            R.drawable.ic_dictionary,
-                            "Personal Dictionary",
-                            "ကိုယ်ပိုင်စကားလုံးများ ထည့်သွင်းရန်",
-                            { activeSheet = null; onClickDictionaries() },
-                            p,
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = badgeText,
+                            color = badgeColor,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
                         )
                     }
                 }
-            }
-        }
-
-        if (activeSheet == "advanced") {
-            ModalBottomSheet(
-                onDismissRequest = { activeSheet = null },
-                containerColor = if (dark) Color(0xFF141418) else Color(0xFFF2F2F7),
-                contentColor = p.title,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 18.dp, end = 18.dp, bottom = 28.dp),
-                ) {
-                    Text(
-                        text = "Advanced Customization",
-                        color = p.title,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(start = 4.dp, bottom = 12.dp),
-                    )
-                    IosFrostedCard(p = p) {
-                        IosNavRow(
-                            Color(0xFF5856D6),
-                            R.drawable.ic_settings_toolbar,
-                            "Toolbar Icons",
-                            "Icon ဖိထားပြီး နေရာချိန်းနိုင် · ခလုတ်ထည့်/ဖျောက်ရန်",
-                            { activeSheet = null; onClickToolbar() },
-                            p,
-                        )
-                        IosInsetDivider(p)
-                        IosNavRow(
-                            Color(0xFFFF2D55),
-                            R.drawable.ic_settings_preferences,
-                            "Sound & Vibration",
-                            "iPhone ကီးဘုတ်အသံနှင့် တုန်ခါမှု",
-                            { activeSheet = null; onClickVibrationSound() },
-                            p,
-                        )
-                        IosInsetDivider(p)
-                        IosNavRow(
-                            Color(0xFF636366),
-                            R.drawable.ic_settings_advanced,
-                            "Backup & Advanced",
-                            "ဆက်တင်သိမ်းဆည်းခြင်းနှင့် အဆင့်မြင့်",
-                            { activeSheet = null; onClickAdvanced() },
-                            p,
-                        )
-                    }
-                }
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = if (isDefaultActive) {
+                        "Default keyboard · $langSummary"
+                    } else {
+                        "Tap to switch · $langSummary"
+                    },
+                    color = colors.subtitle,
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
+                )
             }
         }
     }
+}
 
-    @Preview
-    @Composable
-    private fun PreviewScreen() {
-        initPreview(LocalContext.current)
-        Theme(previewDark) {
-            Surface {
-                MainSettingsScreen({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+@Composable
+private fun StickyTryBar(
+    text: String,
+    onTextChange: (String) -> Unit,
+    focusRequester: FocusRequester,
+    colors: SMBoardColors,
+    onFocusGained: () -> Unit,
+) {
+    val shape = RoundedCornerShape(999.dp)
+    val shadowMod = if (!colors.isDark) {
+        Modifier.shadow(
+            elevation = 12.dp,
+            shape = shape,
+            clip = false,
+            ambientColor = Color.Black.copy(alpha = 0.06f),
+            spotColor = Color.Black.copy(alpha = 0.09f),
+        )
+    } else Modifier
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = SMBoardDimens.screenHorizontal, vertical = 10.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .then(shadowMod)
+                .clip(shape)
+                .background(colors.tryBarBg)
+                .border(0.5.dp, colors.tryBarBorder, shape)
+                .padding(start = 18.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(modifier = Modifier.weight(1f)) {
+                if (text.isEmpty()) {
+                    Text(
+                        text = "Tap to try your keyboard...",
+                        color = colors.subtitle,
+                        fontSize = 15.sp,
+                        lineHeight = 21.sp,
+                    )
+                }
+                BasicTextField(
+                    value = text,
+                    onValueChange = onTextChange,
+                    maxLines = 2,
+                    textStyle = TextStyle(
+                        color = colors.title,
+                        fontSize = 15.sp,
+                        lineHeight = 22.sp,
+                    ),
+                    cursorBrush = SolidColor(colors.accentBlue),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focusRequester)
+                        .onFocusChanged { if (it.isFocused) onFocusGained() },
+                )
+            }
+            if (text.isNotEmpty()) {
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(colors.closeBtnBg)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = { onTextChange("") },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    SMBoardGlyphIcon(
+                        glyph = SMBoardGlyph.CLOSE,
+                        tint = colors.subtitle,
+                        size = 12.dp,
+                    )
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { runCatching { focusRequester.requestFocus() } },
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                SMBoardGlyphIcon(
+                    glyph = SMBoardGlyph.MIC_SIMPLE,
+                    tint = colors.accentBlue,
+                    size = 20.dp,
+                )
             }
         }
     }
+}
+
+@Preview(name = "Settings Dark", widthDp = 390, heightDp = 844)
+@Composable
+private fun PreviewSettingsDark() {
+    initPreview(LocalContext.current)
+    Theme(dark = true) {
+        Surface {
+            MainSettingsScreen({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+        }
+    }
+}
+
+@Preview(name = "Settings Light", widthDp = 390, heightDp = 844)
+@Composable
+private fun PreviewSettingsLight() {
+    initPreview(LocalContext.current)
+    Theme(dark = false) {
+        Surface {
+            MainSettingsScreen({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+        }
+    }
+}
+
+@Preview(name = "Settings 360dp Font 1.3x", widthDp = 360, heightDp = 800, fontScale = 1.3f)
+@Composable
+private fun PreviewSettingsNarrowLargeFont() {
+    initPreview(LocalContext.current)
+    Theme(dark = true) {
+        Surface {
+            MainSettingsScreen({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+        }
+    }
+}
