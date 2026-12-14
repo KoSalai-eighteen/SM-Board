@@ -140,6 +140,12 @@ import helium314.keyboard.latin.SMBoardFeedbackHelper
         val langSummary = remember(resumeTick, prefTick) {
             runCatching { SubtypeSettings.getEnabledSubtypes(true).joinToString(" · ") { it.displayName() } }.getOrDefault("")
         }
+        val transEngine = remember(prefTick) {
+            prefs.getString(Settings.PREF_TRANS_ENGINE, Defaults.PREF_TRANS_ENGINE) ?: Defaults.PREF_TRANS_ENGINE
+        }
+        val hasGeminiKey = remember(prefTick) {
+            !prefs.getString(Settings.PREF_TRANS_GEMINI_KEY, Defaults.PREF_TRANS_GEMINI_KEY).isNullOrBlank()
+        }
 
         Box(
             modifier = Modifier
@@ -274,6 +280,18 @@ import helium314.keyboard.latin.SMBoardFeedbackHelper
                             "Typing & suggestions",
                             "Myanglish Shortcuts · Space-convert · 4-row",
                             onClickPreferences,
+                            p,
+                        )
+                        IosInsetDivider(p)
+                        IosNavRow(
+                            Color(0xFFFF2D55),
+                            R.drawable.ic_sm_tb_translate,
+                            "Voice & Translate AI",
+                            if (transEngine == "gemini" && hasGeminiKey)
+                                "Gemini Audio Voice ✦ · 18-Lang Translate"
+                            else
+                                "Voice AI · Gemini API Key · 18-Lang Translate",
+                            onClickTranslate,
                             p,
                         )
                         IosInsetDivider(p)

@@ -176,7 +176,7 @@ fun TranslateSettingsScreen(onClickBack: () -> Unit) {
                     Text("Engine Mode", color = p.title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                     Text(
                         if (engine == SMBoardTranslateEngine.ENGINE_GEMINI)
-                            "Gemini AI: မြန်မာအသံ တိုက်ရိုက်နားထောင်ပြီး ထိုင်း/EN သဘာဝကျကျ အမှန်ဆုံးပြန် (Key မရရင် Fast ဆီ Auto Fallback)"
+                            "Gemini AI: မြန်မာ+English ရောပြော Voice တိုက်ရိုက်နားထောင်ပြီး စာလုံး/ဂဏန်း/ပုဒ်မ ၁၀၀% မှန်အောင်ရေးပေး (အင်တာနက်မရှိရင် Offline ဆီ Auto Fallback)"
                         else
                             "Fast Free: API Key မလို · Offline မြန်မာ Mic + အမြန်ဆုံး အခမဲ့ဘာသာပြန်",
                         color = p.subtitle,

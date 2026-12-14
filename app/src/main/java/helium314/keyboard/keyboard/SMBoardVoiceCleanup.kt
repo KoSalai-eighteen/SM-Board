@@ -324,6 +324,18 @@ object SMBoardVoiceCleanup {
         return ""
     }
 
+    fun cleanTextOffline(ctx: Context, rawText: String): String {
+        val p = ctx.prefs()
+        val basicOn = p.getBoolean(Settings.PREF_VOICE_CLEANUP, Defaults.PREF_VOICE_CLEANUP)
+        val smartOn = p.getBoolean(Settings.PREF_VOICE_SMART_CLEANUP, Defaults.PREF_VOICE_SMART_CLEANUP)
+        var out = rawText.trim()
+        if (out.isEmpty()) return out
+        if (basicOn) out = applyBasicCleanup(out)
+        if (smartOn) out = applySmartCleanup(out)
+        if (basicOn) out = applyAutoPunctuation(out)
+        return out
+    }
+
     fun cleanText(ctx: Context, rawText: String): String {
         val p = ctx.prefs()
         val basicOn = p.getBoolean(Settings.PREF_VOICE_CLEANUP, Defaults.PREF_VOICE_CLEANUP)

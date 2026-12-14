@@ -184,7 +184,10 @@ object MyanmarVoiceController {
         recording.set(true); manualStop.set(false); cancelled.set(false)
         setUi(REC, "● နားထောင်နေပါတယ်...")
         SMBoardVoiceBarHelper.showListeningBar(ime)
-        exec.execute { runCatching { MyanmarVoiceEngine.ensureLoaded(app) } }
+        val useGeminiAudio = SMBoardTranslateEngine.isGeminiAudioReady(app)
+        if (!useGeminiAudio) {
+            exec.execute { runCatching { MyanmarVoiceEngine.ensureLoaded(app) } }
+        }
         Thread({
             val minBuf = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
             if (minBuf <= 0) {
@@ -227,18 +230,6 @@ object MyanmarVoiceController {
                         pulse(rms)
                         SMBoardVoiceBarHelper.updateWaveform(rms)
                     }
-                    if (heard && ticks % 24 == 0 && count >= 8000 && previewBusy.compareAndSet(false, true)) {
-                        val snap = samples.copyOf(count)
-                        exec.execute {
-                            try {
-                                val p = MyanmarVoiceEngine.transcribe(app, snap).trim()
-                                if (recording.get() && !cancelled.get() && p.isNotEmpty()) {
-                                    setUi(REC, "● $p")
-                                    SMBoardVoiceBarHelper.updatePreviewText(p)
-                                }
-                            } catch (_: Throwable) { } finally { previewBusy.set(false) }
-                        }
-                    }
                 }
             } finally {
                 runCatching { rec.stop() }; runCatching { rec.release() }; recording.set(false)
@@ -259,15 +250,30 @@ object MyanmarVoiceController {
                 return@Thread
             }
             busy.set(true)
-            setUi(WORK, "✨ Cleaning up...")
-            SMBoardVoiceBarHelper.showWorkingBar("✨ Cleaning up...")
+            val workLabel = if (useGeminiAudio) "✦ Gemini AI..." else "✨ Cleaning up..."
+            setUi(WORK, workLabel)
+            SMBoardVoiceBarHelper.showWorkingBar(workLabel)
             val audio = samples.copyOf(count)
             exec.execute {
                 try {
-                    val rawText = MyanmarVoiceEngine.transcribe(app, audio).trim()
-                    val cleanedText = if (rawText.isNotEmpty()) {
-                        SMBoardVoiceCleanup.cleanText(app, rawText)
-                    } else ""
+                    val p = app.prefs()
+                    val basicOn = p.getBoolean(Settings.PREF_VOICE_CLEANUP, Defaults.PREF_VOICE_CLEANUP)
+                    val smartOn = p.getBoolean(Settings.PREF_VOICE_SMART_CLEANUP, Defaults.PREF_VOICE_SMART_CLEANUP)
+                    var rawText = ""
+                    var cleanedText = ""
+                    if (useGeminiAudio) {
+                        val aiText = SMBoardTranslateEngine.transcribeVoiceWithGemini(app, audio, basicOn, smartOn)
+                        if (!aiText.isNullOrBlank()) {
+                            rawText = aiText
+                            cleanedText = aiText
+                        }
+                    }
+                    if (cleanedText.isEmpty()) {
+                        rawText = MyanmarVoiceEngine.transcribe(app, audio).trim()
+                        cleanedText = if (rawText.isNotEmpty()) {
+                            SMBoardVoiceCleanup.cleanTextOffline(app, rawText)
+                        } else ""
+                    }
                     main.post {
                         busy.set(false)
                         if (!cancelled.get() && cleanedText.isNotEmpty()) {

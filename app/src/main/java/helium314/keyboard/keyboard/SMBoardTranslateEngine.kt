@@ -379,6 +379,48 @@ object SMBoardTranslateEngine {
         }, "smboard-voice-trans").start()
     }
 
+    fun isGeminiAudioReady(ctx: Context): Boolean {
+        val (eng, key, _) = currentConfig(ctx.applicationContext)
+        return eng == ENGINE_GEMINI && key.isNotEmpty()
+    }
+
+    fun transcribeVoiceWithGemini(
+        ctx: Context,
+        samples: FloatArray,
+        basicCleanup: Boolean,
+        smartCleanup: Boolean,
+    ): String? {
+        val (eng, apiKey, model) = currentConfig(ctx.applicationContext)
+        if (eng != ENGINE_GEMINI || apiKey.isEmpty()) return null
+        return runCatching {
+            val wavBytes = encodeWav16k(samples)
+            val b64 = Base64.encodeToString(wavBytes, Base64.NO_WRAP)
+            val prompt = buildString {
+                append("Listen carefully to this spoken Burmese audio, which may mix Burmese with English words, brand names, tech terms, or numbers. ")
+                append("Transcribe what the speaker said accurately into natural Burmese Unicode script. ")
+                if (basicCleanup) {
+                    append("1) Write any spoken English words, apps, tech terms, or loanwords in proper natural English spelling with clean spacing (e.g. 'ဒီ video လေး comment ၂၅ ခု ရပြီ။', 'TikTok', 'Facebook', 'update', 'download', 'iPhone', 'setting', 'API'). ")
+                    append("2) Convert spoken Burmese numbers, times, dates, and quantities into Burmese digits (e.g. ငါးနာရီ -> ၅ နာရီ, နှစ်ဆယ့်ငါးခု -> ၂၅ ခု). ")
+                    append("3) Add natural Burmese punctuation (။ or ?) where appropriate. ")
+                }
+                if (smartCleanup) {
+                    append("4) If the speaker corrects themselves mid-sentence (e.g. မဟုတ်ဘူး, ဆောရီး, မှားလို့, ပြန်ပြောမယ်), remove the mistaken part and keep ONLY the intended final wording. ")
+                }
+                append("Return ONLY the final text with no quotes, markdown, or explanation. If there is no intelligible speech, return an empty string.")
+            }
+            val parts = JSONArray().apply {
+                put(JSONObject().put("text", prompt))
+                put(JSONObject().put("inline_data", JSONObject().apply {
+                    put("mime_type", "audio/wav")
+                    put("data", b64)
+                }))
+            }
+            postGemini(apiKey, model, parts, wantJson = false)
+                .trim { it.isWhitespace() || it == '"' || it == '“' || it == '”' }
+                .takeIf { it.isNotBlank() }
+        }.getOrNull()
+    }
+
     private fun encodeWav16k(samples: FloatArray): ByteArray {
         val dataSize = samples.size * 2
         val totalSize = 36 + dataSize
