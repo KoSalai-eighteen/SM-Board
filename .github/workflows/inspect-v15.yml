@@ -1,4 +1,4 @@
-name: Inspect SM-Board v1.8.0 Final Hooks
+name: Inspect SM-Board v1.8.0 Draw & Haptic
 
 on:
   workflow_dispatch:
@@ -9,33 +9,31 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Inspect GlassHelper, AppearanceScreen, KeyboardView onDraw, Haptic & Backspace Swipe
+      - name: Inspect KeyboardView onDraw, SMBoardFeedbackHelper, VibrationSoundScreen & AppearanceScreen App Icon
         run: |
           {
-            echo "### 1. SMBOARDGLASSHELPER.KT (lines 140-245)"
-            echo '```kotlin'
-            sed -n '140,245p' app/src/main/java/helium314/keyboard/keyboard/SMBoardGlassHelper.kt || true
-            echo '```'
-
-            echo "### 2. APPEARANCESCREEN.KT (lines 180-345)"
-            echo '```kotlin'
-            sed -n '180,345p' app/src/main/java/helium314/keyboard/settings/screens/AppearanceScreen.kt || true
-            echo '```'
-
-            echo "### 3. KEYBOARDVIEW / MAINKEYBOARDVIEW ONDRAW & GLASS CALLS"
+            echo "### 1. KEYBOARDVIEW.JAVA ONDRAW (lines 270-355)"
             echo '```java'
-            grep -rn -C 10 "drawKeyGlassOverlay\|consumeFrameGlow" app/src/main/java/helium314/keyboard/keyboard/ 2>/dev/null | head -n 65 || true
+            sed -n '270,355p' app/src/main/java/helium314/keyboard/keyboard/KeyboardView.java || true
             echo '```'
 
-            echo "### 4. AUDIOANDHAPTICFEEDBACKMANAGER & SMBOARDFEEDBACKHELPER"
-            echo '```java'
-            sed -n '60,150p' app/src/main/java/helium314/keyboard/latin/AudioAndHapticFeedbackManager.java || true
-            echo "--- SMBoardFeedbackHelper.kt (first 90 lines) ---"
-            sed -n '1,90p' app/src/main/java/helium314/keyboard/latin/SMBoardFeedbackHelper.kt 2>/dev/null || true
+            echo "### 2. SMBOARDFEEDBACKHELPER.KT (lines 90-260)"
+            echo '```kotlin'
+            sed -n '90,260p' app/src/main/java/helium314/keyboard/latin/SMBoardFeedbackHelper.kt || true
             echo '```'
 
-            echo "### 5. EXISTING BACKSPACE SWIPE / DELETE SWIPE HOOKS"
+            echo "### 3. VIBRATIONSOUNDSCREEN.KT (lines 1-140)"
+            echo '```kotlin'
+            sed -n '1,140p' app/src/main/java/helium314/keyboard/settings/screens/VibrationSoundScreen.kt || true
             echo '```'
-            grep -rn -i "deleteSwipe\|DELETE_SWIPE\|delete_swipe\|onDeleteSwipe\|swipeDelete" app/src/main/java/helium314/keyboard/ 2>/dev/null | head -n 65 || true
+
+            echo "### 4. APPEARANCESCREEN.KT APP ICON & GLASS POPUP SECTION"
+            echo '```kotlin'
+            grep -n -C 18 "APP ICON\|Liquid Glass Key Popup" app/src/main/java/helium314/keyboard/settings/screens/AppearanceScreen.kt | head -n 95 || true
+            echo '```'
+
+            echo "### 5. SMBOARDTOOLBARHELPER.KT SWATCHES"
+            echo '```kotlin'
+            sed -n '345,380p' app/src/main/java/helium314/keyboard/keyboard/SMBoardToolbarHelper.kt || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
