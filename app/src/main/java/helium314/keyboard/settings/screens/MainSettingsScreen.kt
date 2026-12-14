@@ -519,7 +519,7 @@ fun MainSettingsScreen(
                     SettingsRow(
                         glyph = SMBoardGlyph.TEXT_CHECK,
                         gradientStart = Color(0xFF30D158),
-                        gradEnd = Color(0xFF16A34A),
+                        gradientEnd = Color(0xFF16A34A),
                         title = "Text Correction",
                         subtitle = "Auto-cap နှင့် စာလုံးပေါင်းပြင်စနစ်",
                         colors = colors,
@@ -529,7 +529,7 @@ fun MainSettingsScreen(
                     SettingsRow(
                         glyph = SMBoardGlyph.KEYBOARD,
                         gradientStart = Color(0xFF32ADE6),
-                        gradEnd = Color(0xFF008CD2),
+                        gradientEnd = Color(0xFF008CD2),
                         title = "Secondary Layouts",
                         subtitle = "သင်္ကေတနှင့် ဂဏန်းအပြင်အဆင်",
                         colors = colors,
@@ -539,7 +539,7 @@ fun MainSettingsScreen(
                     SettingsRow(
                         glyph = SMBoardGlyph.GLOBE,
                         gradientStart = Color(0xFFFF9F0A),
-                        gradEnd = Color(0xFFFF7800),
+                        gradientEnd = Color(0xFFFF7800),
                         title = "Personal Dictionary",
                         subtitle = "ကိုယ်ပိုင်စကားလုံးများ ထည့်သွင်းရန်",
                         colors = colors,
@@ -575,7 +575,7 @@ fun MainSettingsScreen(
                     SettingsRow(
                         glyph = SMBoardGlyph.SLIDERS,
                         gradientStart = Color(0xFF5E5CE6),
-                        gradEnd = Color(0xFF4040C8),
+                        gradientEnd = Color(0xFF4040C8),
                         title = "Toolbar Icons",
                         subtitle = "ခလုတ်နေရာချိန်းရန် · ထည့်/ဖျောက်ရန်",
                         colors = colors,
@@ -585,7 +585,7 @@ fun MainSettingsScreen(
                     SettingsRow(
                         glyph = SMBoardGlyph.MIC_SPARKLE,
                         gradientStart = Color(0xFFFF375F),
-                        gradEnd = Color(0xFFD6005A),
+                        gradientEnd = Color(0xFFD6005A),
                         title = "Sound & Vibration",
                         subtitle = "iPhone ကီးဘုတ်အသံနှင့် တုန်ခါမှု",
                         colors = colors,
@@ -595,7 +595,7 @@ fun MainSettingsScreen(
                     SettingsRow(
                         glyph = SMBoardGlyph.CODE,
                         gradientStart = Color(0xFF8E8E93),
-                        gradEnd = Color(0xFF636366),
+                        gradientEnd = Color(0xFF636366),
                         title = "Backup & Advanced",
                         subtitle = "ဆက်တင်သိမ်းဆည်းခြင်းနှင့် အဆင့်မြင့်",
                         colors = colors,

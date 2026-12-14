@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package helium314.keyboard.settings.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,9 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -45,7 +42,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -398,13 +394,15 @@ fun SettingsRow(
             )
         }
         if (showDivider) {
-            HorizontalDivider(
-                modifier = Modifier.padding(
-                    start = SMBoardDimens.separatorStartInset,
-                    end = SMBoardDimens.separatorEndInset,
-                ),
-                thickness = SMBoardDimens.separatorThickness,
-                color = colors.separator,
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = SMBoardDimens.separatorStartInset,
+                        end = SMBoardDimens.separatorEndInset,
+                    )
+                    .height(SMBoardDimens.separatorThickness)
+                    .background(colors.separator),
             )
         }
     }
@@ -599,10 +597,10 @@ private fun DrawScope.drawGlyph(
             val sr = w * 0.12f
             val star = Path().apply {
                 moveTo(sx, sy - sr)
-                quadraticBezierTo(sx, sy, sx + sr, sy)
-                quadraticBezierTo(sx, sy, sx, sy + sr)
-                quadraticBezierTo(sx, sy, sx - sr, sy)
-                quadraticBezierTo(sx, sy, sx, sy - sr)
+                cubicTo(sx, sy, sx, sy, sx + sr, sy)
+                cubicTo(sx, sy, sx, sy, sx, sy + sr)
+                cubicTo(sx, sy, sx, sy, sx - sr, sy)
+                cubicTo(sx, sy, sx, sy, sx, sy - sr)
                 close()
             }
             drawPath(star, color = tint)
