@@ -61,7 +61,7 @@ object SMBoardTapticHelper {
                     SMBoardFeedbackHelper.CAT_AUTOCORRECT -> VibrationEffect.Composition.PRIMITIVE_CLICK
                     else -> VibrationEffect.Composition.PRIMITIVE_TICK
                 }
-                if (vibrator.areAllPrimitivesSupported(prim)[0]) {
+                if (vibrator.areAllPrimitivesSupported(prim)) {
                     val baseScale = when (category) {
                         SMBoardFeedbackHelper.CAT_LETTERS -> 0.42f
                         SMBoardFeedbackHelper.CAT_TOOLBAR -> 0.36f
