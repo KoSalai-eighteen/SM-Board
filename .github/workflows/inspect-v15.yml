@@ -1,4 +1,4 @@
-name: Inspect v1.7.0 Math & Numpad
+name: Inspect SM-Board v1.8.0 Themes
 
 on:
   workflow_dispatch:
@@ -9,18 +9,36 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Inspect MBoardSuggestionEngine math & KeyboardParser heightRescale
+      - name: Inspect Theme Colors, SMBoardGlassHelper, AppearanceScreen & KeyboardView onDraw
         run: |
           {
-            echo "### 1. MBOARDSUGGESTIONENGINE & HELPER (evaluateInlineCalculation)"
-            echo '```kotlin'
-            grep -n -C 25 "evaluateInlineCalculation" \
-              app/src/main/java/helium314/keyboard/latin/suggestions/MBoardSuggestionEngine.kt \
-              app/src/main/java/helium314/keyboard/latin/suggestions/MBoardSuggestionHelper.kt 2>/dev/null | head -n 140 || true
+            echo "### 1. ALL REFERENCES TO THEME_LIQUID_CLEAR"
+            echo '```'
+            grep -rn "THEME_LIQUID_CLEAR" app/src/main/java/ 2>/dev/null | head -n 65 || true
             echo '```'
 
-            echo "### 2. KEYBOARDPARSER.KT (lines 60-130)"
+            echo "### 2. KEYBOARDTHEME.KT / COLORS DEFINITIONS"
             echo '```kotlin'
-            sed -n '60,130p' app/src/main/java/helium314/keyboard/keyboard/internal/keyboard_parser/KeyboardParser.kt || true
+            KT=$(find app/src/main/java -type f -name "KeyboardTheme.*" | head -n 1)
+            echo "FILE: $KT"
+            if [ -f "$KT" ]; then sed -n '1,130p' "$KT"; fi
+            echo "--- Theme color scheme map ---"
+            grep -rn -C 12 "THEME_LIQUID_CLEAR_LIGHT" app/src/main/java/helium314/keyboard/latin/common/ app/src/main/java/helium314/keyboard/keyboard/KeyboardTheme.* 2>/dev/null | head -n 90 || true
+            echo '```'
+
+            echo "### 3. SMBOARDGLASSHELPER.KT (lines 1-140)"
+            echo '```kotlin'
+            sed -n '1,140p' app/src/main/java/helium314/keyboard/keyboard/SMBoardGlassHelper.kt || true
+            echo '```'
+
+            echo "### 4. APPEARANCESCREEN.KT THEME CARDS (lines 1-180)"
+            echo '```kotlin'
+            sed -n '1,180p' app/src/main/java/helium314/keyboard/settings/screens/AppearanceScreen.kt || true
+            echo '```'
+
+            echo "### 5. MAINKEYBOARDVIEW ONDRAW & AUDIO/HAPTIC MANAGER"
+            echo '```java'
+            grep -n -C 8 "protected void onDraw(" app/src/main/java/helium314/keyboard/keyboard/MainKeyboardView.java 2>/dev/null | head -n 45 || true
+            grep -n -C 10 "performHapticAndAudioFeedback(" app/src/main/java/helium314/keyboard/latin/AudioAndHapticFeedbackManager.* 2>/dev/null | head -n 45 || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
