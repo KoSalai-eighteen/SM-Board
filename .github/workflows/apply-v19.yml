@@ -15,46 +15,47 @@ jobs:
       - name: Fix Kotlin compile errors in SMBoardDesignSystem.kt & MainSettingsScreen.kt
         run: |
           python3 - <<'PYEOF'
-          import sys
+          import re
           from pathlib import Path
 
           # 1. Fix SMBoardDesignSystem.kt
           ds_path = Path("app/src/main/java/helium314/keyboard/settings/screens/SMBoardDesignSystem.kt")
           ds = ds_path.read_text("utf-8")
 
-          # Remove invalid top-level luminance import (Color.luminance() is a member method)
           ds = ds.replace("import androidx.compose.ui.graphics.luminance\n", "")
-          # Replace HorizontalDivider with version-safe Box divider
           ds = ds.replace("import androidx.compose.material3.HorizontalDivider\n", "")
           ds = ds.replace("import androidx.compose.material3.Surface\n", "")
           ds = ds.replace("import androidx.compose.foundation.BorderStroke\n", "")
 
-          old_div = """        if (showDivider) {
-            HorizontalDivider(
-                modifier = Modifier.padding(
-                    start = SMBoardDimens.separatorStartInset,
-                    end = SMBoardDimens.separatorEndInset,
-                ),
-                thickness = SMBoardDimens.separatorThickness,
-                color = colors.separator,
-            )
-        }"""
-          new_div = """        if (showDivider) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(
-                        start = SMBoardDimens.separatorStartInset,
-                        end = SMBoardDimens.separatorEndInset,
-                    )
-                    .height(SMBoardDimens.separatorThickness)
-                    .background(colors.separator),
-            )
-        }"""
+          old_div = "\n".join([
+              "        if (showDivider) {",
+              "            HorizontalDivider(",
+              "                modifier = Modifier.padding(",
+              "                    start = SMBoardDimens.separatorStartInset,",
+              "                    end = SMBoardDimens.separatorEndInset,",
+              "                ),",
+              "                thickness = SMBoardDimens.separatorThickness,",
+              "                color = colors.separator,",
+              "            )",
+              "        }",
+          ])
+          new_div = "\n".join([
+              "        if (showDivider) {",
+              "            Box(",
+              "                modifier = Modifier",
+              "                    .fillMaxWidth()",
+              "                    .padding(",
+              "                        start = SMBoardDimens.separatorStartInset,",
+              "                        end = SMBoardDimens.separatorEndInset,",
+              "                    )",
+              "                    .height(SMBoardDimens.separatorThickness)",
+              "                    .background(colors.separator),",
+              "            )",
+              "        }",
+          ])
           if old_div in ds:
               ds = ds.replace(old_div, new_div, 1)
 
-          # Replace quadraticBezierTo with universally supported cubicTo
           ds = ds.replace(
               "quadraticBezierTo(sx, sy, sx + sr, sy)",
               "cubicTo(sx, sy, sx, sy, sx + sr, sy)",
@@ -72,12 +73,15 @@ jobs:
           ds_path.write_text(ds, "utf-8")
           print("OK: Fixed SMBoardDesignSystem.kt")
 
-          # 2. Fix MainSettingsScreen.kt (gradEnd -> gradientEnd in bottom sheets)
+          # 2. Fix MainSettingsScreen.kt (ONLY gradEnd right after gradientStart in bottom sheets)
           ms_path = Path("app/src/main/java/helium314/keyboard/settings/screens/MainSettingsScreen.kt")
           ms = ms_path.read_text("utf-8")
-          fixed_count = ms.count("                        gradEnd = Color(")
-          ms = ms.replace("                        gradEnd = Color(", "                        gradientEnd = Color(")
-          ms_path.write_text(ms, "utf-8")
+          ms_new, fixed_count = re.subn(
+              r"(gradientStart = Color\([^)]+\),\n[ \t]*)gradEnd =",
+              r"\1gradientEnd =",
+              ms,
+          )
+          ms_path.write_text(ms_new, "utf-8")
           print(f"OK: Fixed MainSettingsScreen.kt ({fixed_count} gradEnd -> gradientEnd)")
 
           # 3. Clean unused imports in WelcomeWizard.kt
