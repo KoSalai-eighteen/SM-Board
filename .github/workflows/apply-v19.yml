@@ -29,15 +29,19 @@ jobs:
               p.write_text(txt.replace(old, new, 1), "utf-8")
               print(f"OK: {label}")
 
+          def indent_block(s: str, spaces: int) -> str:
+              pad = " " * spaces
+              lines = textwrap.dedent(s).strip("\n").splitlines()
+              return "\n".join((pad + ln if ln.strip() else "") for ln in lines)
+
           # ==================================================================
           # 1. MAINSETTINGSSCREEN.KT — Add "Voice & Translate AI" row
           # ==================================================================
           mss_path = Path("app/src/main/java/helium314/keyboard/settings/screens/MainSettingsScreen.kt")
           mss_txt = mss_path.read_text("utf-8")
           if '"Voice & Translate AI"' not in mss_txt:
-              # Add dynamic Gemini status state right after langSummary
               m_lang = re.search(
-                  r'(^[ \t]*)(val langSummary = remember\(resumeTick, prefTick\) \{[^\n]+\n[^\n]+\n[ \t]*\})',
+                  r'(^[ \t]*)(val langSummary = remember\(resumeTick, prefTick\) \{[^\n]*\n[^\n]*\n[ \t]*\})',
                   mss_txt,
                   re.MULTILINE,
               )
@@ -54,7 +58,6 @@ jobs:
               )
               mss_txt = mss_txt[:m_lang.end()] + extra_state + mss_txt[m_lang.end():]
 
-              # Insert Voice & Translate AI row right after Typing & suggestions row
               m_row = re.search(
                   r'(^[ \t]*)(IosNavRow\(\s*Color\(0xFF34C759\),[\s\S]*?onClickPreferences,\s*p,\s*\))',
                   mss_txt,
@@ -97,7 +100,7 @@ jobs:
           # ==================================================================
           # 3. SMBOARDTRANSLATEENGINE.KT — Add Direct Gemini Audio Voice Transcription
           # ==================================================================
-          gemini_voice_methods = textwrap.dedent("""
+          gemini_voice_methods = indent_block("""
               fun isGeminiAudioReady(ctx: Context): Boolean {
                   val (eng, key, _) = currentConfig(ctx.applicationContext)
                   return eng == ENGINE_GEMINI && key.isNotEmpty()
@@ -135,25 +138,24 @@ jobs:
                           }))
                       }
                       postGemini(apiKey, model, parts, wantJson = false)
-                          .trim()
-                          .trim('"', '“', '”', '\\'')
+                          .trim { it.isWhitespace() || it == '"' || it == '“' || it == '”' }
                           .takeIf { it.isNotBlank() }
                   }.getOrNull()
               }
 
-              private fun encodeWav16k(samples: FloatArray): ByteArray {""").lstrip("\n")
+              private fun encodeWav16k(samples: FloatArray): ByteArray {
+          """, 4)
 
-          indented_gemini_voice = "\n".join(("    " + ln if ln.strip() else "") for ln in gemini_voice_methods.splitlines())
           must_replace(
               "app/src/main/java/helium314/keyboard/keyboard/SMBoardTranslateEngine.kt",
               "    private fun encodeWav16k(samples: FloatArray): ByteArray {",
-              indented_gemini_voice,
+              gemini_voice_methods,
               "SMBoardTranslateEngine.kt Direct Gemini Audio Voice methods",
               already_marker="fun transcribeVoiceWithGemini("
           )
 
           # ==================================================================
-          # 4. SMBOARDVOICECLEANUP.KT — Add cleanTextOffline helper (for clean fallback)
+          # 4. SMBOARDVOICECLEANUP.KT — Add cleanTextOffline helper
           # ==================================================================
           must_replace(
               "app/src/main/java/helium314/keyboard/keyboard/SMBoardVoiceCleanup.kt",
@@ -175,121 +177,125 @@ jobs:
           )
 
           # ==================================================================
-          # 5. MYANMARVOICE.KT — Use Direct Gemini Audio when configured, else Offline ONNX
-          #    Also remove unused mid-recording ONNX preview for smoother waveform & battery
+          # 5. MYANMARVOICE.KT — Direct Gemini Audio + Offline ONNX fallback
           # ==================================================================
           mv_path = Path("app/src/main/java/helium314/keyboard/keyboard/MyanmarVoice.kt")
           mv_txt = mv_path.read_text("utf-8")
 
-          # Skip preloading ONNX at mic start if Gemini Audio is active (lazy-loaded on fallback)
-          old_preload = "        exec.execute { runCatching { MyanmarVoiceEngine.ensureLoaded(app) } }"
-          new_preload = (
-              "        val useGeminiAudio = SMBoardTranslateEngine.isGeminiAudioReady(app)\n"
-              "        if (!useGeminiAudio) {\n"
-              "            exec.execute { runCatching { MyanmarVoiceEngine.ensureLoaded(app) } }\n"
-              "        }"
-          )
           if "val useGeminiAudio = SMBoardTranslateEngine.isGeminiAudioReady(app)" not in mv_txt:
-              if old_preload not in mv_txt:
+              m_pre = re.search(r'^([ \t]*)exec\.execute \{ runCatching \{ MyanmarVoiceEngine\.ensureLoaded\(app\) \} \}', mv_txt, re.MULTILINE)
+              if not m_pre:
                   sys.exit("PATCH FAILED: ensureLoaded preload line not found in MyanmarVoice.kt")
-              mv_txt = mv_txt.replace(old_preload, new_preload, 1)
+              pind = m_pre.group(1)
+              new_preload = (
+                  f"{pind}val useGeminiAudio = SMBoardTranslateEngine.isGeminiAudioReady(app)\n"
+                  f"{pind}if (!useGeminiAudio) {{\n"
+                  f"{pind}    exec.execute {{ runCatching {{ MyanmarVoiceEngine.ensureLoaded(app) }} }}\n"
+                  f"{pind}}}"
+              )
+              mv_txt = mv_txt[:m_pre.start()] + new_preload + mv_txt[m_pre.end():]
 
-              # Remove unused background preview block inside recording loop
               old_preview_re = re.compile(
                   r'\n[ \t]*if \(heard && ticks % 24 == 0 && count >= 8000 && previewBusy\.compareAndSet\(false, true\)\) \{[\s\S]*?finally \{ previewBusy\.set\(false\) \}\s*\}\s*\}',
                   re.MULTILINE,
               )
-              mv_txt, n_sub = old_preview_re.subn("", mv_txt, count=1)
-              if n_sub == 0:
-                  print("NOTE: previewBusy loop already absent in MyanmarVoice.kt")
+              mv_txt, _ = old_preview_re.subn("", mv_txt, count=1)
 
-              # Upgrade transcription block to Direct Gemini Audio -> Offline ONNX auto-fallback
-              old_trans_block = """            busy.set(true)
-            setUi(WORK, "✨ Cleaning up...")
-            SMBoardVoiceBarHelper.showWorkingBar("✨ Cleaning up...")
-            val audio = samples.copyOf(count)
-            exec.execute {
-                try {
-                    val rawText = MyanmarVoiceEngine.transcribe(app, audio).trim()
-                    val cleanedText = if (rawText.isNotEmpty()) {
-                        SMBoardVoiceCleanup.cleanText(app, rawText)
-                    } else ""
-                    main.post {
-                        busy.set(false)
-                        if (!cancelled.get() && cleanedText.isNotEmpty()) {
-                            val targetIme = imeRef?.get()
-                            targetIme?.onTextInput(cleanedText)
-                            setUi(IDLE, "")
-                            val showBar = app.prefs().getBoolean(Settings.PREF_VOICE_POST_BAR, Defaults.PREF_VOICE_POST_BAR)
-                            if (showBar && targetIme != null) {
-                                SMBoardVoiceBarHelper.showPostVoiceBar(targetIme, rawText, cleanedText)
-                            } else {
-                                SMBoardVoiceBarHelper.dismiss()
-                            }
-                        } else if (!cancelled.get()) {
-                            SMBoardVoiceBarHelper.dismiss()
-                            flash("စကားသံ မကြားရပါ")
-                        }
-                    }
-                } catch (t: Throwable) {
-                    main.post {
-                        busy.set(false)
-                        SMBoardVoiceBarHelper.dismiss()
-                        flash(t.message?.take(44) ?: "အသံပြောင်းမရပါ")
-                    }
-                }
-            }"""
+              m_busy = re.search(r'^([ \t]*)busy\.set\(true\)', mv_txt, re.MULTILINE)
+              if not m_busy:
+                  sys.exit("PATCH FAILED: busy.set(true) not found in MyanmarVoice.kt")
+              b_spaces = len(m_busy.group(1))
 
-              new_trans_block = """            busy.set(true)
-            val workLabel = if (useGeminiAudio) "✦ Gemini AI..." else "✨ Cleaning up..."
-            setUi(WORK, workLabel)
-            SMBoardVoiceBarHelper.showWorkingBar(workLabel)
-            val audio = samples.copyOf(count)
-            exec.execute {
-                try {
-                    val p = app.prefs()
-                    val basicOn = p.getBoolean(Settings.PREF_VOICE_CLEANUP, Defaults.PREF_VOICE_CLEANUP)
-                    val smartOn = p.getBoolean(Settings.PREF_VOICE_SMART_CLEANUP, Defaults.PREF_VOICE_SMART_CLEANUP)
-                    var rawText = ""
-                    var cleanedText = ""
-                    if (useGeminiAudio) {
-                        val aiText = SMBoardTranslateEngine.transcribeVoiceWithGemini(app, audio, basicOn, smartOn)
-                        if (!aiText.isNullOrBlank()) {
-                            rawText = aiText
-                            cleanedText = aiText
-                        }
-                    }
-                    if (cleanedText.isEmpty()) {
-                        rawText = MyanmarVoiceEngine.transcribe(app, audio).trim()
-                        cleanedText = if (rawText.isNotEmpty()) {
-                            SMBoardVoiceCleanup.cleanTextOffline(app, rawText)
-                        } else ""
-                    }
-                    main.post {
-                        busy.set(false)
-                        if (!cancelled.get() && cleanedText.isNotEmpty()) {
-                            val targetIme = imeRef?.get()
-                            targetIme?.onTextInput(cleanedText)
-                            setUi(IDLE, "")
-                            val showBar = app.prefs().getBoolean(Settings.PREF_VOICE_POST_BAR, Defaults.PREF_VOICE_POST_BAR)
-                            if (showBar && targetIme != null) {
-                                SMBoardVoiceBarHelper.showPostVoiceBar(targetIme, rawText, cleanedText)
-                            } else {
-                                SMBoardVoiceBarHelper.dismiss()
-                            }
-                        } else if (!cancelled.get()) {
-                            SMBoardVoiceBarHelper.dismiss()
-                            flash("စကားသံ မကြားရပါ")
-                        }
-                    }
-                } catch (t: Throwable) {
-                    main.post {
-                        busy.set(false)
-                        SMBoardVoiceBarHelper.dismiss()
-                        flash(t.message?.take(44) ?: "အသံပြောင်းမရပါ")
-                    }
-                }
-            }"""
+              old_trans_block = indent_block("""
+                  busy.set(true)
+                  setUi(WORK, "✨ Cleaning up...")
+                  SMBoardVoiceBarHelper.showWorkingBar("✨ Cleaning up...")
+                  val audio = samples.copyOf(count)
+                  exec.execute {
+                      try {
+                          val rawText = MyanmarVoiceEngine.transcribe(app, audio).trim()
+                          val cleanedText = if (rawText.isNotEmpty()) {
+                              SMBoardVoiceCleanup.cleanText(app, rawText)
+                          } else ""
+                          main.post {
+                              busy.set(false)
+                              if (!cancelled.get() && cleanedText.isNotEmpty()) {
+                                  val targetIme = imeRef?.get()
+                                  targetIme?.onTextInput(cleanedText)
+                                  setUi(IDLE, "")
+                                  val showBar = app.prefs().getBoolean(Settings.PREF_VOICE_POST_BAR, Defaults.PREF_VOICE_POST_BAR)
+                                  if (showBar && targetIme != null) {
+                                      SMBoardVoiceBarHelper.showPostVoiceBar(targetIme, rawText, cleanedText)
+                                  } else {
+                                      SMBoardVoiceBarHelper.dismiss()
+                                  }
+                              } else if (!cancelled.get()) {
+                                  SMBoardVoiceBarHelper.dismiss()
+                                  flash("စကားသံ မကြားရပါ")
+                              }
+                          }
+                      } catch (t: Throwable) {
+                          main.post {
+                              busy.set(false)
+                              SMBoardVoiceBarHelper.dismiss()
+                              flash(t.message?.take(44) ?: "အသံပြောင်းမရပါ")
+                          }
+                      }
+                  }
+              """, b_spaces)
+
+              new_trans_block = indent_block("""
+                  busy.set(true)
+                  val workLabel = if (useGeminiAudio) "✦ Gemini AI..." else "✨ Cleaning up..."
+                  setUi(WORK, workLabel)
+                  SMBoardVoiceBarHelper.showWorkingBar(workLabel)
+                  val audio = samples.copyOf(count)
+                  exec.execute {
+                      try {
+                          val p = app.prefs()
+                          val basicOn = p.getBoolean(Settings.PREF_VOICE_CLEANUP, Defaults.PREF_VOICE_CLEANUP)
+                          val smartOn = p.getBoolean(Settings.PREF_VOICE_SMART_CLEANUP, Defaults.PREF_VOICE_SMART_CLEANUP)
+                          var rawText = ""
+                          var cleanedText = ""
+                          if (useGeminiAudio) {
+                              val aiText = SMBoardTranslateEngine.transcribeVoiceWithGemini(app, audio, basicOn, smartOn)
+                              if (!aiText.isNullOrBlank()) {
+                                  rawText = aiText
+                                  cleanedText = aiText
+                              }
+                          }
+                          if (cleanedText.isEmpty()) {
+                              rawText = MyanmarVoiceEngine.transcribe(app, audio).trim()
+                              cleanedText = if (rawText.isNotEmpty()) {
+                                  SMBoardVoiceCleanup.cleanTextOffline(app, rawText)
+                              } else ""
+                          }
+                          main.post {
+                              busy.set(false)
+                              if (!cancelled.get() && cleanedText.isNotEmpty()) {
+                                  val targetIme = imeRef?.get()
+                                  targetIme?.onTextInput(cleanedText)
+                                  setUi(IDLE, "")
+                                  val showBar = app.prefs().getBoolean(Settings.PREF_VOICE_POST_BAR, Defaults.PREF_VOICE_POST_BAR)
+                                  if (showBar && targetIme != null) {
+                                      SMBoardVoiceBarHelper.showPostVoiceBar(targetIme, rawText, cleanedText)
+                                  } else {
+                                      SMBoardVoiceBarHelper.dismiss()
+                                  }
+                              } else if (!cancelled.get()) {
+                                  SMBoardVoiceBarHelper.dismiss()
+                                  flash("စကားသံ မကြားရပါ")
+                              }
+                          }
+                      } catch (t: Throwable) {
+                          main.post {
+                              busy.set(false)
+                              SMBoardVoiceBarHelper.dismiss()
+                              flash(t.message?.take(44) ?: "အသံပြောင်းမရပါ")
+                          }
+                      }
+                  }
+              """, b_spaces)
 
               if old_trans_block not in mv_txt:
                   sys.exit("PATCH FAILED: transcription block not found in MyanmarVoice.kt")
