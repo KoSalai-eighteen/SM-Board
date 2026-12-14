@@ -1,4 +1,4 @@
-name: Inspect SM-Board v1.9.0 Details
+name: Inspect SM-Board v1.9.0 Final Hooks
 
 on:
   workflow_dispatch:
@@ -9,37 +9,33 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Inspect MyanmarVoice.kt, TranslateHelper, Toolbar Icons XML & Spacebar Trackpad
+      - name: Inspect MyanmarVoice end, TranslateEngine, StripView ref & Shift state
         run: |
           {
-            echo "### 1. MYANMARVOICE.KT (FULL OR FIRST 240 LINES)"
+            echo "### 1. MYANMARVOICE.KT (lines 240-end)"
             echo '```kotlin'
-            sed -n '1,240p' app/src/main/java/helium314/keyboard/keyboard/MyanmarVoice.kt || true
+            sed -n '240,420p' app/src/main/java/helium314/keyboard/keyboard/MyanmarVoice.kt || true
             echo '```'
 
-            echo "### 2. WHERE MYANMARVOICE IS CALLED"
-            echo '```'
-            grep -rn -C 4 "MyanmarVoice" app/src/main/java/ 2>/dev/null | head -n 70 || true
-            echo '```'
-
-            echo "### 3. SMBOARDTRANSLATEHELPER.KT (lines 140-340)"
+            echo "### 2. SMBOARDTRANSLATEENGINE.KT (lines 140-260)"
             echo '```kotlin'
-            sed -n '140,340p' app/src/main/java/helium314/keyboard/keyboard/SMBoardTranslateHelper.kt || true
+            sed -n '140,260p' app/src/main/java/helium314/keyboard/keyboard/SMBoardTranslateEngine.kt || true
             echo '```'
 
-            echo "### 4. SAMPLE EXISTING TOOLBAR ICON XMLS"
-            echo '```xml'
-            for f in ic_sm_tb_emoji.xml ic_sm_tb_voice.xml ic_sm_tb_translate.xml ic_smboard_toolbar_more.xml; do
-              if [ -f "app/src/main/res/drawable/$f" ]; then
-                echo "--- $f ---"
-                cat "app/src/main/res/drawable/$f"
-                echo ""
-              fi
-            done
+            echo "### 3. HOW SUGGESTIONSTRIPVIEW IS REACHED FROM LATINIME / TOOLBAR"
+            echo '```'
+            grep -rn -C 4 "attachIme\|toggleTranslateBar\|mSuggestionStripView" app/src/main/java/helium314/keyboard/ 2>/dev/null | head -n 65 || true
             echo '```'
 
-            echo "### 5. ONMOVECURSORHORIZONTALLY & SHIFT STATE"
+            echo "### 4. KEYBOARDACTIONLISTENERIMPL.KT (lines 380-430) & SHIFT PRESS CHECK"
             echo '```kotlin'
-            sed -n '330,385p' app/src/main/java/helium314/keyboard/keyboard/KeyboardActionListenerImpl.kt || true
+            sed -n '380,430p' app/src/main/java/helium314/keyboard/keyboard/KeyboardActionListenerImpl.kt || true
+            echo "--- Shift pressed / isShifted / isShiftKeyPressed ---"
+            grep -rn -E "isShiftLocked|isShifted|isShiftPressed|mShiftKey|isAlphabetShifted" app/src/main/java/helium314/keyboard/keyboard/ 2>/dev/null | head -n 40 || true
+            echo '```'
+
+            echo "### 5. EXISTING TOOLBAR ICON XML FILES LIST"
+            echo '```'
+            ls app/src/main/res/drawable/ic_sm_tb_*.xml app/src/main/res/drawable/ic_smboard_*.xml 2>/dev/null || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
