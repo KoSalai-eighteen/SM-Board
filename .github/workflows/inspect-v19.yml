@@ -1,4 +1,4 @@
-name: Inspect SM-Board v1.9.0 Final Hooks
+name: Inspect SM-Board v1.9.0 Signatures
 
 on:
   workflow_dispatch:
@@ -9,33 +9,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Inspect MyanmarVoice end, TranslateEngine, StripView ref & Shift state
+      - name: Inspect RichInputConnection selection, TranslateEngine Gemini & TranslateSettingsScreen
         run: |
           {
-            echo "### 1. MYANMARVOICE.KT (lines 240-end)"
+            echo "### 1. RICHINPUTCONNECTION SELECTION METHODS"
+            echo '```java'
+            grep -n -E "expectedSelection|setSelection\(|getSelectedText" app/src/main/java/helium314/keyboard/latin/RichInputConnection.java 2>/dev/null | head -n 40 || true
+            echo '```'
+
+            echo "### 2. SMBOARDTRANSLATEENGINE.KT (lines 260-440)"
             echo '```kotlin'
-            sed -n '240,420p' app/src/main/java/helium314/keyboard/keyboard/MyanmarVoice.kt || true
+            sed -n '260,440p' app/src/main/java/helium314/keyboard/keyboard/SMBoardTranslateEngine.kt || true
             echo '```'
 
-            echo "### 2. SMBOARDTRANSLATEENGINE.KT (lines 140-260)"
+            echo "### 3. KEYBOARDACTIONLISTENERIMPL.KT (lines 180-255)"
             echo '```kotlin'
-            sed -n '140,260p' app/src/main/java/helium314/keyboard/keyboard/SMBoardTranslateEngine.kt || true
+            sed -n '180,255p' app/src/main/java/helium314/keyboard/keyboard/KeyboardActionListenerImpl.kt || true
             echo '```'
 
-            echo "### 3. HOW SUGGESTIONSTRIPVIEW IS REACHED FROM LATINIME / TOOLBAR"
-            echo '```'
-            grep -rn -C 4 "attachIme\|toggleTranslateBar\|mSuggestionStripView" app/src/main/java/helium314/keyboard/ 2>/dev/null | head -n 65 || true
-            echo '```'
-
-            echo "### 4. KEYBOARDACTIONLISTENERIMPL.KT (lines 380-430) & SHIFT PRESS CHECK"
+            echo "### 4. TRANSLATESETTINGSSCREEN.KT (lines 1-95)"
             echo '```kotlin'
-            sed -n '380,430p' app/src/main/java/helium314/keyboard/keyboard/KeyboardActionListenerImpl.kt || true
-            echo "--- Shift pressed / isShifted / isShiftKeyPressed ---"
-            grep -rn -E "isShiftLocked|isShifted|isShiftPressed|mShiftKey|isAlphabetShifted" app/src/main/java/helium314/keyboard/keyboard/ 2>/dev/null | head -n 40 || true
-            echo '```'
-
-            echo "### 5. EXISTING TOOLBAR ICON XML FILES LIST"
-            echo '```'
-            ls app/src/main/res/drawable/ic_sm_tb_*.xml app/src/main/res/drawable/ic_smboard_*.xml 2>/dev/null || true
+            sed -n '1,95p' app/src/main/java/helium314/keyboard/settings/screens/TranslateSettingsScreen.kt || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
