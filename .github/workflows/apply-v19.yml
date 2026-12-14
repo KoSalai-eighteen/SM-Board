@@ -1,4 +1,4 @@
-name: Fix SM-Board v2.0.0 Compile
+name: Fix SM-Board v2.0.0 Luminance
 
 on:
   workflow_dispatch:
@@ -7,90 +7,31 @@ permissions:
   contents: write
 
 jobs:
-  fix-v20:
+  fix-luminance:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Fix Kotlin compile errors in SMBoardDesignSystem.kt & MainSettingsScreen.kt
+      - name: Replace luminance() with import-free RGB brightness check
         run: |
           python3 - <<'PYEOF'
-          import re
+          import sys
           from pathlib import Path
 
-          # 1. Fix SMBoardDesignSystem.kt
-          ds_path = Path("app/src/main/java/helium314/keyboard/settings/screens/SMBoardDesignSystem.kt")
-          ds = ds_path.read_text("utf-8")
+          p = Path("app/src/main/java/helium314/keyboard/settings/screens/SMBoardDesignSystem.kt")
+          txt = p.read_text("utf-8")
 
-          ds = ds.replace("import androidx.compose.ui.graphics.luminance\n", "")
-          ds = ds.replace("import androidx.compose.material3.HorizontalDivider\n", "")
-          ds = ds.replace("import androidx.compose.material3.Surface\n", "")
-          ds = ds.replace("import androidx.compose.foundation.BorderStroke\n", "")
+          old_line = "val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f"
+          new_lines = "val bg = MaterialTheme.colorScheme.background\n    val isDark = (bg.red * 0.299f + bg.green * 0.587f + bg.blue * 0.114f) < 0.5f"
 
-          old_div = "\n".join([
-              "        if (showDivider) {",
-              "            HorizontalDivider(",
-              "                modifier = Modifier.padding(",
-              "                    start = SMBoardDimens.separatorStartInset,",
-              "                    end = SMBoardDimens.separatorEndInset,",
-              "                ),",
-              "                thickness = SMBoardDimens.separatorThickness,",
-              "                color = colors.separator,",
-              "            )",
-              "        }",
-          ])
-          new_div = "\n".join([
-              "        if (showDivider) {",
-              "            Box(",
-              "                modifier = Modifier",
-              "                    .fillMaxWidth()",
-              "                    .padding(",
-              "                        start = SMBoardDimens.separatorStartInset,",
-              "                        end = SMBoardDimens.separatorEndInset,",
-              "                    )",
-              "                    .height(SMBoardDimens.separatorThickness)",
-              "                    .background(colors.separator),",
-              "            )",
-              "        }",
-          ])
-          if old_div in ds:
-              ds = ds.replace(old_div, new_div, 1)
-
-          ds = ds.replace(
-              "quadraticBezierTo(sx, sy, sx + sr, sy)",
-              "cubicTo(sx, sy, sx, sy, sx + sr, sy)",
-          ).replace(
-              "quadraticBezierTo(sx, sy, sx, sy + sr)",
-              "cubicTo(sx, sy, sx, sy, sx, sy + sr)",
-          ).replace(
-              "quadraticBezierTo(sx, sy, sx - sr, sy)",
-              "cubicTo(sx, sy, sx, sy, sx - sr, sy)",
-          ).replace(
-              "quadraticBezierTo(sx, sy, sx, sy - sr)",
-              "cubicTo(sx, sy, sx, sy, sx, sy - sr)",
-          )
-
-          ds_path.write_text(ds, "utf-8")
-          print("OK: Fixed SMBoardDesignSystem.kt")
-
-          # 2. Fix MainSettingsScreen.kt (ONLY gradEnd right after gradientStart in bottom sheets)
-          ms_path = Path("app/src/main/java/helium314/keyboard/settings/screens/MainSettingsScreen.kt")
-          ms = ms_path.read_text("utf-8")
-          ms_new, fixed_count = re.subn(
-              r"(gradientStart = Color\([^)]+\),\n[ \t]*)gradEnd =",
-              r"\1gradientEnd =",
-              ms,
-          )
-          ms_path.write_text(ms_new, "utf-8")
-          print(f"OK: Fixed MainSettingsScreen.kt ({fixed_count} gradEnd -> gradientEnd)")
-
-          # 3. Clean unused imports in WelcomeWizard.kt
-          ww_path = Path("app/src/main/java/helium314/keyboard/settings/WelcomeWizard.kt")
-          ww = ww_path.read_text("utf-8")
-          ww = ww.replace("import androidx.compose.foundation.border\n", "")
-          ww = ww.replace("import androidx.compose.runtime.mutableStateOf\n", "")
-          ww_path.write_text(ww, "utf-8")
-          print("OK: Cleaned WelcomeWizard.kt")
+          if old_line in txt:
+              txt = txt.replace(old_line, new_lines, 1)
+              p.write_text(txt, "utf-8")
+              print("OK: Fixed luminance check in SMBoardDesignSystem.kt")
+          elif "bg.red * 0.299f" in txt:
+              print("SKIP: Already fixed")
+          else:
+              sys.exit("PATCH FAILED: target line not found in SMBoardDesignSystem.kt")
           PYEOF
 
       - name: Commit and push fix
@@ -99,6 +40,6 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           if ! git diff --cached --quiet; then
-            git commit -m "Fix SM-Board v2.0.0 Kotlin compile errors [skip ci]"
+            git commit -m "Fix luminance reference in SMBoardDesignSystem.kt [skip ci]"
             git push
           fi
