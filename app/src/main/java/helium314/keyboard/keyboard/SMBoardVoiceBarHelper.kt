@@ -4,12 +4,15 @@ package helium314.keyboard.keyboard
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.RectF
+import android.graphics.Path
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
@@ -30,8 +33,9 @@ import helium314.keyboard.latin.settings.Defaults
 import helium314.keyboard.latin.settings.Settings
 import helium314.keyboard.latin.utils.prefs
 import java.lang.ref.WeakReference
-import kotlin.math.max
-import kotlin.math.min
+import kotlin.math.PI
+import kotlin.math.pow
+import kotlin.math.sin
 
 object SMBoardVoiceBarHelper {
     private const val OVERLAY_TAG = "smboard_voice_bar_overlay"
@@ -39,9 +43,8 @@ object SMBoardVoiceBarHelper {
 
     private var stripRef: WeakReference<ViewGroup>? = null
     private var imeRef: WeakReference<LatinIME>? = null
-    private var waveViewRef: WeakReference<LiveWaveformView>? = null
-    private var previewTextRef: WeakReference<TextView>? = null
-    private var doneBtnRef: WeakReference<TextView>? = null
+    private var waveViewRef: WeakReference<FluidWaveformView>? = null
+    private var statusTextRef: WeakReference<TextView>? = null
     private var autoHideTask: Runnable? = null
 
     private var currentInEditor: String = ""
@@ -84,8 +87,7 @@ object SMBoardVoiceBarHelper {
             autoHideTask?.let { main.removeCallbacks(it) }
             autoHideTask = null
             waveViewRef = null
-            previewTextRef = null
-            doneBtnRef = null
+            statusTextRef = null
             val strip = stripRef?.get() ?: return@post
             strip.findViewWithTag<View>(OVERLAY_TAG)?.let { v ->
                 (v.parent as? ViewGroup)?.removeView(v)
@@ -118,7 +120,8 @@ object SMBoardVoiceBarHelper {
         val bgColor = colors.get(ColorType.MAIN_BACKGROUND)
         val fg = colors.get(ColorType.KEY_TEXT)
         val isDark = ColorUtils.calculateLuminance(bgColor or -0x1000000) < 0.45
-        val barBg = if (Color.alpha(bgColor) < 220) ColorUtils.setAlphaComponent(bgColor, 238) else bgColor
+        // Fully opaque bar background so underlying toolbar icons never bleed through
+        val barBg = bgColor or -0x1000000
         val d = ctx.resources.displayMetrics.density
 
         val root = LinearLayout(ctx).apply {
@@ -128,7 +131,7 @@ object SMBoardVoiceBarHelper {
             isClickable = true
             isFocusable = false
             setBackgroundColor(barBg)
-            setPadding((8 * d).toInt(), (4 * d).toInt(), (8 * d).toInt(), (4 * d).toInt())
+            setPadding((10 * d).toInt(), (4 * d).toInt(), (10 * d).toInt(), (4 * d).toInt())
             layoutParams = RelativeLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -148,18 +151,14 @@ object SMBoardVoiceBarHelper {
             val ctx = strip.context
             val d = ctx.resources.displayMetrics.density
             val fg = fgPair.first
-            val pillFill = if (isDark) 0x26FFFFFF else 0x16000000
-            val pillStroke = if (isDark) 0x33FFFFFF else 0x1F000000
-            val strokePx = (0.8f * d).toInt().coerceAtLeast(1)
 
             val cancelBtn = TextView(ctx).apply {
                 text = "✕"
                 gravity = Gravity.CENTER
-                setTextColor(fg)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                background = pillBg(pillFill, pillStroke, 999f, strokePx)
-                layoutParams = LinearLayout.LayoutParams((32 * d).toInt(), (32 * d).toInt()).apply {
-                    marginEnd = (8 * d).toInt()
+                setTextColor(ColorUtils.setAlphaComponent(fg, 220))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                layoutParams = LinearLayout.LayoutParams((34 * d).toInt(), (34 * d).toInt()).apply {
+                    marginEnd = (6 * d).toInt()
                 }
                 setOnClickListener { v ->
                     haptic(v)
@@ -167,23 +166,14 @@ object SMBoardVoiceBarHelper {
                 }
             }
 
-            val wave = LiveWaveformView(ctx, 0xFFFF3B30.toInt()).apply {
-                layoutParams = LinearLayout.LayoutParams((56 * d).toInt(), (28 * d).toInt()).apply {
+            val wave = FluidWaveformView(ctx, isDark).apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                    marginStart = (4 * d).toInt()
                     marginEnd = (8 * d).toInt()
                 }
             }
             waveViewRef = WeakReference(wave)
-
-            val preview = TextView(ctx).apply {
-                text = "နားထောင်နေပါတယ်..."
-                setTextColor(ColorUtils.setAlphaComponent(fg, 220))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.START
-                gravity = Gravity.CENTER_VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
-            }
-            previewTextRef = WeakReference(preview)
+            statusTextRef = null
 
             val doneBtn = TextView(ctx).apply {
                 text = "✓"
@@ -192,19 +182,15 @@ object SMBoardVoiceBarHelper {
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
                 setTypeface(null, Typeface.BOLD)
                 background = pillBg(0xFFFF3B30.toInt(), 0xFFFF3B30.toInt(), 999f, 0)
-                layoutParams = LinearLayout.LayoutParams((34 * d).toInt(), (34 * d).toInt()).apply {
-                    marginStart = (8 * d).toInt()
-                }
+                layoutParams = LinearLayout.LayoutParams((34 * d).toInt(), (34 * d).toInt())
                 setOnClickListener { v ->
                     haptic(v)
                     MyanmarVoiceController.finishNow()
                 }
             }
-            doneBtnRef = WeakReference(doneBtn)
 
             root.addView(cancelBtn)
             root.addView(wave)
-            root.addView(preview)
             root.addView(doneBtn)
         }
     }
@@ -218,25 +204,17 @@ object SMBoardVoiceBarHelper {
 
     @JvmStatic
     fun updatePreviewText(text: String) {
-        main.post {
-            previewTextRef?.get()?.text = text
-        }
+        // Intentionally kept clean so the full-width glowing waveform stays uncluttered
     }
 
     @JvmStatic
     fun showWorkingBar(label: String) {
         main.post {
-            val tv = previewTextRef?.get()
-            if (tv != null) {
-                tv.text = label
-                waveViewRef?.get()?.setIdlePulse(true)
-                doneBtnRef?.get()?.visibility = View.GONE
-                return@post
-            }
             val strip = stripRef?.get() ?: return@post
             val (root, isDark, fgPair) = createOverlayBase(strip)
             val ctx = strip.context
-            val accent = if (isDark) 0xFF0A84FF.toInt() else 0xFF007AFF.toInt()
+            val accent = if (isDark) 0xFFFF6961.toInt() else 0xFFE02424.toInt()
+            waveViewRef = null
             val tvNew = TextView(ctx).apply {
                 text = label
                 setTextColor(accent)
@@ -248,7 +226,7 @@ object SMBoardVoiceBarHelper {
                     ViewGroup.LayoutParams.MATCH_PARENT
                 )
             }
-            previewTextRef = WeakReference(tvNew)
+            statusTextRef = WeakReference(tvNew)
             root.addView(tvNew)
         }
     }
@@ -258,14 +236,11 @@ object SMBoardVoiceBarHelper {
         imeRef = WeakReference(ime)
         currentInEditor = cleanedText
         undoStack.clear()
-        undoStack.add("") // final undo deletes voice text
+        undoStack.add("")
         if (rawText.isNotEmpty() && rawText != cleanedText) {
-            undoStack.add(rawText) // first undo reverts cleanup back to raw
+            undoStack.add(rawText)
         }
-
-        main.post {
-            renderPostVoiceBar()
-        }
+        main.post { renderPostVoiceBar() }
     }
 
     private fun scheduleAutoHide(delayMs: Long = 22000L) {
@@ -318,9 +293,8 @@ object SMBoardVoiceBarHelper {
         val pillStroke = if (isDark) 0x44FFFFFF else 0x22000000
         val strokePx = (0.9f * d).toInt().coerceAtLeast(1)
 
-        var targetLang = langByCode(prefs.getString(Settings.PREF_VOICE_POST_LANG, Defaults.PREF_VOICE_POST_LANG))
+        val targetLang = langByCode(prefs.getString(Settings.PREF_VOICE_POST_LANG, Defaults.PREF_VOICE_POST_LANG))
 
-        // 1. Undo Pill Button
         val undoBtn = TextView(ctx).apply {
             text = "↺ Undo"
             gravity = Gravity.CENTER
@@ -350,7 +324,6 @@ object SMBoardVoiceBarHelper {
             }
         }
 
-        // 2. Translate Pill (Left = 1-tap translate, Right chevron = 18-language picker)
         val transContainer = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -421,7 +394,6 @@ object SMBoardVoiceBarHelper {
         root.addView(undoBtn)
         root.addView(transContainer)
 
-        // 3. TTS Speak Button (shown after translating)
         if (showSpeakLang != null && currentInEditor.isNotBlank()) {
             val speakBtn = TextView(ctx).apply {
                 text = "🔊"
@@ -440,7 +412,6 @@ object SMBoardVoiceBarHelper {
             root.addView(speakBtn)
         }
 
-        // 4. Close Button
         val closeBtn = TextView(ctx).apply {
             text = "✕"
             gravity = Gravity.CENTER
@@ -522,58 +493,124 @@ object SMBoardVoiceBarHelper {
         scheduleAutoHide(26000L)
     }
 
-    private class LiveWaveformView(ctx: Context, private val barColor: Int) : View(ctx) {
-        private val bars = FloatArray(12) { 0.16f }
-        private val targets = FloatArray(12) { 0.16f }
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = barColor
-            style = Paint.Style.FILL
+    /**
+     * TTKeyboard-style smooth, full-width layered glowing liquid sine waveform.
+     */
+    private class FluidWaveformView(ctx: Context, private val isDark: Boolean) : View(ctx) {
+        private val d = ctx.resources.displayMetrics.density
+        private val path1 = Path()
+        private val path2 = Path()
+        private val path3 = Path()
+
+        private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            strokeWidth = 7.5f * d
         }
-        private val rect = RectF()
-        private var idlePulse = false
+        private val midPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            strokeWidth = 2.6f * d
+        }
+        private val corePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            strokeWidth = 1.6f * d
+        }
+
+        private var targetAmp = 0.22f
+        private var smoothAmp = 0.22f
         private var phase = 0f
+        private var lastMs = 0L
+        private var lastW = 0
 
         fun pushAmplitude(rms: Float) {
-            idlePulse = false
-            val norm = ((rms - 0.004f) * 14f).coerceIn(0.14f, 1f)
-            for (i in 0 until targets.size - 1) {
-                targets[i] = targets[i + 1]
-            }
-            targets[targets.lastIndex] = norm
-            postInvalidateOnAnimation()
+            val norm = ((rms - 0.004f) * 16f).coerceIn(0.18f, 1.0f)
+            targetAmp = if (norm > targetAmp) norm else (targetAmp * 0.72f + norm * 0.28f)
         }
 
-        fun setIdlePulse(enabled: Boolean) {
-            idlePulse = enabled
-            postInvalidateOnAnimation()
+        private fun updateShaders(w: Float) {
+            val glowCols = if (isDark) {
+                intArrayOf(0x00FF3B30, 0x45FF3B30, 0x66FF5E57, 0x45FF3B30, 0x00FF3B30)
+            } else {
+                intArrayOf(0x00E02424, 0x30E02424, 0x48FF3B30, 0x30E02424, 0x00E02424)
+            }
+            val midCols = if (isDark) {
+                intArrayOf(0x00FF5E57, 0x99FF5E57, 0xDDFF7B72, 0x99FF5E57, 0x00FF5E57)
+            } else {
+                intArrayOf(0x00E02424, 0x88E02424, 0xCCFF3B30, 0x88E02424, 0x00E02424)
+            }
+            val coreCols = if (isDark) {
+                intArrayOf(0x00FF8A80, 0xAAFF9E94, 0xF2FFE3E0, 0xAAFF9E94, 0x00FF8A80)
+            } else {
+                intArrayOf(0x00D91E18, 0xBBE02424, 0xFFFF3B30, 0xBBE02424, 0x00D91E18)
+            }
+            val pos = floatArrayOf(0f, 0.22f, 0.50f, 0.78f, 1f)
+            glowPaint.shader = LinearGradient(0f, 0f, w, 0f, glowCols, pos, Shader.TileMode.CLAMP)
+            midPaint.shader = LinearGradient(0f, 0f, w, 0f, midCols, pos, Shader.TileMode.CLAMP)
+            corePaint.shader = LinearGradient(0f, 0f, w, 0f, coreCols, pos, Shader.TileMode.CLAMP)
+        }
+
+        private fun buildWave(
+            path: Path,
+            w: Float,
+            cy: Float,
+            maxAmp: Float,
+            freq: Float,
+            phaseOffset: Float,
+            scale: Float
+        ) {
+            path.reset()
+            val steps = 64
+            for (i in 0..steps) {
+                val u = i.toFloat() / steps.toFloat()
+                val x = u * w
+                val env = sin(PI * u).pow(1.65).toFloat()
+                val s1 = sin((u * freq * 2.0 * PI) - phaseOffset)
+                val s2 = sin((u * (freq * 0.58) * 2.0 * PI) + phaseOffset * 0.7) * 0.45
+                val y = cy + ((s1 + s2).toFloat() * 0.68f) * maxAmp * env * scale
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
         }
 
         override fun onDraw(canvas: Canvas) {
             val w = width.toFloat()
             val h = height.toFloat()
-            if (w <= 4f || h <= 4f) return
-            val count = bars.size
-            val gap = w / (count * 2f)
-            val barW = max(2f, gap)
-            val cy = h * 0.5f
-            var anyMoving = idlePulse
-            phase += 0.18f
-
-            for (i in 0 until count) {
-                val tgt = if (idlePulse) {
-                    0.25f + 0.35f * kotlin.math.abs(kotlin.math.sin((phase + i * 0.5f).toDouble())).toFloat()
-                } else {
-                    targets[i]
-                }
-                val diff = tgt - bars[i]
-                if (kotlin.math.abs(diff) > 0.01f) anyMoving = true
-                bars[i] += diff * 0.35f
-                val bh = max(barW, h * min(0.92f, bars[i]))
-                val x = i * (w / count) + (w / count - barW) * 0.5f
-                rect.set(x, cy - bh * 0.5f, x + barW, cy + bh * 0.5f)
-                canvas.drawRoundRect(rect, barW * 0.5f, barW * 0.5f, paint)
+            if (w <= 8f || h <= 8f) return
+            if (width != lastW) {
+                lastW = width
+                updateShaders(w)
             }
-            if (anyMoving) postInvalidateOnAnimation()
+
+            val now = SystemClock.uptimeMillis()
+            val dt = if (lastMs == 0L) 0.016f else ((now - lastMs).coerceIn(1L, 48L) / 1000f)
+            lastMs = now
+
+            // Smooth breathing idle & responsive speech amplitude
+            val idleBreath = 0.16f + 0.05f * sin((now / 360.0)).toFloat()
+            val desired = if (targetAmp > idleBreath) targetAmp else idleBreath
+            smoothAmp += (desired - smoothAmp) * (dt * 12f).coerceAtMost(0.45f)
+            targetAmp = (targetAmp - dt * 1.1f).coerceAtLeast(idleBreath)
+
+            phase += dt * (4.6f + smoothAmp * 3.8f)
+
+            val cy = h * 0.5f
+            val maxAmp = h * 0.40f * smoothAmp
+
+            buildWave(path1, w, cy, maxAmp, 2.35f, phase, 1.0f)
+            buildWave(path2, w, cy, maxAmp, 1.75f, phase * 1.28f + 1.4f, 0.72f)
+            buildWave(path3, w, cy, maxAmp, 3.10f, phase * 0.85f + 2.7f, 0.52f)
+
+            // Layered glowing ribbon effect
+            canvas.drawPath(path1, glowPaint)
+            canvas.drawPath(path2, midPaint)
+            canvas.drawPath(path3, midPaint)
+            canvas.drawPath(path1, corePaint)
+
+            postInvalidateOnAnimation()
         }
     }
 }

@@ -319,7 +319,7 @@ object MyanmarVoiceController {
             m.alpha = if (uiState == IDLE) 0.85f else 1f
             if (uiState != REC) { m.scaleX = 1f; m.scaleY = 1f }
         }
-        if (t != null) SMBoardUiHelper.applyVoicePill(t, uiState, baseColor, uiMsg)
+        if (t != null) SMBoardUiHelper.applyVoicePill(t, IDLE, baseColor, if (uiState == IDLE) uiMsg else "")
     }
 }
 

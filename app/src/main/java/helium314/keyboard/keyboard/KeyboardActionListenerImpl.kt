@@ -181,7 +181,7 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
         keyboardSwitcher.onFinishSlidingInput(latinIME.currentAutoCapsState, latinIME.currentRecapitalizeState)
 
     override fun onCustomRequest(request: KeyboardActionListener.CustomAction) = when (request) {
-        KeyboardActionListener.CustomAction.SHOW_INPUT_METHOD_PICKER -> latinIME.showInputPickerDialog()
+        KeyboardActionListener.CustomAction.SHOW_INPUT_METHOD_PICKER -> true
         KeyboardActionListener.CustomAction.TOUCHPAD_ON -> {
             keyboardSwitcher.mainKeyboardView?.alpha = 0.5f
             true
@@ -333,6 +333,7 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
         if (smShiftSel && latinIME.prefs().getBoolean(helium314.keyboard.latin.settings.Settings.PREF_SHIFT_SPACE_SELECT, helium314.keyboard.latin.settings.Defaults.PREF_SHIFT_SPACE_SELECT)) {
             val ic = latinIME.currentInputConnection
             if (ic != null) {
+                inputLogic.finishInput()
                 val rtlSel = RichInputMethodManager.getInstance().currentSubtype.isRtlSubtype
                 val selSteps = if (rtlSel) -rawSteps else rawSteps
                 val kc = if (selSteps < 0) android.view.KeyEvent.KEYCODE_DPAD_LEFT else android.view.KeyEvent.KEYCODE_DPAD_RIGHT
