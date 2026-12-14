@@ -86,6 +86,8 @@ object Defaults {
     const val PREF_APP_ICON = "default"
     const val PREF_INLINE_MATH = true
     const val PREF_LIQUID_GLASS_POPUP = true
+    const val PREF_XMAS_SNOWFALL = true
+    const val PREF_IOS_TAPTIC = true
     const val PREF_MYANMAR_4ROW = false
     const val PREF_MYANGLISH_ENABLED = false
     const val PREF_MYANGLISH_SPACE_CONVERT = true
@@ -142,7 +144,7 @@ object Defaults {
     val PREF_SPACE_HORIZONTAL_SWIPE = KeyboardActionListener.SwipeAction.SWITCH_LANGUAGE.name
     @JvmField
     val PREF_SPACE_VERTICAL_SWIPE = KeyboardActionListener.SwipeAction.NONE.name
-    const val PREF_DELETE_SWIPE = 1
+    const val PREF_DELETE_SWIPE = 2
     const val PREF_AUTOSPACE_AFTER_PUNCTUATION = false
     const val PREF_AUTOSPACE_AFTER_SUGGESTION = true
     const val PREF_AUTOSPACE_AFTER_GESTURE_TYPING = true

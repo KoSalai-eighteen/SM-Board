@@ -72,6 +72,7 @@ import helium314.keyboard.keyboard.KeyboardLayoutSet
 import helium314.keyboard.keyboard.KeyboardSwitcher
 import helium314.keyboard.keyboard.KeyboardTheme
 import helium314.keyboard.keyboard.SMBoardGlassHelper
+import helium314.keyboard.keyboard.SMBoardSnowHelper
 import helium314.keyboard.keyboard.internal.KeyboardIconsSet
 import helium314.keyboard.latin.R
 import helium314.keyboard.latin.settings.Defaults
@@ -119,6 +120,40 @@ private data class VisualThemeCardData(
 )
 
 private val VISUAL_THEME_CARDS = listOf(
+    VisualThemeCardData(
+        id = "xmas_auto",
+        title = "Xmas Auto",
+        isSplitAuto = true,
+        leftBg = Color(0xFFDCEAF8),
+        leftKey = Color(0xFFFFFFFF),
+        leftFn = Color(0xFFCBE0F5),
+        leftText = Color(0xFF101926),
+        rightBg = Color(0xFF520812),
+        rightKey = Color(0xFF8C2332),
+        rightFn = Color(0xFF6D1522),
+        rightText = Color(0xFFFFFFFF),
+        accent = Color(0xFFE02424),
+    ),
+    VisualThemeCardData(
+        id = KeyboardTheme.THEME_XMAS_SNOW_LIGHT,
+        title = "Frosted Snow",
+        isSplitAuto = false,
+        leftBg = Color(0xFFDCEAF8),
+        leftKey = Color(0xFFFFFFFF),
+        leftFn = Color(0xFFCBE0F5),
+        leftText = Color(0xFF101926),
+        accent = Color(0xFFE02424),
+    ),
+    VisualThemeCardData(
+        id = KeyboardTheme.THEME_XMAS_CRIMSON_DARK,
+        title = "Festive Crimson",
+        isSplitAuto = false,
+        leftBg = Color(0xFF520812),
+        leftKey = Color(0xFF8C2332),
+        leftFn = Color(0xFF6D1522),
+        leftText = Color(0xFFFFFFFF),
+        accent = Color(0xFF1D8F4E),
+    ),
     VisualThemeCardData(
         id = "ios27_auto",
         title = "iOS 27 Auto",
@@ -277,6 +312,7 @@ fun AppearanceScreen(
     }
     val roundedCorners = remember(prefTick) { prefs.getBoolean(Settings.PREF_ROUNDED_CORNERS, Defaults.PREF_ROUNDED_CORNERS) }
     val glassPopup = remember(prefTick) { prefs.getBoolean(Settings.PREF_LIQUID_GLASS_POPUP, Defaults.PREF_LIQUID_GLASS_POPUP) }
+    val xmasSnowfall = remember(prefTick) { prefs.getBoolean(Settings.PREF_XMAS_SNOWFALL, Defaults.PREF_XMAS_SNOWFALL) }
     val keyBorders = remember(prefTick) { prefs.getBoolean(Settings.PREF_THEME_KEY_BORDERS, Defaults.PREF_THEME_KEY_BORDERS) }
     val fontScale = remember(prefTick) { prefs.getFloat(Settings.PREF_FONT_SCALE, Defaults.PREF_FONT_SCALE) }
     val emojiScale = remember(prefTick) { prefs.getFloat(Settings.PREF_EMOJI_FONT_SCALE, Defaults.PREF_EMOJI_FONT_SCALE) }
@@ -286,6 +322,7 @@ fun AppearanceScreen(
     val selectedCardId = when {
         dayNightMode && dayTheme == KeyboardTheme.THEME_IOS27_LIGHT && nightTheme == KeyboardTheme.THEME_IOS27_DARK -> "ios27_auto"
         dayNightMode && dayTheme == KeyboardTheme.THEME_LIQUID_CLEAR_LIGHT && nightTheme == KeyboardTheme.THEME_LIQUID_CLEAR_DARK -> "ultra_auto"
+        dayNightMode && dayTheme == KeyboardTheme.THEME_XMAS_SNOW_LIGHT && nightTheme == KeyboardTheme.THEME_XMAS_CRIMSON_DARK -> "xmas_auto"
         !dayNightMode -> dayTheme
         else -> ""
     }
@@ -310,6 +347,11 @@ fun AppearanceScreen(
                     putBoolean(Settings.PREF_THEME_DAY_NIGHT, true)
                     putString(Settings.PREF_THEME_COLORS, KeyboardTheme.THEME_LIQUID_CLEAR_LIGHT)
                     putString(Settings.PREF_THEME_COLORS_NIGHT, KeyboardTheme.THEME_LIQUID_CLEAR_DARK)
+                }
+                "xmas_auto" -> {
+                    putBoolean(Settings.PREF_THEME_DAY_NIGHT, true)
+                    putString(Settings.PREF_THEME_COLORS, KeyboardTheme.THEME_XMAS_SNOW_LIGHT)
+                    putString(Settings.PREF_THEME_COLORS_NIGHT, KeyboardTheme.THEME_XMAS_CRIMSON_DARK)
                 }
                 else -> {
                     putBoolean(Settings.PREF_THEME_DAY_NIGHT, false)
@@ -491,6 +533,20 @@ fun AppearanceScreen(
                                 reloadKeyboardNow()
                             }
                         )
+                        HorizontalDivider(modifier = Modifier.padding(start = 16.dp), color = divColor, thickness = 0.6.dp)
+
+                        AppearanceToggleRow(
+                            title = "Christmas Snowfall",
+                            subtitle = "ခရစ္စမတ် Theme တွင် နှင်းပွင့်ကျ Animation",
+                            checked = xmasSnowfall,
+                            titleColor = titleColor,
+                            subColor = subColor,
+                            onToggle = { next ->
+                                prefs.edit { putBoolean(Settings.PREF_XMAS_SNOWFALL, next) }
+                                SMBoardSnowHelper.invalidateCache()
+                                reloadKeyboardNow()
+                            }
+                        )
                     }
                 }
 
@@ -583,7 +639,7 @@ fun AppearanceScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 14.dp),
+                            .padding(horizontal = 8.dp, vertical = 14.dp),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         val iconChoices = listOf(
@@ -591,6 +647,7 @@ fun AppearanceScreen(
                             Triple(SMBoardAppIconHelper.ICON_OBSIDIAN, "Obsidian", Pair(Color(0xFF0B0C10), Color(0xFF0A84FF))),
                             Triple(SMBoardAppIconHelper.ICON_GLASS, "Glass", Pair(Color(0xFFDCE9FA), Color(0xFF1E2532))),
                             Triple(SMBoardAppIconHelper.ICON_EMERALD, "Emerald", Pair(Color(0xFF34C759), Color(0xFFFFFFFF))),
+                            Triple(SMBoardAppIconHelper.ICON_CHRISTMAS, "Holiday", Pair(Color(0xFFB71C1C), Color(0xFFFFD54F))),
                         )
                         iconChoices.forEach { (id, label, cols) ->
                             val isSel = selectedAppIcon == id
@@ -599,11 +656,11 @@ fun AppearanceScreen(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(14.dp))
                                     .clickable { SMBoardAppIconHelper.applyIcon(ctx, id) }
-                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                                    .padding(horizontal = 2.dp, vertical = 4.dp)
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(52.dp)
+                                        .size(46.dp)
                                         .clip(RoundedCornerShape(14.dp))
                                         .background(cols.first)
                                         .border(
@@ -1139,6 +1196,12 @@ fun createAppearanceSettings(context: Context) = listOf(
     Setting(context, Settings.PREF_LIQUID_GLASS_POPUP, R.string.smboard_liquid_glass_popup, R.string.smboard_liquid_glass_popup_summary) {
         SwitchPreference(it, Defaults.PREF_LIQUID_GLASS_POPUP) {
             SMBoardGlassHelper.invalidateCache()
+            KeyboardSwitcher.getInstance().setThemeNeedsReload()
+        }
+    },
+    Setting(context, Settings.PREF_XMAS_SNOWFALL, R.string.smboard_xmas_snowfall, R.string.smboard_xmas_snowfall_summary) {
+        SwitchPreference(it, Defaults.PREF_XMAS_SNOWFALL) {
+            SMBoardSnowHelper.invalidateCache()
             KeyboardSwitcher.getInstance().setThemeNeedsReload()
         }
     },

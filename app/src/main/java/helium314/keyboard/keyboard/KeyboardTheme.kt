@@ -65,6 +65,8 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
         const val THEME_PINK = "pink"
         const val THEME_SAND = "sand"
         const val THEME_VIOLETTE = "violette"
+        const val THEME_XMAS_SNOW_LIGHT = "xmas_snow_light"
+        const val THEME_XMAS_CRIMSON_DARK = "xmas_crimson_dark"
         const val THEME_LIQUID_CLEAR_LIGHT = "liquid_clear_light"
         const val THEME_LIQUID_CLEAR_DARK = "liquid_clear_dark"
         const val THEME_LIQUID_TINT_LIGHT = "liquid_tint_light"
@@ -78,6 +80,7 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
         const val THEME_IOS_GLASS_LIGHT = "ios_glass_light"
         const val THEME_IOS_GLASS_DARK = "ios_glass_dark"
         fun getAvailableDefaultColors(prefs: SharedPreferences, isNight: Boolean) = listOfNotNull(
+            if (!isNight) THEME_XMAS_SNOW_LIGHT else null, THEME_XMAS_CRIMSON_DARK,
             if (!isNight) THEME_LIQUID_CLEAR_LIGHT else null, THEME_LIQUID_CLEAR_DARK,
             if (!isNight) THEME_LIQUID_TINT_LIGHT else null, THEME_LIQUID_TINT_DARK,
             if (!isNight) THEME_IOS_CERAMIC_LIGHT else null, THEME_IOS_TITANIUM_DARK,
@@ -179,6 +182,7 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) DynamicColors(context, themeStyle, hasBorders, backgroundImage)
                     else getThemeColors(THEME_LIGHT, themeStyle, context, prefs, isNight)
                 }
+                THEME_XMAS_SNOW_LIGHT, THEME_XMAS_CRIMSON_DARK,
                 THEME_LIQUID_CLEAR_LIGHT, THEME_LIQUID_CLEAR_DARK,
                 THEME_LIQUID_TINT_LIGHT, THEME_LIQUID_TINT_DARK,
                 THEME_IOS_CERAMIC_LIGHT, THEME_IOS_TITANIUM_DARK ->

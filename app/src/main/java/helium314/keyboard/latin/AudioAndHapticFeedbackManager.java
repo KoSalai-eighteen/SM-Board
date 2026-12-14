@@ -92,6 +92,7 @@ public final class AudioAndHapticFeedbackManager {
         if (mSettingsValues == null || !mSettingsValues.mVibrateOn || (mDoNotDisturb && !mSettingsValues.mVibrateInDndMode)) return;
         if (hapticEvent == HapticEvent.NO_HAPTICS) return;
         if (!SMBoardFeedbackHelper.shouldVibrate(mContext, category)) return;
+        if (SMBoardTapticHelper.performIfEnabled(mContext, mVibrator, view, category, hapticEvent)) return;
         SMBoardFeedbackHelper.performVibration(mContext, mVibrator, view, hapticEvent, mSettingsValues.mKeypressVibrationDuration);
     }
 

@@ -65,10 +65,18 @@ object SMBoardGlassHelper {
     fun isAnyLiquidGlass(name: String): Boolean =
         isLiquidClear(name) || isLiquidTinted(name)
 
+    @JvmStatic
+    fun isChristmasTheme(name: String): Boolean =
+        name == KeyboardTheme.THEME_XMAS_SNOW_LIGHT || name == KeyboardTheme.THEME_XMAS_CRIMSON_DARK
+
+    @JvmStatic
+    fun getCachedTheme(): String = cachedTheme
+
     fun isBlurTheme(name: String): Boolean =
-        isAnyLiquidGlass(name) || name == KeyboardTheme.THEME_IOS_GLASS_LIGHT || name == KeyboardTheme.THEME_IOS_GLASS_DARK
+        isAnyLiquidGlass(name) || isChristmasTheme(name) || name == KeyboardTheme.THEME_IOS_GLASS_LIGHT || name == KeyboardTheme.THEME_IOS_GLASS_DARK
 
     fun isDarkThemeName(name: String): Boolean = when (name) {
+        KeyboardTheme.THEME_XMAS_CRIMSON_DARK,
         KeyboardTheme.THEME_LIQUID_CLEAR_DARK,
         KeyboardTheme.THEME_LIQUID_TINT_DARK,
         KeyboardTheme.THEME_IOS_TITANIUM_DARK,
@@ -79,6 +87,8 @@ object SMBoardGlassHelper {
     }
 
     fun isIos27RadiusTheme(name: String): Boolean = when (name) {
+        KeyboardTheme.THEME_XMAS_SNOW_LIGHT,
+        KeyboardTheme.THEME_XMAS_CRIMSON_DARK,
         KeyboardTheme.THEME_LIQUID_CLEAR_LIGHT,
         KeyboardTheme.THEME_LIQUID_CLEAR_DARK,
         KeyboardTheme.THEME_LIQUID_TINT_LIGHT,
@@ -165,6 +175,28 @@ object SMBoardGlassHelper {
         val fnFrac = (0.44f + op * 0.38f).coerceAtMost(0.90f)
 
         return when (themeName) {
+            KeyboardTheme.THEME_XMAS_SNOW_LIGHT -> DefaultColors(
+                themeStyle, hasBorders,
+                0xFFE02424.toInt(),
+                withAlpha(0xDCEAF8, (bgFracClear + 0.06f).coerceAtMost(0.92f)),
+                withAlpha(0xFFFFFF, (keyFrac + 0.06f).coerceAtMost(0.96f)),
+                withAlpha(0xCBE0F5, (fnFrac + 0.06f).coerceAtMost(0.92f)),
+                withAlpha(0xFFFFFF, (keyFrac + 0.06f).coerceAtMost(0.96f)),
+                0xFF101926.toInt(),
+                0xFF536982.toInt(),
+                keyboardBackground = backgroundImage,
+            )
+            KeyboardTheme.THEME_XMAS_CRIMSON_DARK -> DefaultColors(
+                themeStyle, hasBorders,
+                0xFF1D8F4E.toInt(),
+                withAlpha(0x520812, (bgFracClear + 0.22f).coerceAtMost(0.96f)),
+                withAlpha(0x8C2332, (keyFrac + 0.08f).coerceAtMost(0.94f)),
+                withAlpha(0x6D1522, (fnFrac + 0.08f).coerceAtMost(0.92f)),
+                withAlpha(0x8C2332, (keyFrac + 0.08f).coerceAtMost(0.94f)),
+                0xFFFFF7F8.toInt(),
+                0xFFE5BAC0.toInt(),
+                keyboardBackground = backgroundImage,
+            )
             KeyboardTheme.THEME_LIQUID_CLEAR_LIGHT -> DefaultColors(
                 themeStyle, hasBorders,
                 0xFF007AFF.toInt(),
@@ -374,8 +406,12 @@ object SMBoardGlassHelper {
         val dark = isDarkThemeName(theme)
         val obsidian = theme == KeyboardTheme.THEME_LIQUID_CLEAR_DARK
         val ultraClear = theme == KeyboardTheme.THEME_LIQUID_CLEAR_LIGHT
+        val xmasSnow = theme == KeyboardTheme.THEME_XMAS_SNOW_LIGHT
+        val xmasCrimson = theme == KeyboardTheme.THEME_XMAS_CRIMSON_DARK
 
         val fillColor = when {
+            xmasCrimson -> 0xEC8E2130.toInt()
+            xmasSnow -> 0xECF0F7FF.toInt()
             obsidian -> 0xE6252832.toInt()
             dark -> 0xE83B3E47.toInt()
             ultraClear -> 0xE2F4F8FF.toInt()

@@ -15,12 +15,14 @@ object SMBoardAppIconHelper {
     const val ICON_OBSIDIAN = "obsidian"
     const val ICON_GLASS = "glass"
     const val ICON_EMERALD = "emerald"
+    const val ICON_CHRISTMAS = "christmas"
 
     private val ALIASES = listOf(
         ICON_DEFAULT to "helium314.keyboard.settings.LauncherDefault",
         ICON_OBSIDIAN to "helium314.keyboard.settings.LauncherObsidian",
         ICON_GLASS to "helium314.keyboard.settings.LauncherGlass",
         ICON_EMERALD to "helium314.keyboard.settings.LauncherEmerald",
+        ICON_CHRISTMAS to "helium314.keyboard.settings.LauncherChristmas",
     )
 
     fun currentIcon(ctx: Context): String =

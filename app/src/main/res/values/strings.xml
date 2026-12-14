@@ -1356,4 +1356,10 @@ New dictionary:
     <string name="smboard_inline_math_summary">Evaluate math expressions like 1500+450= in the suggestion bar</string>
     <string name="smboard_liquid_glass_popup">Liquid Glass Key Popup</string>
     <string name="smboard_liquid_glass_popup_summary">Translucent iOS 27 frosted glass key press preview</string>
+    <string name="theme_name_xmas_snow_light">Frosted Snow</string>
+    <string name="theme_name_xmas_crimson_dark">Festive Crimson</string>
+    <string name="smboard_xmas_snowfall">Christmas Snowfall</string>
+    <string name="smboard_xmas_snowfall_summary">Gentle falling snow animation on Christmas themes</string>
+    <string name="smboard_ios_taptic">iOS Per-Key Taptic</string>
+    <string name="smboard_ios_taptic_summary">Distinct light/firm iPhone-style haptic feedback per key type</string>
 </resources>

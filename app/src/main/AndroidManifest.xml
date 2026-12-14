@@ -111,6 +111,19 @@ SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
             </intent-filter>
         </activity-alias>
 
+        <activity-alias android:name="helium314.keyboard.settings.LauncherChristmas"
+                android:targetActivity="helium314.keyboard.settings.SettingsActivity"
+                android:label="@string/english_ime_name"
+                android:icon="@drawable/ic_sm_appicon_christmas"
+                android:roundIcon="@drawable/ic_sm_appicon_christmas"
+                android:enabled="false"
+                android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
         <!-- separate activity that's used internally, only necessary in case the launcher icon is disabled on Android < 10 -->
         <activity android:name="helium314.keyboard.settings.SettingsActivity2"
             android:theme="@style/platformActivityTheme"

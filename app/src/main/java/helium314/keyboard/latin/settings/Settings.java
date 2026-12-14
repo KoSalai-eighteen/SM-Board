@@ -101,6 +101,8 @@ public final class Settings implements SharedPreferences.OnSharedPreferenceChang
     public static final String PREF_APP_ICON = "smboard_app_icon";
     public static final String PREF_INLINE_MATH = "smboard_inline_math";
     public static final String PREF_LIQUID_GLASS_POPUP = "smboard_liquid_glass_popup";
+    public static final String PREF_XMAS_SNOWFALL = "smboard_xmas_snowfall";
+    public static final String PREF_IOS_TAPTIC = "smboard_ios_taptic";
     public static final String PREF_MYANMAR_4ROW = "smboard_myanmar_4row";
     public static final String PREF_MYANGLISH_ENABLED = "smboard_myanglish_enabled";
     public static final String PREF_MYANGLISH_SPACE_CONVERT = "smboard_myanglish_space_convert";

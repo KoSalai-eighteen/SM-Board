@@ -299,6 +299,7 @@ public class KeyboardView extends View {
         SMBoardGlassHelper.syncPrefs(getContext());
         SMBoardGlassHelper.resetFrameGlow();
         boolean smNeedsNextFrame = false;
+        final boolean smSnowActive = SMBoardSnowHelper.drawBackgroundSnow(this, canvas);
         if (drawAllKeys || isHardwareAccelerated) {
             if (!isHardwareAccelerated && background != null) {
                 // Need to draw keyboard background on {@link #mOffscreenBuffer}.
@@ -343,7 +344,10 @@ public class KeyboardView extends View {
             }
         }
 
-        final boolean smAnyAnim = smNeedsNextFrame || SMBoardGlassHelper.consumeFrameGlow();
+        if (smSnowActive) {
+            SMBoardSnowHelper.drawForegroundSnow(this, canvas);
+        }
+        final boolean smAnyAnim = smNeedsNextFrame || SMBoardGlassHelper.consumeFrameGlow() || smSnowActive;
         mInvalidatedKeys.clear();
         mInvalidateAllKeys = smAnyAnim && !isHardwareAccelerated;
         if (smAnyAnim) {
