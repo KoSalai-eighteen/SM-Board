@@ -122,8 +122,8 @@ object MyanmarVoiceController {
     /** Offline cap: segmentation transcribes as we go, so a long buffer is
      *  only ~7.7 MB of floats and segments are already done by stop time. */
     private const val MAX_SAMPLES_OFFLINE = RATE * 120
-    /** Gemini path uploads one clip; keep the previous 30 s cap. */
-    private const val MAX_SAMPLES_GEMINI = RATE * 30
+    /** Gemini is segmented like offline now, so the same long cap applies. */
+    private const val MAX_SAMPLES_GEMINI = RATE * 120
     private const val MIN_TRANSCRIBE_SAMPLES = 7200 // 0.45 s, engine minimum
     /** Smart cleanup slower than this is discarded; basic text stays. */
     private const val SMART_TIMEOUT_MS = 15_000L
@@ -229,7 +229,32 @@ object MyanmarVoiceController {
         // Completed segment transcripts, in order. Written on [exec] only
         // (segment tasks + final assembly are serialized there).
         val segmentTexts = mutableListOf<String>()
+        // Gemini segment results (raw + cleaned), in order, exec-only.
+        val geminiRawTexts = mutableListOf<String>()
+        val geminiCleanTexts = mutableListOf<String>()
         val segmentError = AtomicBoolean(false)
+
+        // One Gemini segment: upload while recording continues, preview the
+        // cleaned text, retry once on failure, then fall back to offline
+        // ASR for just this segment so speech is never lost.
+        fun transcribeGeminiSegment(audio: FloatArray): Pair<String, String> {
+            val p = app.prefs()
+            val basicOn = p.getBoolean(Settings.PREF_VOICE_CLEANUP, Defaults.PREF_VOICE_CLEANUP)
+            val smartOn = p.getBoolean(Settings.PREF_VOICE_SMART_CLEANUP, Defaults.PREF_VOICE_SMART_CLEANUP)
+            repeat(2) {
+                val pair = SMBoardTranslateEngine.transcribeVoiceWithGemini(app, audio, basicOn, smartOn)
+                if (pair != null && pair.second.isNotBlank()) {
+                    val raw = SMBoardVoiceCleanup.fixBurmeseSpacing(pair.first.ifBlank { pair.second })
+                    val clean = if (basicOn) SMBoardVoiceCleanup.cleanAfterGemini(app, pair.second) else raw
+                    return raw to clean
+                }
+            }
+            val raw = MyanmarVoiceEngine.transcribe(app, audio).trim()
+            val clean = if (raw.isEmpty()) "" else if (basicOn) {
+                SMBoardVoiceCleanup.cleanTextOffline(app, SMBoardVoiceCleanup.fixThoneVerbContext(raw))
+            } else SMBoardVoiceCleanup.fixBurmeseSpacing(raw)
+            return raw to clean
+        }
 
         fun submitSegment(samples: FloatArray, seg: SMBoardVoiceSegmenter.Segment) {
             // Pad very short segments back into preceding audio so the
@@ -241,6 +266,16 @@ object MyanmarVoiceController {
             exec.execute {
                 if (gen != sessionGen.get()) return@execute
                 try {
+                    if (useGeminiAudio) {
+                        val (raw, clean) = transcribeGeminiSegment(audio)
+                        if (gen != sessionGen.get()) return@execute
+                        geminiRawTexts.add(raw); geminiCleanTexts.add(clean)
+                        val preview = SMBoardVoiceCleanup.fixBurmeseSpacing(
+                            geminiCleanTexts.filter { it.isNotEmpty() }.joinToString(" ")
+                        )
+                        if (preview.isNotEmpty()) SMBoardVoiceBarHelper.updatePreviewText(preview)
+                        return@execute
+                    }
                     val text = MyanmarVoiceEngine.transcribe(app, audio).trim()
                     if (gen != sessionGen.get()) return@execute
                     segmentTexts.add(text)
@@ -280,7 +315,7 @@ object MyanmarVoiceController {
             val samples = FloatArray(maxSamples)
             val chunk = ShortArray(1024)
             val segmenter = SMBoardVoiceSegmenter(RATE)
-            var count = 0; var heard = false; var sil = 0; var wait = 0; var ticks = 0
+            var count = 0; var heard = false; var ticks = 0
             try {
                 rec.startRecording()
                 while (recording.get() && !manualStop.get() && !cancelled.get() && count < maxSamples) {
@@ -293,18 +328,12 @@ object MyanmarVoiceController {
                     }
                     count += n; ticks++
                     val rms = sqrt(sum / n).toFloat()
-                    if (useGeminiAudio) {
-                        // Unchanged Gemini behavior: one clip, 1.75 s silence
-                        // stop, 7 s no-speech timeout.
-                        if (rms > SMBoardVoiceSegmenter.ABSOLUTE_RMS_FLOOR) { heard = true; sil = 0 }
-                        else if (heard) { sil += n; if (sil >= (RATE * 1.75f).toInt()) break }
-                        else { wait += n; if (wait >= RATE * 7) break }
-                    } else {
-                        val update = segmenter.onChunk(rms, n, count)
-                        heard = segmenter.heardSpeech
-                        for (seg in update.flushed) submitSegment(samples, seg)
-                        if (update.shouldAutoStop || update.noSpeechTimeout) break
-                    }
+                    // Both offline and Gemini use VAD segmentation:
+                    // segments transcribe/upload while recording continues.
+                    val update = segmenter.onChunk(rms, n, count)
+                    heard = segmenter.heardSpeech
+                    for (seg in update.flushed) submitSegment(samples, seg)
+                    if (update.shouldAutoStop || update.noSpeechTimeout) break
                     if (ticks % 2 == 0) {
                         pulse(rms)
                         SMBoardVoiceBarHelper.updateWaveform(rms)
@@ -323,8 +352,8 @@ object MyanmarVoiceController {
                 flash("စကားသံ မကြားရပါ")
                 return@Thread
             }
-            val tail = if (useGeminiAudio) null else segmenter.finish(count)
-            if (useGeminiAudio && count < MIN_TRANSCRIBE_SAMPLES) {
+            val tail = segmenter.finish(count)
+            if (useGeminiAudio && count < MIN_TRANSCRIBE_SAMPLES && geminiCleanTexts.isEmpty()) {
                 SMBoardVoiceBarHelper.dismiss()
                 flash("စကားသံ တိုလွန်းပါတယ်")
                 return@Thread
@@ -333,7 +362,6 @@ object MyanmarVoiceController {
             val workLabel = if (useGeminiAudio) "✦ Gemini AI..." else "စာပြောင်းနေပါတယ်..."
             setUi(WORK, workLabel)
             SMBoardVoiceBarHelper.showWorkingBar(workLabel)
-            val audio = if (useGeminiAudio) samples.copyOf(count) else null
             // Final assembly is queued on the same serial executor, so all
             // segment tasks submitted during recording finish first.
             exec.execute {
@@ -341,28 +369,27 @@ object MyanmarVoiceController {
                     val p = app.prefs()
                     val basicOn = p.getBoolean(Settings.PREF_VOICE_CLEANUP, Defaults.PREF_VOICE_CLEANUP)
                     val smartOn = p.getBoolean(Settings.PREF_VOICE_SMART_CLEANUP, Defaults.PREF_VOICE_SMART_CLEANUP)
-                    if (useGeminiAudio && audio != null) {
-                        var rawText = ""
-                        var cleanedText = ""
-                        val aiPair = SMBoardTranslateEngine.transcribeVoiceWithGemini(app, audio, basicOn, smartOn)
-                        if (aiPair != null && aiPair.second.isNotBlank()) {
-                            rawText = SMBoardVoiceCleanup.fixBurmeseSpacing(aiPair.first.ifBlank { aiPair.second })
-                            // Clean up text off: insert the raw transcript.
-                            cleanedText = if (basicOn) {
-                                SMBoardVoiceCleanup.cleanAfterGemini(app, aiPair.second)
-                            } else rawText
-                        }
-                        if (cleanedText.isEmpty()) {
-                            // Previous fallback: offline ASR on the whole clip.
-                            rawText = MyanmarVoiceEngine.transcribe(app, audio).trim()
-                            if (rawText.isNotEmpty()) {
-                                cleanedText = if (basicOn) {
-                                    SMBoardVoiceCleanup.cleanTextOffline(
-                                        app, SMBoardVoiceCleanup.fixThoneVerbContext(rawText)
-                                    )
-                                } else SMBoardVoiceCleanup.fixBurmeseSpacing(rawText)
+                    if (useGeminiAudio) {
+                        // Only the tail segment is left; earlier segments
+                        // were uploaded while recording.
+                        if (tail != null) {
+                            val from = if (tail.end - tail.start < MIN_TRANSCRIBE_SAMPLES) {
+                                maxOf(0, tail.end - MIN_TRANSCRIBE_SAMPLES)
+                            } else tail.start
+                            try {
+                                val (raw, clean) = transcribeGeminiSegment(samples.copyOfRange(from, tail.end))
+                                geminiRawTexts.add(raw); geminiCleanTexts.add(clean)
+                            } catch (t: Throwable) {
+                                if (geminiCleanTexts.all { it.isEmpty() }) throw t
+                                segmentError.set(true)
                             }
                         }
+                        val rawText = SMBoardVoiceCleanup.fixBurmeseSpacing(
+                            geminiRawTexts.filter { it.isNotEmpty() }.joinToString(" ")
+                        )
+                        val cleanedText = SMBoardVoiceCleanup.fixBurmeseSpacing(
+                            geminiCleanTexts.filter { it.isNotEmpty() }.joinToString(" ")
+                        )
                         insertResult(app, gen, rawText, cleanedText)
                         return@execute
                     }

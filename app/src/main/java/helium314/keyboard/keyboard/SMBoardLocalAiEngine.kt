@@ -318,7 +318,7 @@ object SMBoardLocalAiEngine {
                 instanceFollowRedirects = false
                 connectTimeout = 15000
                 readTimeout = 30000
-                setRequestProperty("User-Agent", "SM-Board/2.1.0 (Android)")
+                setRequestProperty("User-Agent", "SM-Board/2.2.0 (Android)")
             }
             val code = conn.responseCode
             if (code in listOf(301, 302, 303, 307, 308)) {
