@@ -95,7 +95,8 @@ fun WelcomeWizard(
         if (!enabled) return STEP_ENABLE
         val active = runCatching { UncachedInputMethodManagerUtils.isThisImeCurrent(ctx, imm) }.getOrDefault(false)
         if (!active) return STEP_SWITCH
-        return if (currentStep == STEP_DONE) STEP_DONE else STEP_CONFIGURE
+        // Already default: skip Configure, go straight to Done (close via Start typing).
+        return if (currentStep == STEP_CONFIGURE) STEP_CONFIGURE else STEP_DONE
     }
 
     var step by rememberSaveable { mutableIntStateOf(detectLiveStep(STEP_ENABLE)) }
@@ -121,12 +122,13 @@ fun WelcomeWizard(
     // Smooth auto-advance immediately after user selects SM-Board in system picker
     LaunchedEffect(step) {
         if (step == STEP_ENABLE || step == STEP_SWITCH) {
-            while (true) {
+            // Bounded polling (~15s); resume/focus hooks handle later returns.
+            repeat(68) {
                 delay(220)
                 val next = detectLiveStep(step)
                 if (next != step) {
                     step = next
-                    break
+                    return@LaunchedEffect
                 }
             }
         }

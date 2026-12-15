@@ -40,12 +40,12 @@ fun PreferenceCategory(
     modifier: Modifier = Modifier,
 ) {
     val dark = isSystemInDarkTheme()
-    val subColor = if (dark) Color(0xFF8E8E93) else Color(0xFF6C6C70)
+    val subColor = if (dark) Color(0xFF98989D) else Color(0xFF6E6E73)
     Text(
         text = title.uppercase(),
         modifier = modifier.padding(top = 16.dp, start = 18.dp, end = 14.dp, bottom = 6.dp),
         color = subColor,
-        fontSize = 12.sp,
+        fontSize = 13.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = 0.7.sp
     )
@@ -62,7 +62,7 @@ fun Preference(
 ) {
     val dark = isSystemInDarkTheme()
     val titleColor = if (dark) Color(0xFFFFFFFF) else Color(0xFF111114)
-    val subColor = if (dark) Color(0xFF8E8E93) else Color(0xFF6C6C70)
+    val subColor = if (dark) Color(0xFFAEAEB2) else Color(0xFF6E6E73)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -78,13 +78,13 @@ fun Preference(
             Text(
                 text = name,
                 color = titleColor,
-                fontSize = 15.5.sp,
+                fontSize = 17.sp,
                 fontWeight = FontWeight.Normal,
-                lineHeight = 20.sp
+                lineHeight = 22.sp
             )
             if (description != null) {
                 CompositionLocalProvider(
-                    LocalTextStyle provides MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp, lineHeight = 17.sp),
+                    LocalTextStyle provides MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 18.sp),
                     LocalContentColor provides subColor
                 ) {
                     Text(

@@ -102,7 +102,7 @@ fun VibrationSoundScreen(onClickBack: () -> Unit) {
     val prefs = remember(ctx) { ctx.prefs() }
     val dark = isSystemInDarkTheme()
     val p = remember(dark) { iosPalette(dark) }
-    val accentBlue = if (dark) Color(0xFF4C7EFF) else Color(0xFF007AFF)
+    val accentBlue = if (dark) Color(0xFF0A84FF) else Color(0xFF007AFF)
 
     var prefTick by remember { mutableIntStateOf(0) }
     var showSoundSheet by remember { mutableStateOf(false) }

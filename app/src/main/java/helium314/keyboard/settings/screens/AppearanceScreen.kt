@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -911,8 +912,8 @@ private fun MiniKeyboardThemeCard(
     val borderStroke = if (selected) BorderStroke(2.2.dp, accentBlue) else BorderStroke(0.8.dp, Color.Gray.copy(alpha = 0.28f))
     Box(
         modifier = Modifier
-            .width(112.dp)
-            .height(114.dp)
+            .width(124.dp)
+            .height(118.dp)
             .clip(shape)
             .border(borderStroke, shape)
             .clickable(onClick = onClick)
@@ -1005,7 +1006,7 @@ private fun MiniKeyboardThemeCard(
             Text(
                 text = data.title,
                 color = Color.White,
-                fontSize = 12.sp,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -1070,7 +1071,8 @@ private fun AppearanceNavRow(
             color = subColor,
             fontSize = 15.sp,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 140.dp)
         )
         Spacer(Modifier.width(6.dp))
         Canvas(modifier = Modifier.size(12.dp)) {

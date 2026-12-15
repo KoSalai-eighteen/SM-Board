@@ -51,7 +51,7 @@ fun IosPillSwitch(
     val dark = isSystemInDarkTheme()
     val trackColor by animateColorAsState(
         targetValue = when {
-            checked -> Color(0xFF34C759)
+            checked -> if (dark) Color(0xFF30D158) else Color(0xFF34C759)
             dark -> Color(0xFF39393D)
             else -> Color(0xFFE5E5EA)
         },
@@ -75,18 +75,18 @@ fun IosPillSwitch(
     }
     Box(
         modifier = interactiveMod
-            .width(56.dp)
-            .height(30.dp)
+            .width(51.dp)
+            .height(31.dp)
             .clip(CircleShape)
             .background(trackColor)
-            .padding(3.dp),
+            .padding(2.dp),
         contentAlignment = Alignment.CenterStart
     ) {
         Box(
             modifier = Modifier
-                .offset(x = (17f * progress).dp)
-                .width(33.dp)
-                .height(24.dp)
+                .offset(x = (20f * progress).dp)
+                .width(27.dp)
+                .height(27.dp)
                 .shadow(elevation = 2.dp, shape = CircleShape)
                 .clip(CircleShape)
                 .background(Color.White)
