@@ -91,11 +91,19 @@ public final class KeyPreviewChoreographer {
         keyPreviewView.setPreviewVisual(key, iconsSet, drawParams);
         // iOS balloon: magnified glyph + neck padding must be set before measure;
         // legacy path resets any balloon geometry left from a previous theme
-        boolean balloon = helium314.keyboard.keyboard.SMBoardGlassHelper.prepareBalloonPreview(keyPreviewView);
+        boolean balloon = helium314.keyboard.keyboard.SMBoardGlassHelper.prepareBalloonPreview(
+                keyPreviewView, key.getDrawWidth(), key.getHeight());
         if (!balloon) {
             helium314.keyboard.keyboard.SMBoardGlassHelper.clearBalloonPreview(keyPreviewView);
+            keyPreviewView.measure(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        } else {
+            // Balloon drawable has no intrinsic size: measure at the exact
+            // iOS-proportioned size prepareBalloonPreview put in min/max,
+            // otherwise the preview stretches to several times key height.
+            keyPreviewView.measure(
+                    View.MeasureSpec.makeMeasureSpec(keyPreviewView.getMinWidth(), View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(keyPreviewView.getMinHeight(), View.MeasureSpec.EXACTLY));
         }
-        keyPreviewView.measure(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         mParams.setGeometry(keyPreviewView);
         int previewWidth = keyPreviewView.getMeasuredWidth();
         int previewHeight = keyPreviewView.getMeasuredHeight();

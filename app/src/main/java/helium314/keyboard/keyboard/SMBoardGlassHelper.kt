@@ -451,19 +451,30 @@ object SMBoardGlassHelper {
      * reserves the neck area at the bottom. Returns false to keep legacy sizing.
      */
     @JvmStatic
-    fun prepareBalloonPreview(view: KeyPreviewView): Boolean {
+    fun prepareBalloonPreview(view: KeyPreviewView, keyDrawWidthPx: Int, keyHeightPx: Int): Boolean {
         if (!isBalloonPreviewEnabled(view.context)) return false
         val d = view.resources.displayMetrics.density
-        // magnify glyph ~1.35x over the normal preview size (icon previews have no text)
+        // iOS balloon proportions: ~1.35x key width, ~2.0x key height total
+        // (body + short neck). Exact size is enforced via min=max and an
+        // EXACTLY measure in the choreographer; without it the balloon
+        // drawable has no intrinsic size and the preview height explodes.
+        val widthPx = (keyDrawWidthPx * 1.35f).roundToInt()
+            .coerceIn((56f * d).roundToInt(), (76f * d).roundToInt())
+        val heightPx = (keyHeightPx * 2.0f).roundToInt()
+            .coerceIn((84f * d).roundToInt(), (112f * d).roundToInt())
+        // Glyph at normal aspect, magnified but capped so it fits the body:
+        // the stock preview size is already ~0.82x key size.
         if (!view.text.isNullOrEmpty()) {
-            view.textSize = view.textSize * 1.35f
+            view.textSize = min(view.textSize * 1.15f, keyHeightPx * 0.60f)
         }
         view.setPadding(
-            (16f * d).roundToInt(), (10f * d).roundToInt(),
-            (16f * d).roundToInt(), (24f * d).roundToInt() // neck
+            (8f * d).roundToInt(), (8f * d).roundToInt(),
+            (8f * d).roundToInt(), (26f * d).roundToInt() // short neck
         )
-        view.minWidth = (56f * d).roundToInt()
-        view.minHeight = (76f * d).roundToInt()
+        view.minWidth = widthPx
+        view.maxWidth = widthPx
+        view.minHeight = heightPx
+        view.maxHeight = heightPx
         return true
     }
 
@@ -527,7 +538,9 @@ object SMBoardGlassHelper {
     fun clearBalloonPreview(view: KeyPreviewView) {
         view.setPadding(0, 0, 0, 0)
         view.minWidth = 0
+        view.maxWidth = Int.MAX_VALUE
         view.minHeight = 0
+        view.maxHeight = Int.MAX_VALUE
     }
 
     /**
