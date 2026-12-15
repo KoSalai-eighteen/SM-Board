@@ -76,16 +76,16 @@ internal data class IosPalette(
 
 internal fun iosPalette(dark: Boolean): IosPalette = if (dark) IosPalette(
     dark = true,
-    bgTop = Color(0xFF0A0D16), bgMid = Color(0xFF06070B), bgBot = Color(0xFF000000),
-    card = Color(0xD91C1C22), cardBorder = Color(0x28FFFFFF), divider = Color(0x1EFFFFFF),
-    title = Color(0xFFF5F5F7), subtitle = Color(0xFF9898A2), section = Color(0xFF8E8E98),
+    bgTop = Color(0xFF000000), bgMid = Color(0xFF000000), bgBot = Color(0xFF000000),
+    card = Color(0xF01C1C1E), cardBorder = Color(0x1AFFFFFF), divider = Color(0xFF38383A),
+    title = Color(0xFFFFFFFF), subtitle = Color(0xFFAEAEB2), section = Color(0xFF98989D),
     accent = Color(0xFF0A84FF), green = Color(0xFF30D158),
     pillBg = Color(0xFF2C2C32), pillActive = Color(0xFF484852), trackOff = Color(0xFF393940),
 ) else IosPalette(
     dark = false,
-    bgTop = Color(0xFFE9EFF8), bgMid = Color(0xFFF2F2F7), bgBot = Color(0xFFF5F6FA),
-    card = Color(0xE8FFFFFF), cardBorder = Color(0x16000000), divider = Color(0x16000000),
-    title = Color(0xFF1C1C1E), subtitle = Color(0xFF6C6C72), section = Color(0xFF63636A),
+    bgTop = Color(0xFFF2F2F7), bgMid = Color(0xFFF2F2F7), bgBot = Color(0xFFF2F2F7),
+    card = Color(0xFFFFFFFF), cardBorder = Color.Transparent, divider = Color(0xFFC6C6C8),
+    title = Color(0xFF000000), subtitle = Color(0xFF6E6E73), section = Color(0xFF6E6E73),
     accent = Color(0xFF007AFF), green = Color(0xFF34C759),
     pillBg = Color(0xFFE5E5EC), pillActive = Color(0xFFFFFFFF), trackOff = Color(0xFFD4D4DC),
 )
@@ -95,10 +95,10 @@ internal fun IosSectionHeader(title: String, p: IosPalette) {
     Text(
         text = title,
         color = p.section,
-        fontSize = 12.sp,
+        fontSize = 13.sp,
         fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.4.sp,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 7.dp),
+        letterSpacing = 0.7.sp,
+        modifier = Modifier.padding(start = 22.dp, end = 16.dp, top = 20.dp, bottom = 8.dp),
     )
 }
 
@@ -110,9 +110,9 @@ internal fun IosFrostedCard(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(16.dp),
         color = p.card,
-        border = BorderStroke(0.75.dp, p.cardBorder),
+        border = BorderStroke(0.5.dp, p.cardBorder),
         shadowElevation = if (p.dark) 0.dp else 1.dp,
     ) {
         Column(content = content)
@@ -120,17 +120,17 @@ internal fun IosFrostedCard(
 }
 
 @Composable
-internal fun IosInsetDivider(p: IosPalette, inset: Dp = 58.dp) {
+internal fun IosInsetDivider(p: IosPalette, inset: Dp = 60.dp) {
     HorizontalDivider(modifier = Modifier.padding(start = inset), thickness = 0.5.dp, color = p.divider)
 }
 
 @Composable
 internal fun IosToggle(checked: Boolean, onCheckedChange: (Boolean) -> Unit, p: IosPalette) {
     val track by animateColorAsState(if (checked) p.green else p.trackOff, label = "track")
-    val thumbX by animateDpAsState(if (checked) 21.dp else 2.dp, label = "thumb")
+    val thumbX by animateDpAsState(if (checked) 22.dp else 2.dp, label = "thumb")
     Box(
         modifier = Modifier
-            .size(width = 49.dp, height = 29.dp)
+            .size(width = 51.dp, height = 31.dp)
             .clip(CircleShape)
             .background(track)
             .clickable(
@@ -142,7 +142,7 @@ internal fun IosToggle(checked: Boolean, onCheckedChange: (Boolean) -> Unit, p: 
         Box(
             modifier = Modifier
                 .offset(x = thumbX)
-                .size(25.dp)
+                .size(27.dp)
                 .shadow(2.dp, CircleShape)
                 .clip(CircleShape)
                 .background(Color.White)

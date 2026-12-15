@@ -252,7 +252,7 @@ fun MainSettingsScreen(
                         gradStart = Color(0xFF30D158),
                         gradEnd = Color(0xFF16A34A),
                         title = "Typing & Suggestions",
-                        subtitle = "Myanglish Shortcuts · Space Convert",
+                        subtitle = "Myanglish · Space Convert",
                         searchKeywords = "suggestions cleanup voice shift spacebar taptic",
                         onClick = onClickPreferences,
                     ),
@@ -664,9 +664,7 @@ private fun SettingsSearchBar(
             val clearInteraction = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier
-                    .size(22.dp)
-                    .clip(CircleShape)
-                    .background(colors.closeBtnBg)
+                    .size(40.dp)
                     .clickable(
                         interactionSource = clearInteraction,
                         indication = null,
@@ -674,11 +672,19 @@ private fun SettingsSearchBar(
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                SMBoardGlyphIcon(
-                    glyph = SMBoardGlyph.CLOSE,
-                    tint = colors.subtitle,
-                    size = 11.dp,
-                )
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(colors.closeBtnBg),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    SMBoardGlyphIcon(
+                        glyph = SMBoardGlyph.CLOSE,
+                        tint = colors.subtitle,
+                        size = 11.dp,
+                    )
+                }
             }
         }
     }
@@ -851,9 +857,7 @@ private fun StickyTryBar(
                 Spacer(Modifier.width(8.dp))
                 Box(
                     modifier = Modifier
-                        .size(26.dp)
-                        .clip(CircleShape)
-                        .background(colors.closeBtnBg)
+                        .size(40.dp)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
@@ -861,30 +865,20 @@ private fun StickyTryBar(
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    SMBoardGlyphIcon(
-                        glyph = SMBoardGlyph.CLOSE,
-                        tint = colors.subtitle,
-                        size = 12.dp,
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .background(colors.closeBtnBg),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        SMBoardGlyphIcon(
+                            glyph = SMBoardGlyph.CLOSE,
+                            tint = colors.subtitle,
+                            size = 12.dp,
+                        )
+                    }
                 }
-            }
-            Spacer(Modifier.width(8.dp))
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = { runCatching { focusRequester.requestFocus() } },
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                SMBoardGlyphIcon(
-                    glyph = SMBoardGlyph.MIC_SIMPLE,
-                    tint = colors.accentBlue,
-                    size = 20.dp,
-                )
             }
         }
     }

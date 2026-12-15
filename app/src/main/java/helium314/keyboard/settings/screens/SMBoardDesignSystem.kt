@@ -42,7 +42,11 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,7 +63,7 @@ object SMBoardDimens {
     val stepCardRadius = 20.dp
     val rowMinHeight = 64.dp
     val rowHorizontalPadding = 16.dp
-    val rowVerticalPadding = 11.dp
+    val rowVerticalPadding = 10.dp
     val rowIconSize = 32.dp
     val rowIconRadius = 8.dp
     val iconTextGap = 12.dp
@@ -115,20 +119,20 @@ fun rememberSMBoardColors(): SMBoardColors {
             SMBoardColors(
                 isDark = true,
                 background = Color(0xFF000000),
-                glowTopPrimary = Color(0xFF3E3CE0).copy(alpha = 0.28f),
-                glowTopSecondary = Color(0xFF8B35EA).copy(alpha = 0.16f),
-                glowBottomTeal = Color(0xFF0E9AA7).copy(alpha = 0.24f),
-                card = Color(0xFF1C1C1E).copy(alpha = 0.88f),
+                glowTopPrimary = Color(0xFF3E3CE0).copy(alpha = 0.12f),
+                glowTopSecondary = Color(0xFF8B35EA).copy(alpha = 0.08f),
+                glowBottomTeal = Color(0xFF0E9AA7).copy(alpha = 0.10f),
+                card = Color(0xFF1C1C1E).copy(alpha = 0.94f),
                 cardBorder = Color.White.copy(alpha = 0.10f),
                 title = Color(0xFFFFFFFF),
                 subtitle = Color(0xFFAEAEB2),
                 sectionHeader = Color(0xFF98989D),
                 separator = Color(0xFF38383A),
                 chevron = Color(0xFF636366),
-                searchBg = Color.White.copy(alpha = 0.12f),
+                searchBg = Color(0xFF1C1C1E).copy(alpha = 0.92f),
                 searchBorder = Color.White.copy(alpha = 0.08f),
                 closeBtnBg = Color.White.copy(alpha = 0.14f),
-                tryBarBg = Color(0xFF1C1C1E).copy(alpha = 0.90f),
+                tryBarBg = Color(0xFF1C1C1E).copy(alpha = 0.96f),
                 tryBarBorder = Color.White.copy(alpha = 0.12f),
                 pressHighlight = Color.White.copy(alpha = 0.08f),
                 accentBlue = Color(0xFF0A84FF),
@@ -149,9 +153,9 @@ fun rememberSMBoardColors(): SMBoardColors {
             SMBoardColors(
                 isDark = false,
                 background = Color(0xFFF2F2F7),
-                glowTopPrimary = Color(0xFF7FA8FF).copy(alpha = 0.22f),
-                glowTopSecondary = Color(0xFFC4A0FF).copy(alpha = 0.16f),
-                glowBottomTeal = Color(0xFF5AD6E8).copy(alpha = 0.18f),
+                glowTopPrimary = Color(0xFF7FA8FF).copy(alpha = 0.10f),
+                glowTopSecondary = Color(0xFFC4A0FF).copy(alpha = 0.07f),
+                glowBottomTeal = Color(0xFF5AD6E8).copy(alpha = 0.08f),
                 card = Color(0xFFFFFFFF),
                 cardBorder = Color.Transparent,
                 title = Color(0xFF000000),
@@ -162,10 +166,10 @@ fun rememberSMBoardColors(): SMBoardColors {
                 searchBg = Color(0xFF767680).copy(alpha = 0.12f),
                 searchBorder = Color.Transparent,
                 closeBtnBg = Color(0xFF767680).copy(alpha = 0.15f),
-                tryBarBg = Color(0xFFFFFFFF).copy(alpha = 0.94f),
+                tryBarBg = Color(0xFFFFFFFF).copy(alpha = 0.96f),
                 tryBarBorder = Color.Black.copy(alpha = 0.04f),
                 pressHighlight = Color.Black.copy(alpha = 0.05f),
-                accentBlue = Color(0xFF0A84FF),
+                accentBlue = Color(0xFF007AFF),
                 activeGreen = Color(0xFF30D158),
                 activeGreenBg = Color(0xFF30D158).copy(alpha = 0.15f),
                 warningOrange = Color(0xFFFF9500),
@@ -220,22 +224,22 @@ fun SMBoardAmbientBackground(
             drawRect(
                 brush = Brush.radialGradient(
                     colors = listOf(colors.glowTopPrimary, Color.Transparent),
-                    center = Offset(size.width * 0.22f, size.height * 0.04f),
-                    radius = maxDim * 0.62f,
+                    center = Offset(size.width * 0.05f, size.height * 0.02f),
+                    radius = maxDim * 0.45f,
                 ),
             )
             drawRect(
                 brush = Brush.radialGradient(
                     colors = listOf(colors.glowTopSecondary, Color.Transparent),
-                    center = Offset(size.width * 0.85f, size.height * 0.10f),
-                    radius = maxDim * 0.55f,
+                    center = Offset(size.width * 0.98f, size.height * 0.05f),
+                    radius = maxDim * 0.40f,
                 ),
             )
             drawRect(
                 brush = Brush.radialGradient(
                     colors = listOf(colors.glowBottomTeal, Color.Transparent),
-                    center = Offset(size.width * 0.92f, size.height * 0.96f),
-                    radius = maxDim * 0.52f,
+                    center = Offset(size.width * 0.98f, size.height * 0.98f),
+                    radius = maxDim * 0.40f,
                 ),
             )
         }
@@ -325,9 +329,13 @@ fun SettingsRow(
                 .fillMaxWidth()
                 .heightIn(min = SMBoardDimens.rowMinHeight)
                 .background(if (pressed) colors.pressHighlight else Color.Transparent)
+                .semantics(mergeDescendants = true) {
+                    contentDescription = "$title, $subtitle"
+                }
                 .clickable(
                     interactionSource = interactionSource,
                     indication = null,
+                    role = Role.Button,
                     onClick = onClick,
                 )
                 .padding(
@@ -356,7 +364,9 @@ fun SettingsRow(
                         text = title,
                         color = colors.title,
                         fontSize = 17.sp,
-                        lineHeight = 24.sp,
+                        lineHeight = 22.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         fontWeight = FontWeight.Normal,
                         modifier = Modifier.weight(1f, fill = false),
                     )
@@ -378,13 +388,16 @@ fun SettingsRow(
                         }
                     }
                 }
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(1.dp))
                 Text(
                     text = subtitle,
                     color = colors.subtitle,
                     fontSize = 13.sp,
-                    lineHeight = 19.sp,
+                    lineHeight = 18.sp,
                     fontWeight = FontWeight.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(bottom = 1.dp),
                 )
             }
             Spacer(Modifier.width(8.dp))
