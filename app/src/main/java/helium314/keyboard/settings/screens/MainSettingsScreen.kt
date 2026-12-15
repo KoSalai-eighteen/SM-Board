@@ -212,6 +212,8 @@ fun MainSettingsScreen(
         val hasGeminiKey = !prefs.getString(Settings.PREF_TRANS_GEMINI_KEY, Defaults.PREF_TRANS_GEMINI_KEY).isNullOrBlank()
         if (transEngine == "gemini" && hasGeminiKey) {
             "Gemini Voice · 18 Languages"
+        } else if (helium314.keyboard.keyboard.SMBoardLocalAiEngine.isReadyAndEnabled(ctx)) {
+            "Offline AI (Gemma) · 18 Languages"
         } else {
             "Offline Voice · 18 Languages"
         }

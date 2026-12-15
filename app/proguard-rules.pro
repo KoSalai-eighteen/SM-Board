@@ -14,3 +14,6 @@
 -dontobfuscate
 -keep class ai.onnxruntime.** { *; }
 -dontwarn ai.onnxruntime.**
+
+# Keep SM-Board local llama.cpp JNI bridge
+-keep class helium314.keyboard.keyboard.SMBoardLlamaBridge { *; }

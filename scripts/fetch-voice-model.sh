@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+bash scripts/build-llama-jni.sh || exit 1
 set -euo pipefail
 MODEL="app/src/main/assets/mspeech/freococo.onnx"
 SHA="07f445eb6fd7b558e3d59accd8bdbd579f4af13ef15cd2efb8d271eca0209a3c"

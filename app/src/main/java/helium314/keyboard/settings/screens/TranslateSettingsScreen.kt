@@ -33,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.edit
+import helium314.keyboard.keyboard.SMBoardLocalAiEngine
 import helium314.keyboard.keyboard.SMBoardTranslateEngine
 import helium314.keyboard.latin.settings.Defaults
 import helium314.keyboard.latin.settings.Settings
@@ -128,6 +130,188 @@ fun TranslateSettingsScreen(onClickBack: () -> Unit) {
                     Text("စာနှင့် အသံ ဘာသာပြန်စနစ်", color = p.subtitle, fontSize = 11.5.sp)
                 }
             }
+
+
+            // 0. Offline Smart AI (Gemma-3 270M GGUF for Fast Free)
+            val dlState by SMBoardLocalAiEngine.downloadState.collectAsState()
+            val localAiDownloaded = remember(dlState.downloading, dlState.statusText, prefTick) {
+                SMBoardLocalAiEngine.isModelDownloaded(ctx)
+            }
+            val localAiEnabled = remember(prefTick, dlState.statusText) {
+                SMBoardLocalAiEngine.isEnabled(ctx)
+            }
+            val localAiNativeOk = remember { SMBoardLocalAiEngine.isNativeSupported() }
+            val localAiSizeMb = remember(localAiDownloaded, dlState.statusText) {
+                SMBoardLocalAiEngine.modelSizeMb(ctx)
+            }
+
+            TrSectionTitle("Offline Smart AI · Fast Free အဆင့်မြှင့်စနစ်", accentBlue, p)
+            IosFrostedCard(p = p) {
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Gemma-3 270M Burmese Fix",
+                                color = p.title,
+                                fontSize = 15.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "Fast Free အသံဖမ်း + 100% Offline Smart Cleanup · App/Tech English ပြောင်းပေး (အင်တာနက်မလို)",
+                                color = p.subtitle,
+                                fontSize = 11.5.sp,
+                                lineHeight = 16.5.sp,
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        val badgeColor = when {
+                            dlState.downloading -> accentBlue
+                            localAiDownloaded && localAiEnabled -> Color(0xFF30D158)
+                            localAiDownloaded -> Color(0xFFFF9F0A)
+                            else -> p.subtitle
+                        }
+                        val badgeLabel = when {
+                            dlState.downloading -> "${(dlState.progress * 100).toInt()}%"
+                            localAiDownloaded && localAiEnabled -> "Ready"
+                            localAiDownloaded -> "Paused"
+                            else -> "~292 MB"
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(badgeColor.copy(alpha = 0.16f))
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                        ) {
+                            Text(badgeLabel, color = badgeColor, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+
+                    if (!localAiNativeOk) {
+                        Text(
+                            text = "ဤ Build တွင် ARM64 Offline AI Engine မပါဝင်သေးပါ",
+                            color = Color(0xFFFF453A),
+                            fontSize = 12.sp,
+                        )
+                    } else if (dlState.downloading) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(7.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (dark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA)),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(dlState.progress.coerceIn(0.03f, 1f))
+                                    .height(7.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(accentBlue),
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "${dlState.statusText} (${dlState.downloadedMb.toInt()} / ${dlState.totalMb.toInt()} MB)",
+                                color = p.subtitle,
+                                fontSize = 11.5.sp,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color(0xFFFF453A).copy(alpha = 0.15f))
+                                    .clickable { SMBoardLocalAiEngine.cancelDownload() }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                            ) {
+                                Text("Cancel", color = Color(0xFFFF453A), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    } else if (localAiDownloaded) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Installed (${localAiSizeMb.toInt()} MB) · Auto-unload after 2m idle",
+                                color = p.subtitle,
+                                fontSize = 11.5.sp,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (localAiEnabled) Color(0xFF30D158).copy(alpha = 0.18f) else accentBlue)
+                                    .clickable { SMBoardLocalAiEngine.setEnabled(ctx, !localAiEnabled) }
+                                    .padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = if (localAiEnabled) "✓ Offline AI ဖွင့်ထားသည်" else "Offline AI ဖွင့်ရန်",
+                                    color = if (localAiEnabled) Color(0xFF30D158) else Color.White,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xFFFF453A).copy(alpha = 0.14f))
+                                    .clickable { SMBoardLocalAiEngine.deleteModel(ctx) }
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text("ဖျက်မည်", color = Color(0xFFFF453A), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    } else {
+                        if (!dlState.errorText.isNullOrBlank()) {
+                            Text(
+                                text = "Error: ${dlState.errorText}",
+                                color = Color(0xFFFF453A),
+                                fontSize = 11.5.sp,
+                                modifier = Modifier.padding(bottom = 8.dp),
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(accentBlue)
+                                .clickable { SMBoardLocalAiEngine.startDownload(ctx) }
+                                .padding(vertical = 11.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "⬇ Download Offline AI (~292 MB)",
+                                color = Color.White,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
 
             // 1. Default Language Pair & Output Mode
             TrSectionTitle("Language & Output · ဘာသာနှင့် စာထည့်ပုံစံ", accentBlue, p)

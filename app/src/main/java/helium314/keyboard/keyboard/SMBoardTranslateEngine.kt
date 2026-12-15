@@ -404,7 +404,7 @@ object SMBoardTranslateEngine {
                 append("- Write Burmese continuously with NO spaces between Burmese words (e.g. 'အကုန်အဆင်ပြေပါတယ်'). Put single spaces only around English words and digits.\n")
                 if (basicCleanup) {
                     append("- Write spoken English words/apps/tech terms in proper English spelling.\n")
-                    append("- Convert spoken Burmese numbers/times/quantities to Burmese digits (e.g. 'ငါးနာရီ' -> '၅ နာရီ', 'နှစ်ဆယ့်ငါးခု' -> '၂၅ ခု').\n")
+                    append("- Convert spoken Burmese numbers/times/quantities to Burmese digits (e.g. 'ငါးနာရီ' -> '၅ နာရီ', 'နှစ်ဆယ့်ငါးခု' -> '၂၅ ခု'). NEVER convert the Burmese verb 'သုံး' (to use) into digit '၃' (e.g. keep 'သုံးချင်တယ်', 'သုံးနေတယ်', 'သုံးလိုက်' as 'သုံး').\n")
                     append("- Add natural Burmese punctuation ('။' for statements, '?' for questions).\n")
                 }
                 if (smartCleanup) {

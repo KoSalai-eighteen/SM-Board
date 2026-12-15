@@ -175,7 +175,7 @@ object MyanmarVoiceController {
     }
 
     @JvmStatic
-    fun release() { cancelRecording(); exec.execute { MyanmarVoiceEngine.release() } }
+    fun release() { cancelRecording(); exec.execute { MyanmarVoiceEngine.release(); SMBoardLocalAiEngine.unload() } }
 
     @SuppressLint("MissingPermission")
     private fun start(ime: LatinIME) {
@@ -185,8 +185,12 @@ object MyanmarVoiceController {
         setUi(REC, "● နားထောင်နေပါတယ်...")
         SMBoardVoiceBarHelper.showListeningBar(ime)
         val useGeminiAudio = SMBoardTranslateEngine.isGeminiAudioReady(app)
+        val useLocalAi = !useGeminiAudio && SMBoardLocalAiEngine.isReadyAndEnabled(app)
         if (!useGeminiAudio) {
-            exec.execute { runCatching { MyanmarVoiceEngine.ensureLoaded(app) } }
+            exec.execute {
+                runCatching { MyanmarVoiceEngine.ensureLoaded(app) }
+                if (useLocalAi) runCatching { SMBoardLocalAiEngine.ensureLoaded(app) }
+            }
         }
         Thread({
             val minBuf = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
@@ -250,7 +254,11 @@ object MyanmarVoiceController {
                 return@Thread
             }
             busy.set(true)
-            val workLabel = if (useGeminiAudio) "✦ Gemini AI..." else "✨ Cleaning up..."
+            val workLabel = when {
+                useGeminiAudio -> "✦ Gemini AI..."
+                useLocalAi -> "✦ Offline AI..."
+                else -> "✨ Cleaning up..."
+            }
             setUi(WORK, workLabel)
             SMBoardVoiceBarHelper.showWorkingBar(workLabel)
             val audio = samples.copyOf(count)
@@ -270,9 +278,17 @@ object MyanmarVoiceController {
                     }
                     if (cleanedText.isEmpty()) {
                         rawText = MyanmarVoiceEngine.transcribe(app, audio).trim()
-                        cleanedText = if (rawText.isNotEmpty()) {
-                            SMBoardVoiceCleanup.cleanTextOffline(app, rawText)
-                        } else ""
+                        if (rawText.isNotEmpty()) {
+                            val preFixedRaw = SMBoardVoiceCleanup.fixThoneVerbContext(rawText)
+                            val gemmaOut = if (smartOn && SMBoardLocalAiEngine.isReadyAndEnabled(app)) {
+                                SMBoardLocalAiEngine.cleanWithGemma(app, preFixedRaw)
+                            } else null
+                            cleanedText = if (!gemmaOut.isNullOrBlank()) {
+                                SMBoardVoiceCleanup.cleanAfterLocalAi(app, gemmaOut)
+                            } else {
+                                SMBoardVoiceCleanup.cleanTextOffline(app, preFixedRaw)
+                            }
+                        }
                     }
                     main.post {
                         busy.set(false)

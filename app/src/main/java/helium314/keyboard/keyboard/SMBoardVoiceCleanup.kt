@@ -5,10 +5,6 @@ import android.content.Context
 import helium314.keyboard.latin.settings.Defaults
 import helium314.keyboard.latin.settings.Settings
 import helium314.keyboard.latin.utils.prefs
-import org.json.JSONArray
-import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 
 object SMBoardVoiceCleanup {
     private val MY_DIGITS = charArrayOf('၀', '၁', '၂', '၃', '၄', '၅', '၆', '၇', '၈', '၉')
@@ -21,16 +17,44 @@ object SMBoardVoiceCleanup {
     )
 
     private val UNITS = listOf(
-        "နာရီ", "မိနစ်", "စက္ကန့်", "ရက်", "ပတ်", "လ",
+        "နာရီ", "မိနစ်", "စက္ကန့်", "ရက်", "ပတ်",
         "ကျပ်", "ဘတ်", "ဒေါ်လာ", "ယူရို", "ယွမ်", "ယန်း", "ဝမ်",
-        "ရာခိုင်နှုန်း", "ကီလို", "ဂရမ်", "မီတာ", "လက်မ", "မိုင်", "ပေ",
-        "ယောက်", "ကောင်", "ချောင်း", "ပုလင်း", "ပန်းကန်", "ထုပ်", "ခွက်",
-        "လုံး", "ခု", "ကြိမ်", "ခေါက်", "ခါ", "ထပ်", "လွှာ", "ခန်း", "စောင်", "အုပ်", "မျိုး", "စုံ", "တွဲ", "စီး"
+        "ရာခိုင်နှုန်း", "ကီလို", "ဂရမ်", "မီတာ", "လက်မ", "မိုင်",
+        "ယောက်", "ချောင်း", "ပုလင်း", "ပန်းကန်", "ထုပ်", "ခွက်",
+        "လုံး", "ခု", "ကြိမ်", "ခေါက်", "ထပ်", "လွှာ", "ခန်း", "စောင်", "အုပ်", "မျိုး", "စုံ", "တွဲ", "စီး"
+    )
+
+    private const val SAFE_SHORT_UNITS =
+        "လ(?!(?:ိုက်|ို့|ို|ည်း|ား|ာ|ျ|ွ|ှ|ေ|ဲ|ံ|့|း|က်|င်|ည်|ပ်|တ်|န်|စ်|မ်|ယ်|ုတ်|ုပ်))|ပေ(?!(?:း|မယ့်|မဲ့|ါ))|ကောင်(?!း)|ခါ(?!း)"
+
+    private const val THONE_VERB_SUFFIX_PAT =
+        "(?:ချင်|နေ|တယ်|မယ်|ပြီ|ပြီး|လိုက်|လို့|ကြည့်|ပေး|ပါ|နိုင်|တတ်|ဖူး|စွဲ|ဆောင်|သပ်|ခွင့်|မိ|ခဲ့|ထား|ဦး|အုံး|သေး|ဘူး|တာ|တဲ့|ဖို့|ရင်း|မလို့|လျက်|ပစ်|ဖြုန်း|ကြ(?:တယ်|မယ်|ပါ|ရအောင်)|ရ(?:တယ်|မယ်|ပြီ|ပါ|တာ|တဲ့|လား|ဘူး|အောင်))"
+
+    private val THREE_AS_VERB_SUFFIX_REGEX = Regex("[၃3][ \\t]*($THONE_VERB_SUFFIX_PAT)")
+    private val THREE_AS_VERB_PREFIX_REGEX = Regex(
+        "(အ|ပြန်|ထပ်|တွဲ|ဆက်|ဝယ်|ယူ|တပ်|လက်)[ \\t]*[၃3](?![ \\t]*(?:${UNITS.joinToString("|") { Regex.escape(it) }}|လ(?:ပိုင်း|ကုန်|မှာ|ကို|က|နဲ့|တိုင်း|လောက်|ကျော်|$)|ပေ(?:အမြင့်|အရှည်|လောက်|$)|ကောင်(?!း)|[၀-၉0-9]))"
+    )
+    private val MA_THONE_VERB_REGEX = Regex(
+        "(?<!အ)(?<!ညီ)(?<!ဆရာ)မ[ \\t]*[၃3](?=[ \\t]*(?:$THONE_VERB_SUFFIX_PAT|ဘူး|နဲ့|တော့|ရ))"
     )
 
     private val EN_LOANWORDS: List<Pair<String, String>> = listOf(
-        "ဗီဒီယိုကောလ်" to "video call", "ဗီဒီယိုကော" to "video call",
-        "ဗီဒီယို" to "video", "ဗွီဒီယို" to "video",
+        // Payments & Myanmar Apps
+        "ကေဘီဇက်ပေး" to "KBZPay", "ကေပေး" to "KPay", "ဝေ့ဖ်ပေး" to "WavePay", "ဝေ့ဖ်မန်းနီး" to "Wave Money",
+        "အေဝိုင်အေပေး" to "AYA Pay", "စီဘီပေး" to "CB Pay", "ယူအေဘီပေး" to "UAB Pay",
+        "မိုဘိုင်းဘဏ်ကင်း" to "Mobile Banking", "အေတီအမ်" to "ATM", "ကျူအာကုဒ်" to "QR code", "ကျူအာ" to "QR",
+        "စကန်ဖတ်" to "scan ဖတ်", "စကန်" to "scan", "ကက်ရှ်" to "cash",
+        // AI & Voice & Keyboard
+        "ဖတ်စ်ဖရီး" to "Fast Free", "ဂျီမီနိုင်း" to "Gemini", "ဂျမ်မာ" to "Gemma",
+        "ချက်ဂျီပီတီ" to "ChatGPT", "အိုပင်အေအိုင်" to "OpenAI", "ကလော့ဒ်" to "Claude", "အေအိုင်" to "AI",
+        "ဗွိုက်စ်" to "voice", "ဒီလေး" to "delay", "အပ်ဂရိတ်" to "upgrade", "အင်ပရု" to "improve",
+        "ဖီချာ" to "feature", "ယူအိုင်" to "UI", "ယူအက်စ်" to "UX", "သီးမ်" to "theme", "ဖောင့်" to "font",
+        "ဒတ်မုဒ်" to "Dark Mode", "လိုက်မုဒ်" to "Light Mode", "လေးအောက်" to "layout",
+        "ကလင်းအပ်" to "clean up", "စမတ်" to "smart", "အော်တို" to "auto", "မန်နျူရယ်" to "manual",
+        "ဖရီးဗားရှင်း" to "free version", "ပရိုဗားရှင်း" to "Pro version",
+        // Social & Messaging
+        "ဗီဒီယိုကောလ်" to "video call", "ဗီဒီယိုကော" to "video call", "ဗွိုက်စ်ကောလ်" to "voice call",
+        "ဗီဒီယို" to "video", "ဗွီဒီယို" to "video", "အော်ဒီယို" to "audio",
         "ကွန်းမန့်" to "comment", "ကွန်မန့်" to "comment", "ကောမန့်" to "comment", "ကွမ့်မန့်" to "comment",
         "ဖေ့စ်ဘွတ်ခ်" to "Facebook", "ဖေ့စ်ဘွတ်" to "Facebook", "ဖေ့ဘွတ်ခ်" to "Facebook", "ဖေ့ဘွတ်" to "Facebook",
         "ယူကျု့" to "YouTube", "ယူကျု" to "YouTube", "ယူကျူ့" to "YouTube", "ယူကျူ" to "YouTube",
@@ -38,40 +62,61 @@ object SMBoardVoiceCleanup {
         "အင်စတာဂရမ်" to "Instagram", "အင်စတာ" to "Instagram",
         "မက်ဆင်ဂျာ" to "Messenger", "မက်ဆေ့ချ်" to "message", "မက်ဆေ့" to "message",
         "တယ်လီဂရမ်" to "Telegram", "ဗိုက်ဘာ" to "Viber", "ဝှက်စ်အပ်" to "WhatsApp",
-        "ဂူဂဲလ်" to "Google", "ဂျီမေးလ်" to "Gmail", "အီးမေးလ်" to "email",
-        "စခရင်ရှော့" to "screenshot", "စခရင်ရှော့တ်" to "screenshot", "စခရင်" to "screen",
-        "ပရိုဖိုင်" to "profile", "ပို့စ်" to "post", "စတိုရီ" to "story", "ရီးလ်" to "reel",
+        "ဂစ်ဟပ်" to "GitHub", "ဂစ်ဟတ်" to "GitHub", "နိုရှင်း" to "Notion", "ဒစ်စကော့ဒ်" to "Discord",
+        "ဂူဂဲလ်" to "Google", "ဂျီမေးလ်" to "Gmail", "အီးမေးလ်" to "email", "ခရုမ်း" to "Chrome",
+        "စခရင်ရှော့" to "screenshot", "စခရင်ရှော့တ်" to "screenshot", "စခရင်ရီကော့" to "screen record", "စခရင်" to "screen",
+        "ပရိုဖိုင်" to "profile", "ပို့စ်" to "post", "စတိုရီ" to "story", "ရီးလ်" to "reel", "ရှော့တ်" to "short",
         "ဖော်လိုဝါ" to "follower", "ဖော်လို" to "follow", "ဆပ်စ်ခရိုက်" to "subscribe", "ဆပ်ခရိုက်" to "subscribe",
-        "လိုက်ခ်" to "like", "ရှယ်ယာ" to "share", "ဗျူး" to "view", "လိုက်ဖ်" to "live",
-        "ချတ်ဘောက်စ်" to "chatbox", "ချတ်" to "chat", "ဂရု" to "group", "ဂရုဖ်" to "group", "ပေ့ချ်" to "page",
+        "လိုက်ခ်" to "like", "ရှယ်ယာ" to "share", "ဗျူး" to "view", "လိုက်ဖ်" to "live", "စထရင်း" to "stream",
+        "ချတ်ဘောက်စ်" to "chatbox", "ချတ်" to "chat", "ဂရုဖ်" to "group", "ဂရု" to "group", "ချန်နယ်" to "channel", "ပေ့ချ်" to "page",
         "လင့်ခ်" to "link", "ကော်ပီ" to "copy", "ပေ့စ်" to "paste", "အက်ဒ်မင်" to "admin",
-        "နိုတီ" to "noti", "နိုတီဖီကေးရှင်း" to "notification", "ရီပလိုင်း" to "reply", "ရီအက်" to "react",
-        "စတစ်ကာ" to "sticker", "အီမိုဂျီ" to "emoji", "ဖိုတို" to "photo", "ကင်မရာ" to "camera",
-        "အယ်လ်ဘမ်" to "album", "ပလေးလစ်" to "playlist", "မူဗီ" to "movie", "စီးရီး" to "series",
-        "အိုင်ဖုန်း" to "iPhone", "အိုင်ပက်" to "iPad", "အန်းဒရွိုက်" to "Android",
-        "ဆမ်ဆောင်း" to "Samsung", "ရှောင်မီ" to "Xiaomi", "အော့ပို" to "Oppo", "ဗီဗို" to "Vivo",
-        "ကွန်ပျူတာ" to "computer", "လက်တော့ပ်" to "laptop", "လက်တော့" to "laptop", "တက်ဘလက်" to "tablet",
-        "ကီးဘုတ်" to "keyboard", "မောက်စ်" to "mouse", "စပီကာ" to "speaker", "ဟက်ဖုန်း" to "headphone",
-        "ဘလူးတုသ်" to "Bluetooth", "ဘလူးတု" to "Bluetooth", "ဝိုင်ဖိုင်" to "Wi-Fi", "အင်တာနက်" to "internet",
-        "အွန်လိုင်း" to "online", "အော့ဖ်လိုင်း" to "offline", "ဒေတာ" to "data", "ဆာဗာ" to "server",
-        "အက်ပ်" to "app", "အက်ပလီကေးရှင်း" to "application", "ဆော့ဖ်ဝဲ" to "software", "ဆော့ဝဲ" to "software",
+        "နိုတီဖီကေးရှင်း" to "notification", "နိုတီ" to "noti", "ရီပလိုင်း" to "reply", "ရီအက်" to "react",
+        "ဘလော့ခ်" to "block", "အန်ဘလော့ခ်" to "unblock", "ရီပို့တ်" to "report", "မန်ရှင်" to "mention", "တက်ဂ်" to "tag",
+        "စတစ်ကာ" to "sticker", "အီမိုဂျီ" to "emoji", "ဖိုတို" to "photo", "ကင်မရာ" to "camera", "ဖီလ်တာ" to "filter",
+        "အယ်လ်ဘမ်" to "album", "ပလေးလစ်" to "playlist", "မူဗီ" to "movie", "စီးရီး" to "series", "အက်ပီဆုတ်" to "episode",
+        "ပေါ့ဒ်ကတ်စ်" to "podcast", "စပေါ့တီဖိုင်" to "Spotify", "နက်ဖလစ်" to "Netflix",
+        // Devices & Tech
+        "အိုင်ဖုန်း" to "iPhone", "အိုင်ပက်" to "iPad", "အိုင်အိုအက်စ်" to "iOS", "မက်ဘွတ်" to "MacBook",
+        "အန်းဒရွိုက်" to "Android", "ဝင်းဒိုး" to "Windows", "လင်းနပ်စ်" to "Linux",
+        "ဆမ်ဆောင်း" to "Samsung", "ရှောင်မီ" to "Xiaomi", "ရက်ဒ်မီ" to "Redmi", "အော့ပို" to "Oppo", "ဗီဗို" to "Vivo", "ရီရယ်လ်မီ" to "Realme",
+        "ကွန်ပျူတာ" to "computer", "လက်တော့ပ်" to "laptop", "လက်တော့" to "laptop", "တက်ဘလက်" to "tablet", "မော်နီတာ" to "monitor",
+        "ကီးဘုတ်" to "keyboard", "မောက်စ်" to "mouse", "စပီကာ" to "speaker", "ဟက်ဖုန်း" to "headphone", "အီးယားဘတ်" to "earbuds",
+        "မိုက်ခရိုဖုန်း" to "microphone", "မိုက်" to "mic",
+        "ဘလူးတုသ်" to "Bluetooth", "ဘလူးတု" to "Bluetooth", "ဝိုင်ဖိုင်" to "Wi-Fi", "ဟော့စပေါ့" to "hotspot",
+        "အင်တာနက်" to "internet", "နက်ဝေါ့ခ်" to "network", "ဆစ်ဂနယ်" to "signal",
+        "အွန်လိုင်း" to "online", "အော့ဖ်လိုင်း" to "offline", "ဒေတာ" to "data", "ဆာဗာ" to "server", "ကလောက်ဒ်" to "cloud",
+        "အက်ပလီကေးရှင်း" to "application", "အက်ပ်" to "app", "အေပီကေ" to "APK", "ဆော့ဖ်ဝဲ" to "software", "ဆော့ဝဲ" to "software", "ဟာ့ဒ်ဝဲ" to "hardware",
         "အပ်ဒိတ်" to "update", "ဒေါင်းလုဒ်" to "download", "ဒေါင်းလုတ်" to "download", "အပ်လုဒ်" to "upload",
-        "အင်စတော" to "install", "ဗားရှင်း" to "version", "စက်တင်" to "setting", "ဆက်တင်" to "setting",
-        "လော့ဂ်အင်" to "login", "လော့အင်" to "login", "အကောင့်" to "account", "ပတ်စ်ဝါ့ဒ်" to "password", "ပတ်စ်ဝက်" to "password",
-        "ဘက်ထရီ" to "battery", "ချာဂျာ" to "charger", "ပါဝါဘဏ်" to "power bank",
+        "အင်စတော" to "install", "အန်အင်စတော" to "uninstall", "ဗားရှင်း" to "version", "စက်တင်" to "setting", "ဆက်တင်" to "setting",
+        "လော့ဂ်အင်" to "login", "လော့အင်" to "login", "လော့ဂ်အောက်" to "logout", "ဆိုင်းအပ်" to "sign up",
+        "အကောင့်" to "account", "ပတ်စ်ဝါ့ဒ်" to "password", "ပတ်စ်ဝက်" to "password", "အိုတီပီ" to "OTP", "ဗယ်ရီဖိုင်" to "verify",
+        "ဘက်ထရီ" to "battery", "ချာဂျာ" to "charger", "ပါဝါဘဏ်" to "power bank", "ကေဘယ်" to "cable", "အဒက်ပတာ" to "adapter",
+        "စတိုးရေ့ချ်" to "storage", "မမ်မိုရီ" to "memory", "ရမ်" to "RAM", "စီပီယူ" to "CPU", "ဂျီပီယူ" to "GPU",
         "ဝက်ဘ်ဆိုက်" to "website", "ဝက်ဆိုက်" to "website", "ဘရောက်ဇာ" to "browser", "ဖိုင်" to "file", "ဖိုဒါ" to "folder",
-        "ဘက်ကပ်" to "backup", "ရီစတတ်" to "restart", "ကုဒ်" to "code", "ဘတ်ဂ်" to "bug", "အယ်ရာ" to "error",
-        "ဂိမ်း" to "game", "ပလေယာ" to "player", "စကင်း" to "skin", "ရန့်ခ်" to "rank", "ဒိုင်းမွန်း" to "diamond",
+        "ဘက်ကပ်" to "backup", "ရီစတိုး" to "restore", "ရီစတတ်" to "restart", "ရီဆက်" to "reset",
+        "ကုဒ်" to "code", "ဘတ်ဂ်" to "bug", "အယ်ရာ" to "error", "ဖစ်ခ်စ်" to "fix", "တက်စ်" to "test", "ဘီလ်ဒ်" to "build",
+        "စပီဒ်" to "speed", "ကွာလတီ" to "quality", "ပရိုင်ဗေစီ" to "privacy", "ဆယ်ကျူရတီ" to "security", "ပါမစ်ရှင်" to "permission",
+        // Gaming & Sports
+        "မိုဘိုင်းလက်ဂျန့်" to "Mobile Legends", "ဂိမ်း" to "game", "ပလေယာ" to "player", "ဟီးရိုး" to "hero",
+        "စကင်း" to "skin", "ရန့်ခ်" to "rank", "ဒိုင်းမွန်း" to "diamond", "စကွက်" to "squad", "မက်ချ်" to "match",
+        "လက်ဂ်" to "lag", "အက်ဖ်ပီအက်စ်" to "FPS", "အမ်ဗီပီ" to "MVP", "ကွန်ဘို" to "combo",
+        "ပရီးမီးယားလိဂ်" to "Premier League", "ချန်ပီယံလိဂ်" to "Champions League", "ဂိုး" to "goal", "ပင်နယ်တီ" to "penalty",
+        // Work, Factory, Business & Daily
         "အိုတီ" to "OT", "အော့ဖ်ဒေး" to "off day", "ဒေးရှစ်" to "day shift", "နိုက်ရှစ်" to "night shift",
-        "မီတင်" to "meeting", "အင်တာဗျူး" to "interview", "စီဗီ" to "CV", "ပရောဂျက်" to "project",
+        "စီအန်စီ" to "CNC", "မက်ရှင်း" to "machine", "ဆင်ဆာ" to "sensor", "မော်တာ" to "motor", "အော့ဖ်ဆက်" to "offset",
+        "မီတင်" to "meeting", "အင်တာဗျူး" to "interview", "စီဗီ" to "CV", "ပရောဂျက်" to "project", "တီးမ်" to "team",
         "အော်ဒါ" to "order", "ဒီလီဗာရီ" to "delivery", "ဒီလီ" to "deli", "ပရိုမိုးရှင်း" to "promotion",
-        "ဒစ်စကောင့်" to "discount", "စတော့ခ်" to "stock", "ဘောက်ချာ" to "voucher", "ဘီလ်" to "bill",
-        "ကတ်စတန်မာ" to "customer", "ဆားဗစ်" to "service", "မန်နေဂျာ" to "manager", "စူပါဗိုက်ဇာ" to "supervisor",
-        "ပတ်စ်ပို့" to "passport", "ဗီဇာ" to "visa", "တစ်ကက်" to "ticket", "ဟိုတယ်" to "hotel",
-        "တက္ကစီ" to "taxi", "ဘတ်စ်ကား" to "bus", "အဲကွန်း" to "aircon", "မီနူး" to "menu",
-        "ဖက်ရှင်" to "fashion", "စတိုင်" to "style", "ဒီဇိုင်း" to "design", "ဆိုဒ်" to "size",
-        "ပါတီ" to "party", "ဘတ်ဒေး" to "birthday", "ဟက်ပီးဘတ်ဒေး" to "Happy Birthday",
-        "အိုကေ" to "OK", "အိုခေ" to "OK", "သန့်စ်" to "thanks", "သန့်ကျူး" to "thank you", "ဘိုင်ဘိုင်" to "bye bye"
+        "ဒစ်စကောင့်" to "discount", "စတော့ခ်" to "stock", "ဘောက်ချာ" to "voucher", "ဘီလ်" to "bill", "အင်ဗွိုက်စ်" to "invoice",
+        "ကတ်စတန်မာ" to "customer", "ဆားဗစ်" to "service", "မန်နေဂျာ" to "manager", "စူပါဗိုက်ဇာ" to "supervisor", "လီဒါ" to "leader",
+        "ဆယ်လာရီ" to "salary", "ဘိုးနပ်စ်" to "bonus", "ဘတ်ဂျက်" to "budget", "ပလန်" to "plan", "စကက်ဂျူး" to "schedule",
+        // Travel, Lifestyle & Everyday
+        "ပတ်စ်ပို့" to "passport", "ဗီဇာ" to "visa", "ဝေါ့ခ်ပါမစ်" to "work permit", "တစ်ကက်" to "ticket", "ဟိုတယ်" to "hotel",
+        "တက္ကစီ" to "taxi", "ဂရပ်" to "Grab", "ဘတ်စ်ကား" to "bus", "ဘီတီအက်စ်" to "BTS", "အမ်အာတီ" to "MRT",
+        "အဲကွန်း" to "aircon", "မီနူး" to "menu", "အိုက်စ်ကော်ဖီ" to "iced coffee", "လာတေး" to "latte", "အမေရိကာနို" to "Americano",
+        "ဖက်ရှင်" to "fashion", "စတိုင်" to "style", "ဒီဇိုင်း" to "design", "ဆိုဒ်" to "size", "ကာလာ" to "color", "တက်တူး" to "tattoo",
+        "ပါတီ" to "party", "ဘတ်ဒေး" to "birthday", "ဟက်ပီးဘတ်ဒေး" to "Happy Birthday", "နယူးယီးယား" to "New Year",
+        "အိုကေ" to "OK", "အိုခေ" to "OK", "သန့်စ်" to "thanks", "သန့်ကျူး" to "thank you", "ဘိုင်ဘိုင်" to "bye bye",
+        "ပါဖက်" to "perfect", "စပယ်ရှယ်" to "special", "နော်မယ်" to "normal", "နိုက်စ်" to "nice", "ဖရီး" to "free"
     ).sortedByDescending { it.first.length }
 
     private val EN_REGEX = Regex(EN_LOANWORDS.joinToString("|") { Regex.escape(it.first) })
@@ -110,14 +155,14 @@ object SMBoardVoiceCleanup {
         "နေတယ်", "ပါတယ်", "လုပ်တယ်", "လုပ်မယ်", "ရှိတယ်", "ဖြစ်တယ်", "မယ်", "တယ်"
     )
 
-    private val UNIT_PATTERN = UNITS.joinToString("|") { Regex.escape(it) }
+    private val UNIT_PATTERN = UNITS.joinToString("|") { Regex.escape(it) } + "|" + SAFE_SHORT_UNITS
 
     private val D_PAT = "(?:ခုနစ်|ခုနှစ်|ခြောက်|တစ်|နှစ်|သုံး|လေး|ငါး|ရှစ်|ကိုး|သုည)"
     private val COMPOUND_PAT =
         "(?:(?:$D_PAT)?(?:သန်း|သိန်း|သောင်း|ထောင့်|ထောင်|ရာ့|ရာ|ဆယ့်|ဆယ်)(?:(?:$D_PAT)?(?:သိန်း|သောင်း|ထောင့်|ထောင်|ရာ့|ရာ|ဆယ့်|ဆယ်))*(?:$D_PAT)?(?:ခွဲ)?)"
 
     private val COMPOUND_REGEX = Regex(COMPOUND_PAT)
-    private val SINGLE_UNIT_REGEX = Regex("(?<!သား)(?<!သမီး)($D_PAT)\\s*($UNIT_PATTERN)")
+    private val SINGLE_UNIT_REGEX = Regex("(?<!သား)(?<!သမီး)(?<!အ)($D_PAT)\\s*($UNIT_PATTERN)")
     private val COMPOUND_UNIT_REGEX = Regex("($COMPOUND_PAT)\\s*($UNIT_PATTERN)")
     private val HALF_UNIT_REGEX = Regex("([၀-၉]+)($UNIT_PATTERN)")
 
@@ -135,7 +180,6 @@ object SMBoardVoiceCleanup {
         "မှာ", "ကို", "နဲ့", "နှင့်", "တွင်", "ထဲမှာ", "ပေါ်မှာ", "အောက်မှာ", "ကနေ", "အထိ"
     )
 
-    // Burmese spacing normalization patterns
     private val MY_TO_EN_REGEX = Regex("([\u1000-\u103F\u1040-\u1049\u104C-\u109F])([A-Za-z0-9])")
     private val EN_TO_MY_REGEX = Regex("([A-Za-z0-9])([\u1000-\u103F\u1040-\u1049\u104C-\u109F])")
     private val MY_TO_DIG_REGEX = Regex("([\u1000-\u103F\u104C-\u109F])([\u1040-\u1049])")
@@ -149,6 +193,15 @@ object SMBoardVoiceCleanup {
             if (ch in '0'..'9') sb.append(MY_DIGITS[ch - '0']) else sb.append(ch)
         }
         return sb.toString()
+    }
+
+    fun fixThoneVerbContext(input: String): String {
+        if (!input.contains('၃') && !input.contains('3')) return input
+        var text = input
+        text = THREE_AS_VERB_SUFFIX_REGEX.replace(text) { m -> "သုံး${m.groupValues[1]}" }
+        text = MA_THONE_VERB_REGEX.replace(text, "မသုံး")
+        text = THREE_AS_VERB_PREFIX_REGEX.replace(text) { m -> "${m.groupValues[1]}သုံး" }
+        return text
     }
 
     private fun parseBurmeseNumber(phrase: String): Long? {
@@ -251,7 +304,7 @@ object SMBoardVoiceCleanup {
     }
 
     fun applyBasicCleanup(input: String): String {
-        var text = input.trim()
+        var text = fixThoneVerbContext(input.trim())
         if (text.isEmpty()) return text
 
         text = applyEnglishLoanwords(text)
@@ -281,6 +334,7 @@ object SMBoardVoiceCleanup {
         }
 
         text = HALF_UNIT_REGEX.replace(text) { m -> "${m.groupValues[1]} ${m.groupValues[2]}" }
+        text = fixThoneVerbContext(text)
         text = text.replace(Regex("\\s+([၊။?!.,])"), "$1")
         text = text.replace(Regex("\\s{2,}"), " ").trim()
         return text
@@ -298,7 +352,6 @@ object SMBoardVoiceCleanup {
         var pos = 0
         val sb = StringBuilder()
 
-        // Check Subject -> Time OR Time -> Subject order at start of left
         for (pass in 0 until 2) {
             val rem = left.substring(pos).trimStart()
             val sub = SUBJECT_PREFIXES.firstOrNull { rem.startsWith(it) }
@@ -342,7 +395,6 @@ object SMBoardVoiceCleanup {
                 continue
             }
 
-            // Protect earlier completed sentences before the last '။'
             val lastSentEnd = leftAll.lastIndexOf('။')
             val keptPrior = if (lastSentEnd >= 0) leftAll.substring(0, lastSentEnd + 1).trim() else ""
             val leftClause = if (lastSentEnd >= 0) leftAll.substring(lastSentEnd + 1).trim() else leftAll
@@ -360,7 +412,6 @@ object SMBoardVoiceCleanup {
     private fun trimMistakeFromLeft(left: String, right: String): String {
         if (left.isEmpty()) return ""
 
-        // Case 1: Replacement starts with number + unit (e.g. "၈ နာရီကျရင်သွားမယ်")
         val numUnit = NUM_UNIT_START_REGEX.find(right)
         if (numUnit != null) {
             val unit = numUnit.groupValues[2]
@@ -374,7 +425,6 @@ object SMBoardVoiceCleanup {
             }
         }
 
-        // Case 2: Shared stem/anchor near start of right (e.g. "သူပြင်သွားနေတယ်" vs "အပြင်သွားတယ်" -> keeps "သူ")
         val maxOff = minOf(2, (right.length - 4).coerceAtLeast(0))
         for (off in 0..maxOff) {
             if (isCombiningMark(right[off])) continue
@@ -385,7 +435,6 @@ object SMBoardVoiceCleanup {
                 val idx = left.lastIndexOf(anchor)
                 if (idx >= 0) {
                     if (idx == 0) return ""
-                    // Ensure we don't split inside a Burmese combining sequence
                     if (!isCombiningMark(left[idx])) {
                         return left.substring(0, idx).trimEnd(' ', '၊', ',')
                     }
@@ -393,7 +442,6 @@ object SMBoardVoiceCleanup {
             }
         }
 
-        // Case 3: Replacement shares a Burmese postposition (e.g. "ကော်ဖီဆိုင်မှာ" vs "စားသောက်ဆိုင်မှာ")
         val firstRightToken = right.substringBefore(' ').trimEnd('၊', '။', ',')
         for (suf in POSTPOSITIONS) {
             val idxInRight = firstRightToken.indexOf(suf)
@@ -404,20 +452,31 @@ object SMBoardVoiceCleanup {
             }
         }
 
-        // Case 4: Preserve unchanged leading subject/time-of-day (e.g. "သူ", "မနက်") if right didn't provide a new one;
-        // otherwise replace the entire mistaken clause cleanly (NEVER chop only the trailing "တယ်")
         return extractPreservedPrefix(left, right)
+    }
+
+    fun cleanAfterLocalAi(ctx: Context, localAiText: String): String {
+        val p = ctx.prefs()
+        val basicOn = p.getBoolean(Settings.PREF_VOICE_CLEANUP, Defaults.PREF_VOICE_CLEANUP)
+        val smartOn = p.getBoolean(Settings.PREF_VOICE_SMART_CLEANUP, Defaults.PREF_VOICE_SMART_CLEANUP)
+        var out = fixThoneVerbContext(fixBurmeseSpacing(localAiText))
+        if (out.isEmpty()) return out
+        if (basicOn) out = applyBasicCleanup(out)
+        if (smartOn) out = applySmartCleanup(out)
+        out = fixThoneVerbContext(fixBurmeseSpacing(out))
+        if (basicOn) out = applyAutoPunctuation(out)
+        return out
     }
 
     fun cleanAfterGemini(ctx: Context, geminiText: String): String {
         val p = ctx.prefs()
         val basicOn = p.getBoolean(Settings.PREF_VOICE_CLEANUP, Defaults.PREF_VOICE_CLEANUP)
         val smartOn = p.getBoolean(Settings.PREF_VOICE_SMART_CLEANUP, Defaults.PREF_VOICE_SMART_CLEANUP)
-        var out = fixBurmeseSpacing(geminiText)
+        var out = fixThoneVerbContext(fixBurmeseSpacing(geminiText))
         if (out.isEmpty()) return out
         if (basicOn) out = applyBasicCleanup(out)
         if (smartOn) out = applySmartCleanup(out)
-        out = fixBurmeseSpacing(out)
+        out = fixThoneVerbContext(fixBurmeseSpacing(out))
         if (basicOn) out = applyAutoPunctuation(out)
         return out
     }
@@ -426,11 +485,11 @@ object SMBoardVoiceCleanup {
         val p = ctx.prefs()
         val basicOn = p.getBoolean(Settings.PREF_VOICE_CLEANUP, Defaults.PREF_VOICE_CLEANUP)
         val smartOn = p.getBoolean(Settings.PREF_VOICE_SMART_CLEANUP, Defaults.PREF_VOICE_SMART_CLEANUP)
-        var out = fixBurmeseSpacing(rawText)
+        var out = fixThoneVerbContext(fixBurmeseSpacing(rawText))
         if (out.isEmpty()) return out
         if (basicOn) out = applyBasicCleanup(out)
         if (smartOn) out = applySmartCleanup(out)
-        out = fixBurmeseSpacing(out)
+        out = fixThoneVerbContext(fixBurmeseSpacing(out))
         if (basicOn) out = applyAutoPunctuation(out)
         return out
     }
