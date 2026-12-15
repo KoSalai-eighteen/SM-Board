@@ -43,7 +43,7 @@ jobs:
           # ==================================================================
           # 1. C++ JNI BRIDGE FOR LLAMA.CPP (arm64-v8a)
           # ==================================================================
-          llama_jni_cpp = textwrap.dedent("""
+          llama_jni_cpp = textwrap.dedent(r"""
               #include <jni.h>
               #include <android/log.h>
               #include <llama.h>
@@ -249,7 +249,7 @@ jobs:
               "smboard_llama_jni.cpp"
           )
 
-          llama_cmake = textwrap.dedent("""
+          llama_cmake = textwrap.dedent(r"""
               cmake_minimum_required(VERSION 3.22)
               project(smboard_llama LANGUAGES C CXX)
 
@@ -291,7 +291,7 @@ jobs:
           # ==================================================================
           # 2. BUILD SCRIPT FOR GITHUB ACTIONS (scripts/build-llama-jni.sh)
           # ==================================================================
-          build_llama_sh = textwrap.dedent("""
+          build_llama_sh = textwrap.dedent(r"""
               #!/usr/bin/env bash
               set -euo pipefail
 
@@ -302,7 +302,6 @@ jobs:
                 exit 0
               fi
 
-              # Locate Android NDK
               NDK_DIR=""
               for cand in \
                 "${ANDROID_NDK_HOME:-}" \
@@ -334,7 +333,6 @@ jobs:
                 git clone --depth 1 https://github.com/ggml-org/llama.cpp.git "$LLAMA_DIR"
               fi
 
-              # Auto-detect exact llama.h API symbols so upstream renames never break compilation
               MEM_MODE=0
               if grep -q "llama_memory_clear" "$LLAMA_DIR/include/llama.h"; then
                 MEM_MODE=1
@@ -374,7 +372,6 @@ jobs:
           """)
           write_file("scripts/build-llama-jni.sh", build_llama_sh, "scripts/build-llama-jni.sh", executable=True)
 
-          # Hook build-llama-jni.sh into build-release.yml
           must_replace(
               ".github/workflows/build-release.yml",
               "      - name: Fetch Myanmar voice model\n        run: bash scripts/fetch-voice-model.sh",
@@ -384,7 +381,6 @@ jobs:
               already_marker="scripts/build-llama-jni.sh"
           )
 
-          # Keep JNI bridge class intact under R8 release minification
           pg_path = Path("app/proguard-rules.pro")
           pg_txt = pg_path.read_text("utf-8") if pg_path.exists() else ""
           keep_rule = "-keep class helium314.keyboard.keyboard.SMBoardLlamaBridge { *; }"
@@ -394,7 +390,6 @@ jobs:
           else:
               print("SKIP (already present): proguard keep rule")
 
-          # Add generated .so to .gitignore
           gi_path = Path(".gitignore")
           gi_txt = gi_path.read_text("utf-8") if gi_path.exists() else ""
           gi_entry = "app/src/main/jniLibs/arm64-v8a/libsmboard_llama.so"
@@ -404,9 +399,9 @@ jobs:
 
           # ==================================================================
           # 3. SMBOARDLOCALAIENGINE.KT — JNI Wrapper + Dynamic HF Downloader
-          #    + Auto-Unload RAM Guard + SagarTan Anti-Loop Safety Filter
+          #    + Auto-Unload RAM Guard + Anti-Loop Safety Filter
           # ==================================================================
-          local_ai_kt = textwrap.dedent("""
+          local_ai_kt = textwrap.dedent(r"""
               // SPDX-License-Identifier: GPL-3.0-only
               package helium314.keyboard.keyboard
 
@@ -548,12 +543,9 @@ jobs:
                   }
 
                   private fun passesSafetyGuard(raw: String, out: String): Boolean {
-                      // Guard 1: Reject runaway generations
                       if (out.length > raw.length * 2 + 28) return false
-                      // Guard 2: Reject obvious 3x consecutive chunk repetition loops
                       val compactOut = out.replace(" ", "")
                       if (Regex("(.{4,20})\\1\\1").containsMatchIn(compactOut)) return false
-                      // Guard 3: Ensure output isn't hallucinating completely unrelated length explosion of Burmese chars
                       val rawMy = raw.count { it in '\u1000'..'\u109F' }
                       val outMy = out.count { it in '\u1000'..'\u109F' }
                       if (rawMy >= 6 && outMy > rawMy + 16) return false
@@ -747,7 +739,7 @@ jobs:
           # 4. SMBOARDVOICECLEANUP.KT — Thone/3 Context Fix + 300+ English
           #    Loanwords + cleanAfterLocalAi() Pipeline
           # ==================================================================
-          cleanup_kt = textwrap.dedent("""
+          cleanup_kt = textwrap.dedent(r"""
               // SPDX-License-Identifier: GPL-3.0-only
               package helium314.keyboard.keyboard
 
@@ -766,7 +758,6 @@ jobs:
                       "ငါး" to 5, "ရှစ်" to 8, "ကိုး" to 9, "သုည" to 0
                   )
 
-                  // Safe unambiguous units (no partial overlap with common verbs like လိုက်, လို့, ပေး, ကောင်း)
                   private val UNITS = listOf(
                       "နာရီ", "မိနစ်", "စက္ကန့်", "ရက်", "ပတ်",
                       "ကျပ်", "ဘတ်", "ဒေါ်လာ", "ယူရို", "ယွမ်", "ယန်း", "ဝမ်",
@@ -775,14 +766,12 @@ jobs:
                       "လုံး", "ခု", "ကြိမ်", "ခေါက်", "ထပ်", "လွှာ", "ခန်း", "စောင်", "အုပ်", "မျိုး", "စုံ", "တွဲ", "စီး"
                   )
 
-                  // Context-sensitive short units handled with negative lookahead
                   private const val SAFE_SHORT_UNITS =
-                      "လ(?![ိုက်ို့ိုည်းားာျွှေဲံ့းက်င်ည်ပ်တ်န်စ်မ်ယ်ုတ်ုပ်ွတ်ွယ်])|ပေ(?![းမယ့်မဲ့ါ])|ကောင်(?!း)|ခါ(?![း])"
+                      "လ(?!(?:ိုက်|ို့|ို|ည်း|ား|ာ|ျ|ွ|ှ|ေ|ဲ|ံ|့|း|က်|င်|ည်|ပ်|တ်|န်|စ်|မ်|ယ်|ုတ်|ုပ်))|ပေ(?!(?:း|မယ့်|မဲ့|ါ))|ကောင်(?!း)|ခါ(?!း)"
 
-                  private val THONE_VERB_SUFFIX_PAT =
+                  private const val THONE_VERB_SUFFIX_PAT =
                       "(?:ချင်|နေ|တယ်|မယ်|ပြီ|ပြီး|လိုက်|လို့|ကြည့်|ပေး|ပါ|နိုင်|တတ်|ဖူး|စွဲ|ဆောင်|သပ်|ခွင့်|မိ|ခဲ့|ထား|ဦး|အုံး|သေး|ဘူး|တာ|တဲ့|ဖို့|ရင်း|မလို့|လျက်|ပစ်|ဖြုန်း|ကြ(?:တယ်|မယ်|ပါ|ရအောင်)|ရ(?:တယ်|မယ်|ပြီ|ပါ|တာ|တဲ့|လား|ဘူး|အောင်))"
 
-                  // Convert wrongly-transcribed '၃' back to verb 'သုံး' (e.g. "ဒါကို၃ချင်တယ်" -> "ဒါကိုသုံးချင်တယ်")
                   private val THREE_AS_VERB_SUFFIX_REGEX = Regex("[၃3][ \\t]*($THONE_VERB_SUFFIX_PAT)")
                   private val THREE_AS_VERB_PREFIX_REGEX = Regex(
                       "(အ|ပြန်|ထပ်|တွဲ|ဆက်|ဝယ်|ယူ|တပ်|လက်)[ \\t]*[၃3](?![ \\t]*(?:${UNITS.joinToString("|") { Regex.escape(it) }}|လ(?:ပိုင်း|ကုန်|မှာ|ကို|က|နဲ့|တိုင်း|လောက်|ကျော်|$)|ပေ(?:အမြင့်|အရှည်|လောက်|$)|ကောင်(?!း)|[၀-၉0-9]))"
@@ -791,7 +780,6 @@ jobs:
                       "(?<!အ)(?<!ညီ)(?<!ဆရာ)မ[ \\t]*[၃3](?=[ \\t]*(?:$THONE_VERB_SUFFIX_PAT|ဘူး|နဲ့|တော့|ရ))"
                   )
 
-                  // 300+ Unambiguous everyday, tech, app, social, payment, work & gaming English loanwords
                   private val EN_LOANWORDS: List<Pair<String, String>> = listOf(
                       // Payments & Myanmar Apps
                       "ကေဘီဇက်ပေး" to "KBZPay", "ကေပေး" to "KPay", "ဝေ့ဖ်ပေး" to "WavePay", "ဝေ့ဖ်မန်းနီး" to "Wave Money",
@@ -1351,7 +1339,7 @@ jobs:
                   already_marker="import helium314.keyboard.keyboard.SMBoardLocalAiEngine"
               )
 
-              local_ai_ui = textwrap.dedent("""
+              local_ai_ui = textwrap.dedent(r"""
                   // 0. Offline Smart AI (Gemma-3 270M GGUF for Fast Free)
                   val dlState by SMBoardLocalAiEngine.downloadState.collectAsState()
                   val localAiDownloaded = remember(dlState.downloading, dlState.statusText, prefTick) {
@@ -1419,7 +1407,6 @@ jobs:
                                   fontSize = 12.sp,
                               )
                           } else if (dlState.downloading) {
-                              // Custom smooth progress bar
                               Box(
                                   modifier = Modifier
                                       .fillMaxWidth()
@@ -1549,17 +1536,26 @@ jobs:
           # ==================================================================
           # 8. MAINSETTINGSSCREEN.KT — Show Offline AI status in Voice subtitle
           # ==================================================================
-          must_replace(
-              "app/src/main/java/helium314/keyboard/settings/screens/MainSettingsScreen.kt",
-              '                    } else {\n                        "Offline Voice · 18 Languages"\n                    }',
-              '                    } else if (helium314.keyboard.keyboard.SMBoardLocalAiEngine.isReadyAndEnabled(ctx)) {\n'
-              '                        "Offline AI (Gemma) · 18 Languages"\n'
-              '                    } else {\n'
-              '                        "Offline Voice · 18 Languages"\n'
-              '                    }',
-              "MainSettingsScreen.kt dynamic Offline AI subtitle",
-              already_marker="SMBoardLocalAiEngine.isReadyAndEnabled"
-          )
+          ms_path = Path("app/src/main/java/helium314/keyboard/settings/screens/MainSettingsScreen.kt")
+          ms_txt = ms_path.read_text("utf-8")
+          if "SMBoardLocalAiEngine.isReadyAndEnabled" not in ms_txt:
+              ms_new, cnt = re.subn(
+                  r'(^[ \t]*)\} else \{\n([ \t]*)"Offline Voice · 18 Languages"\n([ \t]*)\}',
+                  r'\1} else if (helium314.keyboard.keyboard.SMBoardLocalAiEngine.isReadyAndEnabled(ctx)) {\n'
+                  r'\2"Offline AI (Gemma) · 18 Languages"\n'
+                  r'\1} else {\n'
+                  r'\2"Offline Voice · 18 Languages"\n'
+                  r'\3}',
+                  ms_txt,
+                  count=1,
+                  flags=re.MULTILINE,
+              )
+              if cnt != 1:
+                  sys.exit("PATCH FAILED [MainSettingsScreen.kt dynamic Offline AI subtitle]: pattern not found")
+              ms_path.write_text(ms_new, "utf-8")
+              print("OK: MainSettingsScreen.kt dynamic Offline AI subtitle")
+          else:
+              print("SKIP (already present): MainSettingsScreen.kt dynamic Offline AI subtitle")
 
           # ==================================================================
           # 9. BUMP VERSION 2.0.0 (5400) -> 2.1.0 (5410)
