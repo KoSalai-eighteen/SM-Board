@@ -18,7 +18,7 @@ for cand in \
   "$SDK_ROOT/ndk/28.0.13004108" \
   "$SDK_ROOT"/ndk/* \
   /usr/local/lib/android/sdk/ndk/*; do
-  if [ -n "$cand" ] && [ -f "$cand/build/cmake/android.cmake" ]; then
+  if [ -n "$cand" ] && [ -f "$cand/build/cmake/android.toolchain.cmake" ]; then
     NDK_DIR="$cand"
     break
   fi
@@ -48,8 +48,9 @@ if [ -z "$NDK_DIR" ]; then
   NDK_DIR="$SDK_ROOT/ndk/28.0.13004108"
 fi
 
-if [ ! -f "$NDK_DIR/build/cmake/android.cmake" ]; then
-  echo "ERROR: Android NDK cmake toolchain missing at $NDK_DIR"
+TOOLCHAIN="$NDK_DIR/build/cmake/android.toolchain.cmake"
+if [ ! -f "$TOOLCHAIN" ]; then
+  echo "ERROR: Android NDK cmake toolchain missing at $TOOLCHAIN"
   exit 1
 fi
 echo "Using Android NDK: $NDK_DIR"
@@ -81,11 +82,12 @@ echo "Detected llama.cpp API flags: SM_MEM_CLEAR_MODE=$MEM_MODE SM_MODEL_API_V2=
 
 cmake -S "app/src/main/jni/smboard_llama" -B "$BUILD_DIR" \
   -G "Unix Makefiles" \
-  -DCMAKE_TOOLCHAIN_FILE="$NDK_DIR/build/cmake/android.cmake" \
+  -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN" \
   -DANDROID_ABI=arm64-v8a \
   -DANDROID_PLATFORM=android-24 \
   -DANDROID_STL=c++_static \
   -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
   -DGGML_CPU_KLEIDIAI=OFF \
   -DLLAMA_CPP_DIR="$LLAMA_DIR" \
   -DCMAKE_CXX_FLAGS="-O3 -DSM_MEM_CLEAR_MODE=$MEM_MODE -DSM_MODEL_API_V2=$MODEL_V2" \
