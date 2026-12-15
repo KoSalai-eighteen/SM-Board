@@ -1209,8 +1209,9 @@ public final class InputLogic {
                 final CharSequence smBefore = mConnection.getTextBeforeCursor(48, 0);
                 final String smTyped = mWordComposer.getTypedWord();
                 final String smTrailSep = (Constants.CODE_SPACE == codePoint) ? "" : StringUtils.newSingleCodePointString(codePoint);
-                helium314.keyboard.latin.suggestions.SMBoardMyanglishHelper.onPickSuggestion(
-                        mLatinIME, smTyped, smBefore, smMyanglishTop);
+                // No learning here: auto-convert must not self-learn its own
+                // choice. Learning happens only on explicit suggestion picks
+                // (onPickSuggestionManually). Backspace undo stays available.
                 helium314.keyboard.latin.suggestions.SMBoardMyanglishHelper.recordAutoConvertUndo(
                         smTyped, smBefore, smMyanglishTop, smTrailSep);
                 commitChosenWord(settingsValues, smMyanglishTop.getWord(), smMyanglishTop,

@@ -72,6 +72,6 @@
 
     <string name="english_ime_name" translatable="false">SM-Board</string>
     <!-- App slogan-->
-    <string name="app_slogan" translatable="false">100% FOSS keyboard, based on AOSP.</string>
+    <string name="app_slogan" translatable="false">English · မြန်မာ · Myanglish keyboard</string>
 
 </resources>

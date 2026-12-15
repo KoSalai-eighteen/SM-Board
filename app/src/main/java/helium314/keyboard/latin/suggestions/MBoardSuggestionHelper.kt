@@ -196,6 +196,15 @@ object MBoardSuggestionHelper {
 
         if (calcItems.isEmpty() && wordItems.isEmpty()) return base
 
+        // willAutoCorrect highlights list[1] (the top Myanglish candidate) and
+        // makes InputLogic commit it on space. Only set it when that candidate
+        // is an exact match space-convert would really commit, so the
+        // highlight always tells the truth and guesses never auto-commit.
+        val willAutoCorrect = myanglishItems.isNotEmpty() && calcItems.isEmpty() &&
+            SMBoardMyanglishHelper.willAutoConvertOnSpace(
+                context, typedWord, textBeforeCursor, myanglishItems.first().word
+            )
+
         val seen = HashSet<String>(MAX_TOTAL_SUGGESTIONS * 2)
         fun keyOf(w: String): String = if (isEnglishNext) w.lowercase(Locale.ROOT) else w
 
@@ -225,7 +234,7 @@ object MBoardSuggestionHelper {
       base.rawSuggestions,
       typedInfo,
       base.typedWordValid,
-      false,
+      willAutoCorrect,
       false,
       InputStyle.TYPING,
       sequenceNumber

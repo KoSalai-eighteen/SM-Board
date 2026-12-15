@@ -34,6 +34,25 @@ object SMBoardMyanglishEngine {
     private val userBurmeseNextPrefs = ConcurrentHashMap<String, MutableMap<String, Int>>()
     private val realBurmeseWords = HashSet<String>(65536)
 
+    // Common English words that also exist as Myanglish spellings (to=တို, me=မယ်,
+    // go=ကို, call=ခေါ်, ...). These are never auto-converted on space/punctuation
+    // from the curated dictionary or context bigrams; they still appear in the
+    // suggestion strip, and an explicit pick (learned) or a custom shortcut
+    // overrides the guard. Core Myanglish particles that are not common English
+    // (ma, par, mal, nay, shi, ya, ...) are intentionally not listed.
+    private val englishGuardWords: Set<String> = setOf(
+        "aeroplane", "all", "am", "an", "and", "are", "as", "at", "be", "bill",
+        "but", "by", "call", "can", "chat", "day", "did", "do", "down", "for",
+        "from", "game", "get", "go", "good", "got", "have", "he", "hello", "hi",
+        "home", "how", "i", "if", "in", "is", "it", "just", "know", "like",
+        "line", "love", "may", "me", "miss", "morning", "my", "night", "no",
+        "not", "now", "of", "on", "one", "or", "our", "out", "phone", "please",
+        "save", "send", "set", "she", "shit", "so", "sorry", "thank", "thanks",
+        "than", "that", "the", "they", "this", "time", "to", "today", "tomorrow",
+        "up", "us", "was", "way", "we", "what", "when", "where", "who", "why",
+        "will", "win", "with", "work", "yes", "yesterday", "you", "your"
+    )
+
     // Contextual Myanglish bigrams: prevBurmese -> (myanglishKey -> preferredBurmese)
     private val contextBigrams: Map<String, Map<String, String>> = mapOf(
         "ဘာ" to mapOf("lote" to "လုပ်", "loke" to "လုပ်", "phyit" to "ဖြစ်", "sarr" to "စား", "sar" to "စား", "lo" to "လို့", "loe" to "လို့", "pyaw" to "ပြော", "bar" to "ဘာ"),
@@ -44,6 +63,7 @@ object SMBoardMyanglishEngine {
         "အဆင်" to mapOf("pyay" to "ပြေ", "pyae" to "ပြေ"),
         "ပြေ" to mapOf("lar" to "လား", "la" to "လား", "tal" to "တယ်", "tl" to "တယ်", "par" to "ပါတယ်"),
         "ကျေးဇူး" to mapOf("par" to "ပါ", "bar" to "ပါ", "tin" to "တင်", "myar" to "များ"),
+        "ကျေး" to mapOf("zuu" to "ဇူး", "zu" to "ဇူး"),
         "စား" to mapOf("p" to "ပြီး", "pp" to "ပြီးပြီ", "pee" to "ပြီး", "pyee" to "ပြီး", "kaung" to "ကောင်း", "mal" to "မယ်", "ml" to "မယ်", "nay" to "နေ"),
         "ပြီး" to mapOf("p" to "ပြီ", "pyi" to "ပြီ", "lar" to "လား", "taw" to "တော့", "yin" to "ရင်"),
         "ပြီ" to mapOf("lar" to "လား", "la" to "လား"),
@@ -228,24 +248,7 @@ object SMBoardMyanglishEngine {
                 if (!loaded) {
                     runCatching {
                         context.assets.open("smboard/myanglish_dict.tsv").bufferedReader().useLines { lines ->
-                            lines.forEach { raw ->
-                                val line = raw.trim()
-                                if (line.isEmpty() || line.startsWith("#")) return@forEach
-                                val tab = line.indexOf('	')
-                                if (tab <= 0) return@forEach
-                                val key = line.substring(0, tab).lowercase(Locale.ROOT)
-                                val vals = line.substring(tab + 1).split('|').filter { it.isNotEmpty() }
-                                if (vals.isNotEmpty()) {
-                                    val existing = dict[key]
-                                    if (existing == null) dict[key] = vals
-                                    else {
-                                        val merged = LinkedHashSet<String>(existing.size + vals.size)
-                                        merged.addAll(existing)
-                                        merged.addAll(vals)
-                                        dict[key] = merged.toList()
-                                    }
-                                }
-                            }
+                            dict.putAll(parseCuratedDict(lines.asIterable()))
                         }
                     }
                     sortedKeys.clear()
@@ -485,31 +488,182 @@ object SMBoardMyanglishEngine {
 
     fun convertSentence(context: Context, text: String): String {
         ensureLoaded(context)
+        val out = convertSentencePreservingSpaces(text) { core, prevMm, sentenceStart ->
+            if (!core.all { it in 'a'..'z' || it in 'A'..'Z' }) {
+                null
+            } else if (isGuardedFromConversion(core, prevMm, sentenceStart)) {
+                // English words and capitalized names stay as typed, even in
+                // whole-sentence conversion, unless the user explicitly taught
+                // this spelling via a custom shortcut or a suggestion pick.
+                null
+            } else {
+                suggest(context, core, prevMm, maxResults = 1).firstOrNull()
+            }
+        }
+        return out.ifBlank { text }
+    }
+
+    /**
+     * Pure sentence conversion: whitespace between words is preserved exactly
+     * (multiple spaces, tabs, newlines). [convertWord] returns the replacement
+     * for a word core, or null to keep it as typed. It receives the previous
+     * word's output (converted or kept) and whether this word starts a sentence.
+     */
+    internal fun convertSentencePreservingSpaces(
+        text: String,
+        convertWord: (core: String, prevConverted: String?, isSentenceStart: Boolean) -> String?
+    ): String {
+        if (text.isEmpty()) return text
         val tokens = text.split(Regex("(?<=\\s)|(?=\\s)"))
         val sb = StringBuilder(text.length * 2)
         var prevMm: String? = null
+        var sentenceStart = true
         for (tok in tokens) {
-            if (tok.isBlank()) continue
+            if (tok.isEmpty()) continue
+            if (tok.isBlank()) {
+                sb.append(tok)
+                if (tok.contains('\n')) sentenceStart = true
+                continue
+            }
             // Separate leading/trailing punctuation
-            var s = 0
-            var e = tok.length
-            while (s < e && !tok[s].isLetter()) s++
-            while (e > s && !tok[e - 1].isLetter()) e--
-            val lead = tok.substring(0, s)
-            val core = tok.substring(s, e)
-            val trail = tok.substring(e)
+            var start = 0
+            var end = tok.length
+            while (start < end && !tok[start].isLetter()) start++
+            while (end > start && !tok[end - 1].isLetter()) end--
+            val lead = tok.substring(0, start)
+            val core = tok.substring(start, end)
+            val trail = tok.substring(end)
             sb.append(lead)
-            if (core.isNotEmpty() && core.all { it in 'a'..'z' || it in 'A'..'Z' }) {
-                val conv = suggest(context, core, prevMm, maxResults = 1).firstOrNull() ?: core
-                sb.append(conv)
-                prevMm = conv
-            } else {
-                sb.append(core)
-                if (MBoardSuggestionHelper.containsBurmese(core)) prevMm = core
+            if (core.isNotEmpty()) {
+                val converted = convertWord(core, prevMm, sentenceStart)
+                val out = converted ?: core
+                sb.append(out)
+                prevMm = out
+                sentenceStart = false
             }
             sb.append(trail)
+            if (trail.any { it == '.' || it == '!' || it == '?' || it == '။' } ||
+                (core.isEmpty() && tok.any { it == '.' || it == '!' || it == '?' || it == '။' })
+            ) {
+                sentenceStart = true
+            }
         }
-        return sb.toString().ifBlank { text }
+        return sb.toString()
+    }
+
+    internal fun parseCuratedDict(lines: Iterable<String>): Map<String, List<String>> {
+        val out = LinkedHashMap<String, List<String>>()
+        for (raw in lines) {
+            val line = raw.trim()
+            if (line.isEmpty() || line.startsWith("#")) continue
+            val tab = line.indexOf('\t')
+            if (tab <= 0) continue
+            val key = line.substring(0, tab).lowercase(Locale.ROOT)
+            val vals = line.substring(tab + 1).split('|').filter { it.isNotEmpty() }
+            if (vals.isEmpty()) continue
+            val existing = out[key]
+            out[key] = if (existing == null) vals else LinkedHashSet(existing).apply { addAll(vals) }.toList()
+        }
+        return out
+    }
+
+    internal fun isEnglishGuardWord(key: String): Boolean = key in englishGuardWords
+
+    /**
+     * Capitalized words mid-sentence are treated as names (Aung, Thura) and
+     * all-caps words as acronyms: neither auto-converts. A capitalized word at
+     * sentence start still converts, because the keyboard auto-capitalizes it.
+     */
+    internal fun isCapitalGuarded(rawWord: String, isSentenceStart: Boolean): Boolean {
+        val letters = rawWord.filter { it in 'a'..'z' || it in 'A'..'Z' }
+        if (letters.none { it in 'A'..'Z' }) return false
+        if (letters.all { it in 'A'..'Z' }) return true
+        val capitalized = letters[0] in 'A'..'Z' && letters.drop(1).all { it in 'a'..'z' }
+        return if (capitalized) !isSentenceStart else true
+    }
+
+    /** Whether [rawWord], found at the end of [textBeforeCursor], starts a sentence. */
+    internal fun isSentenceStartBefore(textBeforeCursor: CharSequence?, rawWord: String): Boolean {
+        if (textBeforeCursor.isNullOrEmpty()) return true
+        var end = textBeforeCursor.length
+        if (rawWord.isNotEmpty() && end >= rawWord.length &&
+            textBeforeCursor.subSequence(end - rawWord.length, end).toString() == rawWord
+        ) {
+            end -= rawWord.length
+        }
+        while (end > 0 && (textBeforeCursor[end - 1] == ' ' || textBeforeCursor[end - 1] == '\t')) end--
+        if (end == 0) return true
+        val c = textBeforeCursor[end - 1]
+        return c == '\n' || c == '.' || c == '!' || c == '?' || c == '။'
+    }
+
+    /**
+     * Exact-match selection for auto-conversion on space/punctuation. Only
+     * custom shortcuts, learned picks, built-in context bigrams and curated
+     * dictionary entries qualify — never prefix, compound, collapsed-repeat,
+     * auto-index or phonetic guesses (those stay in the suggestion strip).
+     * When [guarded] (common English word or capitalized name), only explicit
+     * user choices (custom/learned) may convert.
+     */
+    internal fun selectExactCandidate(
+        custom: String?,
+        learnedBigram: Map<String, Int>?,
+        contextBigram: String?,
+        learned: Map<String, Int>?,
+        curated: List<String>?,
+        guarded: Boolean
+    ): String? {
+        custom?.let { return it }
+        learnedBigram?.maxByOrNull { it.value }?.key?.let { return it }
+        if (guarded) return learned?.maxByOrNull { it.value }?.key
+        contextBigram?.let { return it }
+        learned?.maxByOrNull { it.value }?.key?.let { return it }
+        return curated?.firstOrNull()
+    }
+
+    internal fun isAutoConvertGuarded(
+        key: String,
+        rawWord: String,
+        prevBurmese: String?,
+        isSentenceStart: Boolean
+    ): Boolean {
+        if (isEnglishGuardWord(key) || isCapitalGuarded(rawWord, isSentenceStart)) return true
+        // Single "a" is အ in Myanglish, but the English article in the middle
+        // of an English sentence (no Burmese context, not sentence start).
+        return key == "a" && prevBurmese.isNullOrEmpty() && !isSentenceStart
+    }
+
+    private fun isGuardedFromConversion(rawWord: String, prevConverted: String?, isSentenceStart: Boolean): Boolean {
+        val key = normalizeAscii(rawWord)
+        if (key.isEmpty()) return true
+        if (customShortcuts.containsKey(key) || userWordPrefs.containsKey(key)) return false
+        val prevBurmese = prevConverted?.takeIf { p -> p.any { it.code in 0x1000..0x109F } }
+        if (!prevBurmese.isNullOrEmpty() && userBigramPrefs.containsKey("$prevBurmese>$key")) return false
+        return isAutoConvertGuarded(key, rawWord, prevBurmese, isSentenceStart)
+    }
+
+    /**
+     * The word [rawTyped] would auto-convert to on space/punctuation, or null
+     * if it must stay as typed (no exact match, English guard word, or
+     * capitalized name). Suggestion-strip candidates are unaffected.
+     */
+    fun autoConvertCandidate(
+        context: Context,
+        rawTyped: String,
+        prevBurmese: String?,
+        isSentenceStart: Boolean
+    ): String? {
+        val key = normalizeAscii(rawTyped)
+        if (key.isEmpty() || key.length != rawTyped.length) return null
+        ensureLoaded(context)
+        return selectExactCandidate(
+            custom = customShortcuts[key],
+            learnedBigram = if (!prevBurmese.isNullOrEmpty()) userBigramPrefs["$prevBurmese>$key"] else null,
+            contextBigram = if (!prevBurmese.isNullOrEmpty()) contextBigrams[prevBurmese]?.get(key) else null,
+            learned = userWordPrefs[key],
+            curated = dict[key],
+            guarded = isAutoConvertGuarded(key, rawTyped, prevBurmese, isSentenceStart)
+        )
     }
 
     fun suggest(context: Context, rawAscii: String, prevBurmese: String?, maxResults: Int = 6): List<String> {
@@ -609,7 +763,7 @@ object SMBoardMyanglishEngine {
     private fun collapseRepeats(s: String): String {
         if (s.length < 3) return s
         val sb = StringBuilder(s.length)
-        var prev = ' '
+        var prev = '\u0000'
         var run = 0
         for (ch in s) {
             if (ch == prev) {
