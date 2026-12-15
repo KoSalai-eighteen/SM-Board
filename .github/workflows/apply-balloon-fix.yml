@@ -1,0 +1,30 @@
+name: Apply Balloon Fix Patch
+
+# Auto-runs when this file is uploaded to the ui13 branch.
+on:
+  push:
+    branches: [ui13]
+    paths: [".github/workflows/apply-balloon-fix.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Apply balloon fix patch
+        run: |
+          if [ ! -f sm-board-balloon-fix.patch ]; then
+            echo "::error::sm-board-balloon-fix.patch not found at repo root on ui13 branch."
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git apply --whitespace=nowarn sm-board-balloon-fix.patch
+          rm sm-board-balloon-fix.patch .github/workflows/apply-balloon-fix.yml
+          git add -A
+          git commit -m "ui: fix balloon key preview height (exact iOS proportions)"
+          git push
