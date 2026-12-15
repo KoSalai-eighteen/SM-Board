@@ -533,6 +533,59 @@ object SMBoardGlassHelper {
         return true
     }
 
+    /** iOS long-press popup: single-row glass pill, only for iOS-family themes. */
+    @JvmStatic
+    fun isIosPopupPillEnabled(ctx: Context): Boolean {
+        syncPrefs(ctx)
+        return isIosFamilyTheme(cachedTheme)
+    }
+
+    private fun popupPillFillColor(): Int = when (cachedTheme) {
+        KeyboardTheme.THEME_XMAS_CRIMSON_DARK -> 0xF28E2130.toInt()
+        KeyboardTheme.THEME_XMAS_SNOW_LIGHT -> 0xF2F0F7FF.toInt()
+        KeyboardTheme.THEME_LIQUID_CLEAR_DARK -> 0xF0252832.toInt()
+        else -> if (isDarkThemeName(cachedTheme)) 0xF23B3E47.toInt() else 0xF2FFFFFF.toInt()
+    }
+
+    /** Glass pill background for the long-press popup panel. */
+    @JvmStatic
+    fun applyPopupPillBackground(view: View) {
+        syncPrefs(view.context)
+        val d = view.resources.displayMetrics.density
+        val dark = isDarkThemeName(cachedTheme)
+        view.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 999f * d // fully rounded ends, iOS pill
+            setColor(popupPillFillColor())
+            setStroke(
+                (1f * d).roundToInt().coerceAtLeast(1),
+                if (dark) 0x62FFFFFF.toInt() else 0xD9FFFFFF.toInt()
+            )
+        }
+        view.elevation = 8f * d
+    }
+
+    /** Highlight capsule behind the currently selected popup key. */
+    @JvmStatic
+    fun drawPopupPillSelected(canvas: Canvas, keyWidth: Int, keyHeight: Int, density: Float) {
+        // cachedTheme is synced in onDrawKeyboard before keys are drawn
+        val dark = isDarkThemeName(cachedTheme)
+        val insetX = 3f * density
+        val insetY = 4f * density
+        val rect = RectF(insetX, insetY, keyWidth - insetX, keyHeight - insetY)
+        if (rect.width() <= 2f || rect.height() <= 2f) return
+        val r = rect.height() / 2f
+        fillPaint.color = when {
+            cachedTheme == KeyboardTheme.THEME_XMAS_CRIMSON_DARK -> 0xFFB03A4B.toInt()
+            dark -> 0xFF55585F.toInt()
+            else -> 0xFFD9E4F5.toInt()
+        }
+        canvas.drawRoundRect(rect, r, r, fillPaint)
+        strokePaint.strokeWidth = 0.9f * density
+        strokePaint.color = if (dark) 0x8CFFFFFF.toInt() else 0xFFFFFFFF.toInt()
+        canvas.drawRoundRect(rect, r, r, strokePaint)
+    }
+
     /** Reset balloon padding/min-size when falling back to the legacy preview. */
     @JvmStatic
     fun clearBalloonPreview(view: KeyPreviewView) {

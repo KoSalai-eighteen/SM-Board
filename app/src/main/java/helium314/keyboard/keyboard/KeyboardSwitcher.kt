@@ -295,12 +295,20 @@ class KeyboardSwitcher private constructor() {
     }
 
     fun onHideWindow() {
+        SMBoardMotionHelper.onKeyboardWindowHidden(inputView?.root)
         inputView?.keyboardView?.onHideWindow()
+    }
+
+    /** System hid the window without going through hideWindow(): reset spring state only. */
+    fun onWindowHidden() {
+        SMBoardMotionHelper.onKeyboardWindowHidden(inputView?.root)
     }
 
     fun onWindowShown() {
         if (Settings.getValues().mIsFloatingKeyboard)
             inputView?.let { FloatingKeyboardUtils.setFloating(it.root) }
+        else
+            SMBoardMotionHelper.onKeyboardWindowShown(inputView?.root)
     }
 
     fun updateSoftInputWindowLayoutParameters() = latinIME.updateSoftInputWindowLayoutParameters(inputView?.root)
@@ -573,9 +581,11 @@ class KeyboardSwitcher private constructor() {
             inputView.keyboardFrame.isGone = false
             inputView.keyboardView.isGone = true
             inputView.suggestionStripView.isGone = true
-            inputView.stripContainer.isVisible = Settings.getValues().isSecondaryStripVisible
+            // category tabs live in the emoji panel's bottom glass bar now;
+            // the panel reclaims the strip height (EmojiPalettesView.onMeasure)
+            inputView.stripContainer.isGone = true
             inputView.clipboardStripScrollView.isGone = true
-            inputView.emojiTabStrip.isGone = false
+            inputView.emojiTabStrip.isGone = true
             clipboardHistory?.isGone = true
             inputView.emojiPalettesView.startEmojiPalettes(
                 inputView.keyboardView.keyVisualAttribute,

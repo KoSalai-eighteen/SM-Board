@@ -36,6 +36,7 @@ import helium314.keyboard.keyboard.KeyboardSwitcher;
 import helium314.keyboard.keyboard.KeyboardView;
 import helium314.keyboard.keyboard.MainKeyboardView;
 import helium314.keyboard.keyboard.PointerTracker;
+import helium314.keyboard.keyboard.SMBoardUiHelper;
 import helium314.keyboard.keyboard.internal.KeyDrawParams;
 import helium314.keyboard.keyboard.internal.KeyVisualAttributes;
 import helium314.keyboard.keyboard.internal.keyboard_parser.EmojiParserKt;
@@ -47,6 +48,7 @@ import helium314.keyboard.latin.RichInputMethodSubtype;
 import helium314.keyboard.latin.SingleDictionaryFacilitator;
 import helium314.keyboard.latin.common.ColorType;
 import helium314.keyboard.latin.common.Colors;
+import helium314.keyboard.latin.dictionary.DictionaryInfoUtils;
 import helium314.keyboard.latin.settings.Settings;
 import helium314.keyboard.latin.settings.SettingsValues;
 import helium314.keyboard.latin.utils.ResourceUtils;
@@ -192,7 +194,8 @@ public final class EmojiPalettesView extends LinearLayout
     private boolean initialized = false;
     private final Colors mColors;
     private final EmojiLayoutParams mEmojiLayoutParams;
-    private LinearLayout mTabStrip;
+    private LinearLayout mCategoryBar;
+    private static final String SEARCH_TAB_TAG = "emoji_search_tab";
     private EmojiCategoryPageIndicatorView mEmojiCategoryPageIndicatorView;
     private KeyboardActionListener mKeyboardActionListener = KeyboardActionListener.EMPTY_LISTENER;
     private final EmojiCategory mEmojiCategory;
@@ -226,7 +229,10 @@ public final class EmojiPalettesView extends LinearLayout
         // The main keyboard expands to the entire this {@link KeyboardView}.
         final int width = ResourceUtils.getKeyboardWidth(getContext(), Settings.getValues())
                 + getPaddingLeft() + getPaddingRight();
+        // + strip height: the top strip is hidden in emoji mode and its height
+        // is reused by the bottom category bar, so total height does not jump
         final int height = ResourceUtils.getSecondaryKeyboardHeight(res, Settings.getValues())
+                + res.getDimensionPixelSize(R.dimen.config_suggestions_strip_height)
                 + getPaddingTop() + getPaddingBottom();
         mEmojiCategoryPageIndicatorView.mWidth = width;
         setMeasuredDimension(width, height);
@@ -234,9 +240,10 @@ public final class EmojiPalettesView extends LinearLayout
 
     private void addTab(LinearLayout host, EmojiCategory.Category category) {
         final ImageView iconView = new ImageView(getContext());
-        mColors.setBackground(iconView, ColorType.STRIP_BACKGROUND);
         mColors.setColor(iconView, ColorType.EMOJI_CATEGORY);
-        iconView.setScaleType(ImageView.ScaleType.CENTER);
+        iconView.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        int pad = (int) (6 * getResources().getDisplayMetrics().density);
+        iconView.setPadding(pad, pad, pad, pad);
         iconView.setImageResource(mEmojiCategory.getCategoryTabIcon(category));
         iconView.setContentDescription(mEmojiCategory.getAccessibilityDescription(category));
         iconView.setTag(category);
@@ -253,16 +260,50 @@ public final class EmojiPalettesView extends LinearLayout
         }
     }
 
+    // Same availability rule as the bottom-row search key (KeyboardLayoutSet.buildEmojiClipBottomRow):
+    // only offer search when an emoji dictionary exists for a current locale.
+    private boolean isEmojiSearchAvailable() {
+        var sv = Settings.getValues();
+        var dictLocales = DictionaryInfoUtils.getLocalesWithEmojiDicts(getContext());
+        return dictLocales.contains(sv.mLocale)
+                || sv.mSecondaryLocales.stream().anyMatch(dictLocales::contains);
+    }
+
+    private void addSearchTab(LinearLayout host) {
+        final ImageView iconView = new ImageView(getContext());
+        mColors.setColor(iconView, ColorType.EMOJI_CATEGORY);
+        iconView.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        int pad = (int) (7 * getResources().getDisplayMetrics().density);
+        iconView.setPadding(pad, pad, pad, pad);
+        iconView.setImageResource(R.drawable.sym_keyboard_search_rounded);
+        iconView.setContentDescription(getResources().getString(R.string.emoji_search_title));
+        iconView.setTag(SEARCH_TAB_TAG);
+        iconView.setAlpha(0.85f);
+        host.addView(iconView);
+        iconView.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+        iconView.setOnClickListener(this);
+    }
+
     @SuppressLint("ClickableViewAccessibility")
-    public void initialize() { // needs to be delayed for access to EmojiTabStrip, which is not a child of this view
+    public void initialize() {
         if (initialized) return;
         mEmojiCategory.initialize();
-        mTabStrip = (LinearLayout) KeyboardSwitcher.getInstance().getEmojiTabStrip();
-        if (Settings.getValues().isSecondaryStripVisible()) {
-            for (EmojiCategory.CategoryProperties properties : mEmojiCategory.getShownCategories()) {
-                addTab(mTabStrip, properties.getCategory());
-            }
+        // iOS-style bottom category bar inside the panel (recents first,
+        // search last), always shown even if the toolbar strip is hidden
+        mCategoryBar = findViewById(R.id.emoji_category_bar);
+        // bar + its 4dp bottom margin must equal the reclaimed strip height
+        // (36dp landscape / 40dp portrait / 44dp tablet)
+        var barLp = mCategoryBar.getLayoutParams();
+        barLp.height = getResources().getDimensionPixelSize(R.dimen.config_suggestions_strip_height)
+                - (int) (4 * getResources().getDisplayMetrics().density);
+        mCategoryBar.setLayoutParams(barLp);
+        for (EmojiCategory.CategoryProperties properties : mEmojiCategory.getShownCategories()) {
+            addTab(mCategoryBar, properties.getCategory());
         }
+        if (isEmojiSearchAvailable()) {
+            addSearchTab(mCategoryBar);
+        }
+        SMBoardUiHelper.INSTANCE.applyEmojiCategoryBar(getContext(), mCategoryBar);
 
         mPager = findViewById(R.id.emoji_pager);
         mPager.setAdapter(new PagerAdapter(mPager));
@@ -282,6 +323,13 @@ public final class EmojiPalettesView extends LinearLayout
     @Override
     public void onClick(View v) {
         final Object tag = v.getTag();
+        if (SEARCH_TAB_TAG.equals(tag)) {
+            // same dispatch as the bottom-row emoji_search key
+            mKeyboardActionListener.onPressKey(KeyCode.EMOJI_SEARCH, 0, 1, HapticEvent.KEY_PRESS);
+            mKeyboardActionListener.onCodeInput(KeyCode.EMOJI_SEARCH, NOT_A_COORDINATE, NOT_A_COORDINATE, false);
+            mKeyboardActionListener.onReleaseKey(KeyCode.EMOJI_SEARCH, false);
+            return;
+        }
         if (tag instanceof EmojiCategory.Category category) {
             AudioAndHapticFeedbackManager.getInstance().performHapticAndAudioFeedback(KeyCode.NOT_SPECIFIED, this, HapticEvent.KEY_PRESS);
             if (category != mEmojiCategory.getCurrentCategory()) {
@@ -360,6 +408,10 @@ public final class EmojiPalettesView extends LinearLayout
                final EditorInfo editorInfo, final KeyboardActionListener keyboardActionListener) {
         initialize();
 
+        if (mCategoryBar != null) {
+            SMBoardUiHelper.INSTANCE.applyEmojiCategoryBar(getContext(), mCategoryBar);
+            refreshCategoryTabs();
+        }
         setupBottomRowKeyboard(editorInfo, keyboardActionListener);
         final KeyDrawParams params = new KeyDrawParams();
         params.updateParams(mEmojiLayoutParams.getBottomRowKeyboardHeight(), keyVisualAttr);
@@ -449,14 +501,21 @@ public final class EmojiPalettesView extends LinearLayout
                                 mEmojiCategory.getCurrentCategory()), ! initial && ! isAnimationsDisabled());
             }
 
-            if (Settings.getValues().isSecondaryStripVisible()) {
-                View old = mTabStrip.findViewWithTag(oldCategory);
-                View current = mTabStrip.findViewWithTag(category);
+            refreshCategoryTabs();
+        }
+    }
 
-                if (old instanceof ImageView)
-                    Settings.getValues().mColors.setColor((ImageView) old, ColorType.EMOJI_CATEGORY);
-                if (current instanceof ImageView)
-                    Settings.getValues().mColors.setColor((ImageView) current, ColorType.EMOJI_CATEGORY_SELECTED);
+    private void refreshCategoryTabs() {
+        if (mCategoryBar == null) return;
+        EmojiCategory.Category current = mEmojiCategory.getCurrentCategory();
+        for (int i = 0; i < mCategoryBar.getChildCount(); i++) {
+            View child = mCategoryBar.getChildAt(i);
+            if (!(child instanceof ImageView iconView)) continue;
+            if (child.getTag() instanceof EmojiCategory.Category category) {
+                boolean selected = category == current;
+                Settings.getValues().mColors.setColor(iconView,
+                        selected ? ColorType.EMOJI_CATEGORY_SELECTED : ColorType.EMOJI_CATEGORY);
+                SMBoardUiHelper.INSTANCE.styleEmojiCategoryTab(iconView, selected);
             }
         }
     }

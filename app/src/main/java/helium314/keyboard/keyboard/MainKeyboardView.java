@@ -212,8 +212,12 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         mPopupKeysKeyboardContainer = inflater.inflate(popupKeysKeyboardLayoutId, null);
         mPopupKeysKeyboardForActionContainer = inflater.inflate(popupKeysKeyboardForActionLayoutId, null);
         mLanguageOnSpacebarFadeoutAnimator = loadObjectAnimator(languageOnSpacebarFadeoutAnimatorResId, this);
-        if (mLanguageOnSpacebarFadeoutAnimator != null)
+        if (mLanguageOnSpacebarFadeoutAnimator != null) {
             mLanguageOnSpacebarFadeoutAnimator.setIntValues(255, mLanguageOnSpacebarFinalAlpha);
+            // SM-Board: hold the language name ~1.5s after a switch, then fade.
+            mLanguageOnSpacebarFadeoutAnimator.setStartDelay(1500L);
+            mLanguageOnSpacebarFadeoutAnimator.setDuration(350L);
+        }
         mAltCodeKeyWhileTypingFadeoutAnimator = loadObjectAnimator(altCodeKeyWhileTypingFadeoutAnimatorResId, this);
         mAltCodeKeyWhileTypingFadeinAnimator = loadObjectAnimator(altCodeKeyWhileTypingFadeinAnimatorResId, this);
 
@@ -690,17 +694,24 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         if (animator == null) {
             mLanguageOnSpacebarFormatType = LanguageOnSpacebarUtils.FORMAT_TYPE_NONE;
         } else {
+            // iOS-family: name shows only on language switch, then fades out fully
+            // (custom spacebar text keeps the old final-alpha behavior).
+            SMBoardGlassHelper.syncPrefs(getContext());
+            final boolean smIosFadeOut = SMBoardGlassHelper.INSTANCE
+                    .isIosFamilyTheme(SMBoardGlassHelper.getCachedTheme())
+                    && Settings.getValues().mSpaceBarText.isEmpty();
             if (subtypeChanged
                     && languageOnSpacebarFormatType != LanguageOnSpacebarUtils.FORMAT_TYPE_NONE) {
                 setLanguageOnSpacebarAnimAlpha(Constants.Color.ALPHA_OPAQUE);
                 if (animator.isStarted()) {
                     animator.cancel();
                 }
+                animator.setIntValues(255, smIosFadeOut ? 0 : mLanguageOnSpacebarFinalAlpha);
                 animator.start();
-            } else {
-                if (!animator.isStarted()) {
-                    mLanguageOnSpacebarAnimAlpha = mLanguageOnSpacebarFinalAlpha;
-                }
+            } else if (!animator.isStarted()) {
+                // No switch: never re-show the name on iOS themes (layout changes,
+                // reopening the keyboard); other themes keep the faint final alpha.
+                mLanguageOnSpacebarAnimAlpha = smIosFadeOut ? 0 : mLanguageOnSpacebarFinalAlpha;
             }
         }
         invalidateKey(mSpaceKey);
