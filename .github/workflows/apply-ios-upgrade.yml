@@ -1,0 +1,22 @@
+name: Apply iOS Upgrade Patch
+on:
+  push:
+    branches: [ios-upgrade]
+    paths: [".github/workflows/apply-ios-upgrade.yml"]
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply iOS upgrade patch
+        run: |
+          if [ ! -f sm-board-ios-upgrade.patch ]; then echo "::error::patch not found"; exit 1; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git apply --whitespace=nowarn sm-board-ios-upgrade.patch
+          rm sm-board-ios-upgrade.patch .github/workflows/apply-ios-upgrade.yml
+          git add -A
+          git commit -m "ui: iOS upgrade batch (popup pill, symbols, shift/return, emoji bar, spring, toolbar icons)"
+          git push
