@@ -79,10 +79,13 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
         const val THEME_IOS_DARK = "ios_dark"
         const val THEME_IOS_GLASS_LIGHT = "ios_glass_light"
         const val THEME_IOS_GLASS_DARK = "ios_glass_dark"
+        const val THEME_LIQUID_GLASS_LIGHT = "liquid_glass_light"
+        const val THEME_LIQUID_GLASS_DARK = "liquid_glass_dark"
         fun getAvailableDefaultColors(prefs: SharedPreferences, isNight: Boolean) = listOfNotNull(
             if (!isNight) THEME_XMAS_SNOW_LIGHT else null, THEME_XMAS_CRIMSON_DARK,
             if (!isNight) THEME_LIQUID_CLEAR_LIGHT else null, THEME_LIQUID_CLEAR_DARK,
             if (!isNight) THEME_LIQUID_TINT_LIGHT else null, THEME_LIQUID_TINT_DARK,
+            if (!isNight) THEME_LIQUID_GLASS_LIGHT else null, THEME_LIQUID_GLASS_DARK,
             if (!isNight) THEME_IOS_CERAMIC_LIGHT else null, THEME_IOS_TITANIUM_DARK,
             if (!isNight) THEME_IOS27_LIGHT else null, THEME_IOS27_DARK, if (!isNight) THEME_IOS_LIGHT else null, THEME_IOS_DARK, if (!isNight) THEME_IOS_GLASS_LIGHT else null, THEME_IOS_GLASS_DARK, if (!isNight) THEME_LIGHT else null, THEME_DARK,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) THEME_DYNAMIC else null,
@@ -185,14 +188,17 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
                 THEME_XMAS_SNOW_LIGHT, THEME_XMAS_CRIMSON_DARK,
                 THEME_LIQUID_CLEAR_LIGHT, THEME_LIQUID_CLEAR_DARK,
                 THEME_LIQUID_TINT_LIGHT, THEME_LIQUID_TINT_DARK,
-                THEME_IOS_CERAMIC_LIGHT, THEME_IOS_TITANIUM_DARK ->
+                THEME_IOS_CERAMIC_LIGHT, THEME_IOS_TITANIUM_DARK,
+                THEME_LIQUID_GLASS_LIGHT, THEME_LIQUID_GLASS_DARK ->
                     SMBoardGlassHelper.buildThemeColors(themeName, themeStyle, hasBorders, context, prefs, backgroundImage)
-                THEME_IOS27_LIGHT -> DefaultColors(themeStyle, hasBorders, 0xFF007AFF.toInt(), 0xFFE5E7EC.toInt(), 0xFFFFFFFF.toInt(), 0xFFC8CCD4.toInt(), 0xFFFFFFFF.toInt(), 0xFF0D0E12.toInt(), 0xFF6C707A.toInt(), keyboardBackground = backgroundImage)
-                THEME_IOS27_DARK -> DefaultColors(themeStyle, hasBorders, 0xFF0A84FF.toInt(), 0xFF1E1F23.toInt(), 0xFF4B4D54.toInt(), 0xFF34363C.toInt(), 0xFF4B4D54.toInt(), 0xFFFFFFFF.toInt(), 0xFFA0A4AE.toInt(), keyboardBackground = backgroundImage)
-                THEME_IOS_LIGHT -> DefaultColors(themeStyle, hasBorders, 0xFF007AFF.toInt(), 0xFFD1D3D9.toInt(), 0xFFFFFFFF.toInt(), 0xFFADB3BC.toInt(), 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), 0xFF6C6C70.toInt(), keyboardBackground = backgroundImage)
-                THEME_IOS_DARK -> DefaultColors(themeStyle, hasBorders, 0xFF0A84FF.toInt(), 0xFF1C1C1E.toInt(), 0xFF5A5A5E.toInt(), 0xFF3A3A3C.toInt(), 0xFF5A5A5E.toInt(), 0xFFFFFFFF.toInt(), 0xFFAEAEB2.toInt(), keyboardBackground = backgroundImage)
-                THEME_IOS_GLASS_LIGHT -> DefaultColors(themeStyle, hasBorders, 0xFF007AFF.toInt(), 0xCCE5E9F0.toInt(), 0xD9FFFFFF.toInt(), 0xB8C7D0DC.toInt(), 0xD9FFFFFF.toInt(), 0xFF111827.toInt(), 0xFF526071.toInt(), keyboardBackground = backgroundImage)
-                THEME_IOS_GLASS_DARK -> DefaultColors(themeStyle, hasBorders, 0xFF0A84FF.toInt(), 0xCC12141A.toInt(), 0xCC2C303A.toInt(), 0xCC1E2129.toInt(), 0xCC2C303A.toInt(), 0xFFF5F7FA.toInt(), 0xFF9CA3AF.toInt(), keyboardBackground = backgroundImage)
+                // iOS-family: gray return key, theme-linked radius, glass pill strip.
+                // Hint text alpha lowered so Myanmar hints stay subtle.
+                THEME_IOS27_LIGHT -> DefaultColors(themeStyle, hasBorders, 0xFF007AFF.toInt(), 0xFFE5E7EC.toInt(), 0xFFFFFFFF.toInt(), 0xFFC8CCD4.toInt(), 0xFFFFFFFF.toInt(), 0xFF0D0E12.toInt(), 0x996C707A.toInt(), keyboardBackground = backgroundImage, grayActionKey = true, keyRadiusDp = 9f, stripPill = true)
+                THEME_IOS27_DARK -> DefaultColors(themeStyle, hasBorders, 0xFF0A84FF.toInt(), 0xFF1E1F23.toInt(), 0xFF43454B.toInt(), 0xFF2E3036.toInt(), 0xFF43454B.toInt(), 0xFFFFFFFF.toInt(), 0x99A0A4AE.toInt(), keyboardBackground = backgroundImage, grayActionKey = true, keyRadiusDp = 9f, stripPill = true)
+                THEME_IOS_LIGHT -> DefaultColors(themeStyle, hasBorders, 0xFF007AFF.toInt(), 0xFFD1D3D9.toInt(), 0xFFFFFFFF.toInt(), 0xFFADB3BC.toInt(), 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), 0x996C6C70.toInt(), keyboardBackground = backgroundImage, grayActionKey = true, keyRadiusDp = 6f, stripPill = true)
+                THEME_IOS_DARK -> DefaultColors(themeStyle, hasBorders, 0xFF0A84FF.toInt(), 0xFF1C1C1E.toInt(), 0xFF3F3F42.toInt(), 0xFF2C2C2E.toInt(), 0xFF3F3F42.toInt(), 0xFFFFFFFF.toInt(), 0x99AEAEB2.toInt(), keyboardBackground = backgroundImage, grayActionKey = true, keyRadiusDp = 6f, stripPill = true)
+                THEME_IOS_GLASS_LIGHT -> DefaultColors(themeStyle, hasBorders, 0xFF007AFF.toInt(), 0xCCE5E9F0.toInt(), 0xD9FFFFFF.toInt(), 0xB8C7D0DC.toInt(), 0xD9FFFFFF.toInt(), 0xFF111827.toInt(), 0x99526071.toInt(), keyboardBackground = backgroundImage, grayActionKey = true, keyRadiusDp = 9f, stripPill = true)
+                THEME_IOS_GLASS_DARK -> DefaultColors(themeStyle, hasBorders, 0xFF0A84FF.toInt(), 0xE61E1F23.toInt(), 0xD93A3A3C.toInt(), 0xD92C2C2E.toInt(), 0xD93A3A3C.toInt(), 0xFFF5F7FA.toInt(), 0x999CA3AF.toInt(), keyboardBackground = backgroundImage, grayActionKey = true, keyRadiusDp = 9f, stripPill = true)
                 THEME_LIGHT -> DefaultColors(
                     themeStyle,
                     hasBorders,

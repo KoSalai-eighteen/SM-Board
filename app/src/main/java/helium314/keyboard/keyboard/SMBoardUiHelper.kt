@@ -39,6 +39,7 @@ object SMBoardUiHelper {
                 if (lp.height in 1 until minStrip) { lp.height = minStrip; stripContainer.layoutParams = lp }
             }
         }
+        applyStripPill(ctx, stripContainer)
         val rounded = ctx.prefs().getBoolean(Settings.PREF_ROUNDED_CORNERS, Defaults.PREF_ROUNDED_CORNERS)
         if (!rounded) {
             frame.clipToOutline = false
@@ -81,6 +82,52 @@ object SMBoardUiHelper {
         val layer = LayerDrawable(arrayOf(gd))
         if (!isFloating) layer.setLayerInset(0, -strokePx, 0, -strokePx, -strokePx)
         frame.foreground = layer
+    }
+
+    /** iOS 27: suggestion strip + toolbar float inside one glass pill. */
+    private fun applyStripPill(ctx: Context, stripContainer: View) {
+        val d = ctx.resources.displayMetrics.density
+        val pill = SMBoardGlassHelper.isIosFamilyTheme(KeyboardTheme.resolveActiveThemeName(ctx))
+        (stripContainer.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+            val h = if (pill) (8 * d).toInt() else 0
+            val top = if (pill) (4 * d).toInt() else 0
+            val bottom = if (pill) (2 * d).toInt() else 0
+            if (lp.leftMargin != h || lp.rightMargin != h || lp.topMargin != top || lp.bottomMargin != bottom) {
+                lp.setMargins(h, top, h, bottom)
+                stripContainer.layoutParams = lp
+            }
+        }
+        if (!pill) {
+            stripContainer.background = null
+            stripContainer.clipToOutline = false
+            return
+        }
+        val colors = Settings.getValues().mColors
+        val bg = colors.get(ColorType.MAIN_BACKGROUND)
+        val isDark = ColorUtils.calculateLuminance(bg or -0x1000000) < 0.45
+        val fill = if (isDark)
+            ColorUtils.setAlphaComponent(colors.get(ColorType.KEY_BACKGROUND) or -0x1000000, 153)
+        else
+            ColorUtils.setAlphaComponent(Color.WHITE, 153)
+        val radius = 22f * d
+        stripContainer.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radius
+            setColor(fill)
+            setStroke((0.5f * d).toInt().coerceAtLeast(1), ColorUtils.setAlphaComponent(Color.WHITE, 46))
+        }
+        stripContainer.outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(v: View, outline: Outline) {
+                if (v.width > 0 && v.height > 0)
+                    outline.setRoundRect(0, 0, v.width, v.height, radius)
+            }
+        }
+        stripContainer.clipToOutline = true
+        // child strips must not paint their own opaque rectangle over the pill;
+        // suggestion words keep their pressed-state background from Colors
+        (stripContainer as? ViewGroup)?.let { group ->
+            for (i in 0 until group.childCount) group.getChildAt(i).background = null
+        }
     }
 
     fun styleToolbarKey(btn: ImageButton, colors: Colors) {

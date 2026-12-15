@@ -10,7 +10,11 @@ import android.graphics.Color
 import android.graphics.ColorFilter
 import android.graphics.PorterDuff
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.DrawableContainer
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
+import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.StateListDrawable
 import android.os.Build
 import android.view.View
 import android.widget.ImageView
@@ -24,6 +28,7 @@ import androidx.core.graphics.drawable.DrawableCompat
 import androidx.core.graphics.drawable.toBitmap
 import helium314.keyboard.keyboard.KeyboardTheme.Companion.STYLE_HOLO
 import helium314.keyboard.keyboard.KeyboardTheme.Companion.STYLE_MATERIAL
+import helium314.keyboard.keyboard.KeyboardTheme.Companion.STYLE_ROUNDED
 import helium314.keyboard.latin.common.ColorType.*
 import helium314.keyboard.latin.R
 import helium314.keyboard.latin.utils.adjustLuminosityAndKeepAlpha
@@ -83,7 +88,26 @@ interface Colors {
         }?.mutate() ?: attr.getDrawable(R.styleable.KeyboardView_keyBackground)?.mutate()!! // keyBackground always exists
 
         setColor(drawable, color)
+        // Rounded style keys are 9dp (iOS 27 proportion); this also resets any
+        // radius a previous theme applied to a shared drawable.
+        if (themeStyle == STYLE_ROUNDED)
+            applyKeyCornerRadius(drawable, 9f * attr.resources.displayMetrics.density)
         return drawable
+    }
+}
+
+/** Recursively set corner radius on shape drawables inside selectors/layers. */
+fun applyKeyCornerRadius(drawable: Drawable, radiusPx: Float) {
+    runCatching {
+        when (drawable) {
+            is GradientDrawable -> drawable.cornerRadius = radiusPx
+            is LayerDrawable -> for (i in 0 until drawable.numberOfLayers)
+                drawable.getDrawable(i)?.let { applyKeyCornerRadius(it, radiusPx) }
+            is InsetDrawable -> drawable.drawable?.let { applyKeyCornerRadius(it, radiusPx) }
+            is StateListDrawable ->
+                (drawable.constantState as? DrawableContainer.DrawableContainerState)
+                    ?.children?.forEach { applyKeyCornerRadius(it, radiusPx) }
+        }
     }
 }
 
@@ -381,6 +405,12 @@ class DefaultColors (
     private val spaceBarText: Int = keyHintText,
     private val gesture: Int = accent,
     private var keyboardBackground: Drawable? = null,
+    /** iOS-family themes: return/action key uses functional gray, not accent blue */
+    private val grayActionKey: Boolean = false,
+    /** theme-linked key corner radius in dp; null keeps the style default */
+    private val keyRadiusDp: Float? = null,
+    /** suggestion strip floats as a glass pill: strip elements stay transparent */
+    private val stripPill: Boolean = false,
 ) : Colors {
     private val navBar: Int
     /** brightened or darkened variant of [background], to be used if exact background color would be
@@ -425,7 +455,11 @@ class DefaultColors (
 
         val stripBackground: Int
         val pressedStripElementBackground: Int
-        if (keyboardBackground != null || (themeStyle == STYLE_HOLO && hasKeyBorders)) {
+        if (stripPill) {
+            // pill container is drawn by SMBoardUiHelper; elements only show pressed feedback
+            stripBackground = Color.TRANSPARENT
+            pressedStripElementBackground = if (isDarkColor(background)) 0x22ffffff else 0x14000000
+        } else if (keyboardBackground != null || (themeStyle == STYLE_HOLO && hasKeyBorders)) {
             stripBackground = Color.TRANSPARENT
             pressedStripElementBackground = if (isDarkColor(background)) 0x22ffffff // assume background is similar to the background color
                 else 0x11000000
@@ -453,7 +487,7 @@ class DefaultColors (
             keyStateList = if (themeStyle == STYLE_HOLO) pressedStateList(keyBackground, keyBackground)
                 else pressedStateList(brightenOrDarken(keyBackground, true), keyBackground)
             functionalKeyStateList = pressedStateList(brightenOrDarken(functionalKey, true), functionalKey)
-            actionKeyStateList = if (themeStyle == STYLE_HOLO) functionalKeyStateList
+            actionKeyStateList = if (themeStyle == STYLE_HOLO || grayActionKey) functionalKeyStateList
                 else pressedStateList(brightenOrDarken(accent, true), accent)
             spaceBarStateList = if (themeStyle == STYLE_HOLO) pressedStateList(spaceBar, spaceBar)
                 else pressedStateList(brightenOrDarken(spaceBar, true), spaceBar)
@@ -462,21 +496,31 @@ class DefaultColors (
             backgroundStateList = pressedStateList(brightenOrDarken(background, true), background)
             keyStateList = pressedStateList(keyBackground, Color.TRANSPARENT)
             functionalKeyStateList = keyStateList
-            actionKeyStateList = if (themeStyle == STYLE_HOLO) functionalKeyStateList
-                else pressedStateList(brightenOrDarken(accent, true), accent)
+            actionKeyStateList = when {
+                themeStyle == STYLE_HOLO -> functionalKeyStateList
+                grayActionKey -> pressedStateList(brightenOrDarken(functionalKey, true), functionalKey)
+                else -> pressedStateList(brightenOrDarken(accent, true), accent)
+            }
             spaceBarStateList = pressedStateList(brightenOrDarken(spaceBar, true), spaceBar)
         }
         keyTextFilter = colorFilter(keyText)
         actionKeyIconColorFilter = when {
-            themeStyle == STYLE_HOLO -> keyTextFilter
+            themeStyle == STYLE_HOLO || grayActionKey -> keyTextFilter
             // the white icon may not have enough contrast, and can't be adjusted by the user
             isBrightColor(accent) -> colorFilter(Color.DKGRAY)
             else -> null
         }
     }
 
+    override fun selectAndColorDrawable(attr: android.content.res.TypedArray, color: ColorType): Drawable {
+        val drawable = super<Colors>.selectAndColorDrawable(attr, color)
+        keyRadiusDp?.let { applyKeyCornerRadius(drawable, it * attr.resources.displayMetrics.density) }
+        return drawable
+    }
+
     override fun get(color: ColorType): Int = when (color) {
-        TOOL_BAR_KEY_ENABLED_BACKGROUND, EMOJI_CATEGORY_SELECTED, ACTION_KEY_BACKGROUND, CLIPBOARD_PIN -> accent
+        ACTION_KEY_BACKGROUND -> if (grayActionKey) functionalKey else accent
+        TOOL_BAR_KEY_ENABLED_BACKGROUND, EMOJI_CATEGORY_SELECTED, CLIPBOARD_PIN -> accent
         SHIFT_KEY_ICON -> if (accentShiftedIcon) accent else keyText
         AUTOFILL_BACKGROUND_CHIP -> if (themeStyle == STYLE_MATERIAL && !hasKeyBorders) background else adjustedBackground
         GESTURE_PREVIEW, POPUP_KEYS_BACKGROUND, MORE_SUGGESTIONS_BACKGROUND, KEY_PREVIEW_BACKGROUND -> adjustedBackground
@@ -490,12 +534,13 @@ class DefaultColors (
         SPACE_BAR_BACKGROUND -> spaceBar
         MORE_SUGGESTIONS_WORD_BACKGROUND, MAIN_BACKGROUND -> background
         KEY_BACKGROUND -> keyBackground
-        ACTION_KEY_POPUP_KEYS_BACKGROUND -> if (themeStyle == STYLE_HOLO) adjustedBackground else accent
-        STRIP_BACKGROUND -> if (!hasKeyBorders && themeStyle == STYLE_MATERIAL) adjustedBackground else background
+        ACTION_KEY_POPUP_KEYS_BACKGROUND -> if (themeStyle == STYLE_HOLO || grayActionKey) adjustedBackground else accent
+        STRIP_BACKGROUND -> if (stripPill) Color.TRANSPARENT
+            else if (!hasKeyBorders && themeStyle == STYLE_MATERIAL) adjustedBackground else background
         NAVIGATION_BAR -> navBar
         SUGGESTION_AUTO_CORRECT, EMOJI_CATEGORY, TOOL_BAR_KEY, TOOL_BAR_EXPAND_KEY, ONE_HANDED_MODE_BUTTON -> suggestionText
         MORE_SUGGESTIONS_HINT, SUGGESTED_WORD, SUGGESTION_TYPED_WORD, SUGGESTION_VALID_WORD -> adjustedSuggestionText
-        ACTION_KEY_ICON -> Color.WHITE
+        ACTION_KEY_ICON -> if (grayActionKey) keyText else Color.WHITE
     }
 
     override fun setColor(drawable: Drawable, color: ColorType) {
@@ -507,7 +552,7 @@ class DefaultColors (
             SPACE_BAR_BACKGROUND -> spaceBarStateList
             POPUP_KEYS_BACKGROUND -> adjustedBackgroundStateList
             STRIP_BACKGROUND -> stripBackgroundList
-            ACTION_KEY_POPUP_KEYS_BACKGROUND -> if (themeStyle == STYLE_HOLO) adjustedBackgroundStateList
+            ACTION_KEY_POPUP_KEYS_BACKGROUND -> if (themeStyle == STYLE_HOLO || grayActionKey) adjustedBackgroundStateList
                 else actionKeyStateList
             TOOL_BAR_KEY -> toolbarKeyStateList
             else -> null // use color filter

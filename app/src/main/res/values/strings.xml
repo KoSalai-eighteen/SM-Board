@@ -763,6 +763,16 @@ New dictionary:
     <string name="theme_name_ios_dark" translatable="false">iOS Dark</string>
     <string name="theme_name_ios_glass_light" translatable="false">iOS Glass Light</string>
     <string name="theme_name_ios_glass_dark" translatable="false">iOS Glass Dark</string>
+    <string name="theme_name_ios27_light" translatable="false">Light Glass</string>
+    <string name="theme_name_ios27_dark" translatable="false">Dark Glass</string>
+    <string name="theme_name_liquid_clear_light" translatable="false">Ultra-Clear</string>
+    <string name="theme_name_liquid_clear_dark" translatable="false">Obsidian</string>
+    <string name="theme_name_liquid_tint_light" translatable="false">Liquid Tint Light</string>
+    <string name="theme_name_liquid_tint_dark" translatable="false">Liquid Tint Dark</string>
+    <string name="theme_name_liquid_glass_light" translatable="false">Liquid Glass Light</string>
+    <string name="theme_name_liquid_glass_dark" translatable="false">Liquid Glass Dark</string>
+    <string name="theme_name_ios_ceramic_light" translatable="false">iOS Ceramic Light</string>
+    <string name="theme_name_ios_titanium_dark" translatable="false">iOS Titanium Dark</string>
     <!-- Theme name for user-defined theme -->
     <string name="theme_name_user" tools:keep="@string/theme_name_user">User-Defined</string>
     <!-- Theme name for user-defined theme night mode theme -->

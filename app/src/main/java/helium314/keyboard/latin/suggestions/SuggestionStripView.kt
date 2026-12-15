@@ -31,6 +31,8 @@ import androidx.core.view.doOnNextLayout
 import androidx.core.view.isVisible
 import helium314.keyboard.event.HapticEvent
 import helium314.keyboard.keyboard.KeyboardSwitcher
+import helium314.keyboard.keyboard.KeyboardTheme
+import helium314.keyboard.keyboard.SMBoardGlassHelper
 import helium314.keyboard.keyboard.SMBoardMotionHelper
 import helium314.keyboard.keyboard.SMBoardToolbarHelper
 import helium314.keyboard.keyboard.SMBoardUiHelper
@@ -104,7 +106,9 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
             colors.setBackground(word, ColorType.STRIP_BACKGROUND)
             wordViews.add(word)
             val divider = inflater.inflate(R.layout.suggestion_divider, null)
-            divider.alpha = 0.25f; divider.scaleY = 0.48f
+            // iOS 27 pill strip has no dividers between suggestions
+            divider.alpha = if (SMBoardGlassHelper.isIosFamilyTheme(KeyboardTheme.resolveActiveThemeName(context))) 0f else 0.25f
+            divider.scaleY = 0.48f
             dividerViews.add(divider)
             val info = TextView(context, null, R.attr.suggestionWordStyle)
             info.setTextColor(colors.get(ColorType.KEY_TEXT))

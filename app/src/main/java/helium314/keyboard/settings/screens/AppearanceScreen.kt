@@ -163,9 +163,43 @@ private val VISUAL_THEME_CARDS = listOf(
         leftFn = Color(0xFFC8CCD4),
         leftText = Color(0xFF0D0E12),
         rightBg = Color(0xFF1E1F23),
-        rightKey = Color(0xFF4B4D54),
-        rightFn = Color(0xFF34363C),
+        rightKey = Color(0xFF43454B),
+        rightFn = Color(0xFF2E3036),
         rightText = Color(0xFFFFFFFF),
+        accent = Color(0xFF0A84FF),
+    ),
+    VisualThemeCardData(
+        id = "liquid_glass_auto",
+        title = "Liquid Glass",
+        isSplitAuto = true,
+        leftBg = Color(0xFFD1D3D9),
+        leftKey = Color(0xFFFFFFFF),
+        leftFn = Color(0xFFABB0BA),
+        leftText = Color(0xFF0D0E12),
+        rightBg = Color(0xFF1C1C1E),
+        rightKey = Color(0xFF3A3A3C),
+        rightFn = Color(0xFF2C2C2E),
+        rightText = Color(0xFFFFFFFF),
+        accent = Color(0xFF0A84FF),
+    ),
+    VisualThemeCardData(
+        id = KeyboardTheme.THEME_LIQUID_GLASS_LIGHT,
+        title = "Liquid Glass Light",
+        isSplitAuto = false,
+        leftBg = Color(0xFFD1D3D9),
+        leftKey = Color(0xFFFFFFFF),
+        leftFn = Color(0xFFABB0BA),
+        leftText = Color(0xFF0D0E12),
+        accent = Color(0xFF007AFF),
+    ),
+    VisualThemeCardData(
+        id = KeyboardTheme.THEME_LIQUID_GLASS_DARK,
+        title = "Liquid Glass Dark",
+        isSplitAuto = false,
+        leftBg = Color(0xFF1C1C1E),
+        leftKey = Color(0xFF3A3A3C),
+        leftFn = Color(0xFF2C2C2E),
+        leftText = Color(0xFFFFFFFF),
         accent = Color(0xFF0A84FF),
     ),
     VisualThemeCardData(
@@ -176,9 +210,9 @@ private val VISUAL_THEME_CARDS = listOf(
         leftKey = Color(0xE8FFFFFF),
         leftFn = Color(0xFFC9D8EE),
         leftText = Color(0xFF0D111A),
-        rightBg = Color(0xFF090A0D),
-        rightKey = Color(0xFF2D3038),
-        rightFn = Color(0xFF1B1D23),
+        rightBg = Color(0xFF1E1F23),
+        rightKey = Color(0xFF3A3A3C),
+        rightFn = Color(0xFF2C2C2E),
         rightText = Color(0xFFFFFFFF),
         accent = Color(0xFF0A84FF),
     ),
@@ -197,8 +231,8 @@ private val VISUAL_THEME_CARDS = listOf(
         title = "Dark Glass",
         isSplitAuto = false,
         leftBg = Color(0xFF1E1F23),
-        leftKey = Color(0xFF4B4D54),
-        leftFn = Color(0xFF34363C),
+        leftKey = Color(0xFF43454B),
+        leftFn = Color(0xFF2E3036),
         leftText = Color(0xFFFFFFFF),
         accent = Color(0xFF0A84FF),
     ),
@@ -216,9 +250,9 @@ private val VISUAL_THEME_CARDS = listOf(
         id = KeyboardTheme.THEME_LIQUID_CLEAR_DARK,
         title = "Obsidian",
         isSplitAuto = false,
-        leftBg = Color(0xFF090A0D),
-        leftKey = Color(0xFF2D3038),
-        leftFn = Color(0xFF1B1D23),
+        leftBg = Color(0xFF1E1F23),
+        leftKey = Color(0xFF3A3A3C),
+        leftFn = Color(0xFF2C2C2E),
         leftText = Color(0xFFFFFFFF),
         accent = Color(0xFF0A84FF),
     ),
@@ -321,6 +355,7 @@ fun AppearanceScreen(
 
     val selectedCardId = when {
         dayNightMode && dayTheme == KeyboardTheme.THEME_IOS27_LIGHT && nightTheme == KeyboardTheme.THEME_IOS27_DARK -> "ios27_auto"
+        dayNightMode && dayTheme == KeyboardTheme.THEME_LIQUID_GLASS_LIGHT && nightTheme == KeyboardTheme.THEME_LIQUID_GLASS_DARK -> "liquid_glass_auto"
         dayNightMode && dayTheme == KeyboardTheme.THEME_LIQUID_CLEAR_LIGHT && nightTheme == KeyboardTheme.THEME_LIQUID_CLEAR_DARK -> "ultra_auto"
         dayNightMode && dayTheme == KeyboardTheme.THEME_XMAS_SNOW_LIGHT && nightTheme == KeyboardTheme.THEME_XMAS_CRIMSON_DARK -> "xmas_auto"
         !dayNightMode -> dayTheme
@@ -342,6 +377,11 @@ fun AppearanceScreen(
                     putBoolean(Settings.PREF_THEME_DAY_NIGHT, true)
                     putString(Settings.PREF_THEME_COLORS, KeyboardTheme.THEME_IOS27_LIGHT)
                     putString(Settings.PREF_THEME_COLORS_NIGHT, KeyboardTheme.THEME_IOS27_DARK)
+                }
+                "liquid_glass_auto" -> {
+                    putBoolean(Settings.PREF_THEME_DAY_NIGHT, true)
+                    putString(Settings.PREF_THEME_COLORS, KeyboardTheme.THEME_LIQUID_GLASS_LIGHT)
+                    putString(Settings.PREF_THEME_COLORS_NIGHT, KeyboardTheme.THEME_LIQUID_GLASS_DARK)
                 }
                 "ultra_auto" -> {
                     putBoolean(Settings.PREF_THEME_DAY_NIGHT, true)
@@ -945,7 +985,7 @@ private fun MiniKeyboardThemeCard(
                         .background(if (data.isSplitAuto) data.rightKey else data.leftKey)
                 )
                 Box(
-                    modifier = Modifier.weight(1.6f).height(13.dp).clip(RoundedCornerShape(3.5.dp)).background(data.accent)
+                    modifier = Modifier.weight(1.6f).height(13.dp).clip(RoundedCornerShape(3.5.dp)).background(if (data.isSplitAuto) data.rightFn else data.leftFn)
                 )
             }
         }

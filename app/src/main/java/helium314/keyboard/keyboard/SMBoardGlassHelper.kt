@@ -74,6 +74,20 @@ object SMBoardGlassHelper {
 
     fun isBlurTheme(name: String): Boolean =
         isAnyLiquidGlass(name) || isChristmasTheme(name) || name == KeyboardTheme.THEME_IOS_GLASS_LIGHT || name == KeyboardTheme.THEME_IOS_GLASS_DARK
+            || name == KeyboardTheme.THEME_LIQUID_GLASS_LIGHT || name == KeyboardTheme.THEME_LIQUID_GLASS_DARK
+
+    /** Themes that get the iOS 27 treatment: glass pill strip, gray return key, 9dp keys. */
+    fun isIosFamilyTheme(name: String): Boolean = when (name) {
+        KeyboardTheme.THEME_IOS_LIGHT, KeyboardTheme.THEME_IOS_DARK,
+        KeyboardTheme.THEME_IOS27_LIGHT, KeyboardTheme.THEME_IOS27_DARK,
+        KeyboardTheme.THEME_IOS_GLASS_LIGHT, KeyboardTheme.THEME_IOS_GLASS_DARK,
+        KeyboardTheme.THEME_LIQUID_CLEAR_LIGHT, KeyboardTheme.THEME_LIQUID_CLEAR_DARK,
+        KeyboardTheme.THEME_LIQUID_TINT_LIGHT, KeyboardTheme.THEME_LIQUID_TINT_DARK,
+        KeyboardTheme.THEME_LIQUID_GLASS_LIGHT, KeyboardTheme.THEME_LIQUID_GLASS_DARK,
+        KeyboardTheme.THEME_IOS_CERAMIC_LIGHT, KeyboardTheme.THEME_IOS_TITANIUM_DARK,
+        KeyboardTheme.THEME_XMAS_SNOW_LIGHT, KeyboardTheme.THEME_XMAS_CRIMSON_DARK -> true
+        else -> false
+    }
 
     fun isDarkThemeName(name: String): Boolean = when (name) {
         KeyboardTheme.THEME_XMAS_CRIMSON_DARK,
@@ -82,7 +96,8 @@ object SMBoardGlassHelper {
         KeyboardTheme.THEME_IOS_TITANIUM_DARK,
         KeyboardTheme.THEME_IOS27_DARK,
         KeyboardTheme.THEME_IOS_DARK,
-        KeyboardTheme.THEME_IOS_GLASS_DARK -> true
+        KeyboardTheme.THEME_IOS_GLASS_DARK,
+        KeyboardTheme.THEME_LIQUID_GLASS_DARK -> true
         else -> false
     }
 
@@ -96,7 +111,11 @@ object SMBoardGlassHelper {
         KeyboardTheme.THEME_IOS_CERAMIC_LIGHT,
         KeyboardTheme.THEME_IOS_TITANIUM_DARK,
         KeyboardTheme.THEME_IOS27_LIGHT,
-        KeyboardTheme.THEME_IOS27_DARK -> true
+        KeyboardTheme.THEME_IOS27_DARK,
+        KeyboardTheme.THEME_IOS_GLASS_LIGHT,
+        KeyboardTheme.THEME_IOS_GLASS_DARK,
+        KeyboardTheme.THEME_LIQUID_GLASS_LIGHT,
+        KeyboardTheme.THEME_LIQUID_GLASS_DARK -> true
         else -> false
     }
 
@@ -183,8 +202,8 @@ object SMBoardGlassHelper {
                 withAlpha(0xCBE0F5, (fnFrac + 0.06f).coerceAtMost(0.92f)),
                 withAlpha(0xFFFFFF, (keyFrac + 0.06f).coerceAtMost(0.96f)),
                 0xFF101926.toInt(),
-                0xFF536982.toInt(),
-                keyboardBackground = backgroundImage,
+                0x99536982.toInt(),
+                keyboardBackground = backgroundImage, grayActionKey = false, keyRadiusDp = 9f, stripPill = true,
             )
             KeyboardTheme.THEME_XMAS_CRIMSON_DARK -> DefaultColors(
                 themeStyle, hasBorders,
@@ -194,8 +213,8 @@ object SMBoardGlassHelper {
                 withAlpha(0x6D1522, (fnFrac + 0.08f).coerceAtMost(0.92f)),
                 withAlpha(0x8C2332, (keyFrac + 0.08f).coerceAtMost(0.94f)),
                 0xFFFFF7F8.toInt(),
-                0xFFE5BAC0.toInt(),
-                keyboardBackground = backgroundImage,
+                0x99E5BAC0.toInt(),
+                keyboardBackground = backgroundImage, grayActionKey = false, keyRadiusDp = 9f, stripPill = true,
             )
             KeyboardTheme.THEME_LIQUID_CLEAR_LIGHT -> DefaultColors(
                 themeStyle, hasBorders,
@@ -205,19 +224,19 @@ object SMBoardGlassHelper {
                 withAlpha(0xDCE4F2, fnFrac),
                 withAlpha(0xFFFFFF, (keyFrac - 0.03f).coerceAtLeast(0.68f)),
                 0xFF0D111A.toInt(),
-                0xFF566070.toInt(),
-                keyboardBackground = backgroundImage,
+                0x99566070.toInt(),
+                keyboardBackground = backgroundImage, grayActionKey = true, keyRadiusDp = 9f, stripPill = true,
             )
             KeyboardTheme.THEME_LIQUID_CLEAR_DARK -> DefaultColors(
                 themeStyle, hasBorders,
                 0xFF0A84FF.toInt(),
-                withAlpha(0x090A0D, (bgFracClear + 0.16f).coerceAtMost(0.95f)),
-                withAlpha(0x2D3038, (keyFrac + 0.04f).coerceAtMost(0.94f)),
-                withAlpha(0x1B1D23, (fnFrac + 0.04f).coerceAtMost(0.92f)),
-                withAlpha(0x2D3038, (keyFrac + 0.04f).coerceAtMost(0.94f)),
+                withAlpha(0x1E1F23, (bgFracClear + 0.16f).coerceAtMost(0.95f)),
+                withAlpha(0x3A3A3C, (keyFrac + 0.04f).coerceAtMost(0.94f)),
+                withAlpha(0x2C2C2E, (fnFrac + 0.04f).coerceAtMost(0.92f)),
+                withAlpha(0x3A3A3C, (keyFrac + 0.04f).coerceAtMost(0.94f)),
                 0xFFFFFFFF.toInt(),
-                0xFF9AA0AC.toInt(),
-                keyboardBackground = backgroundImage,
+                0x999AA0AC.toInt(),
+                keyboardBackground = backgroundImage, grayActionKey = true, keyRadiusDp = 9f, stripPill = true,
             )
             KeyboardTheme.THEME_LIQUID_TINT_LIGHT -> {
                 val accent = resolveTintAccent(ctx, tintId, false)
@@ -232,15 +251,15 @@ object SMBoardGlassHelper {
                     withAlpha(fnBase, (fnFrac + 0.05f).coerceAtMost(0.92f)),
                     withAlpha(keyBase, (keyFrac + 0.04f).coerceAtMost(0.96f)),
                     0xFF10151F.toInt(),
-                    0xFF515C6E.toInt(),
-                    keyboardBackground = backgroundImage,
+                    0x99515C6E.toInt(),
+                    keyboardBackground = backgroundImage, grayActionKey = true, keyRadiusDp = 9f, stripPill = true,
                 )
             }
             KeyboardTheme.THEME_LIQUID_TINT_DARK -> {
                 val accent = resolveTintAccent(ctx, tintId, true)
-                val bgBase = ColorUtils.blendARGB(0xFF0F1218.toInt(), accent, 0.18f)
-                val keyBase = ColorUtils.blendARGB(0xFF2B303B.toInt(), accent, 0.16f)
-                val fnBase = ColorUtils.blendARGB(0xFF1E222B.toInt(), accent, 0.22f)
+                val bgBase = ColorUtils.blendARGB(0xFF1C1E24.toInt(), accent, 0.18f)
+                val keyBase = ColorUtils.blendARGB(0xFF3A3D42.toInt(), accent, 0.16f)
+                val fnBase = ColorUtils.blendARGB(0xFF2A2C30.toInt(), accent, 0.22f)
                 DefaultColors(
                     themeStyle, hasBorders,
                     accent,
@@ -249,10 +268,32 @@ object SMBoardGlassHelper {
                     withAlpha(fnBase, (fnFrac + 0.05f).coerceAtMost(0.90f)),
                     withAlpha(keyBase, (keyFrac + 0.04f).coerceAtMost(0.94f)),
                     0xFFF5F8FC.toInt(),
-                    0xFFA7B1C2.toInt(),
-                    keyboardBackground = backgroundImage,
+                    0x99A7B1C2.toInt(),
+                    keyboardBackground = backgroundImage, grayActionKey = true, keyRadiusDp = 9f, stripPill = true,
                 )
             }
+            KeyboardTheme.THEME_LIQUID_GLASS_LIGHT -> DefaultColors(
+                themeStyle, hasBorders,
+                0xFF007AFF.toInt(),
+                withAlpha(0xD1D3D9, (bgFracClear + 0.10f).coerceAtMost(0.92f)),
+                withAlpha(0xFFFFFF, (keyFrac + 0.06f).coerceAtMost(0.94f)),
+                withAlpha(0xABB0BA, (fnFrac + 0.08f).coerceAtMost(0.92f)),
+                withAlpha(0xFFFFFF, (keyFrac + 0.06f).coerceAtMost(0.94f)),
+                0xFF0D0E12.toInt(),
+                0x996C707A.toInt(),
+                keyboardBackground = backgroundImage, grayActionKey = true, keyRadiusDp = 9f, stripPill = true,
+            )
+            KeyboardTheme.THEME_LIQUID_GLASS_DARK -> DefaultColors(
+                themeStyle, hasBorders,
+                0xFF0A84FF.toInt(),
+                withAlpha(0x1C1C1E, (bgFracClear + 0.14f).coerceAtMost(0.94f)),
+                withAlpha(0x3A3A3C, (keyFrac + 0.06f).coerceAtMost(0.94f)),
+                withAlpha(0x2C2C2E, (fnFrac + 0.06f).coerceAtMost(0.92f)),
+                withAlpha(0x3A3A3C, (keyFrac + 0.06f).coerceAtMost(0.94f)),
+                0xFFFFFFFF.toInt(),
+                0x99AEAEB2.toInt(),
+                keyboardBackground = backgroundImage, grayActionKey = true, keyRadiusDp = 9f, stripPill = true,
+            )
             KeyboardTheme.THEME_IOS_CERAMIC_LIGHT -> DefaultColors(
                 themeStyle, hasBorders,
                 0xFF007AFF.toInt(),
@@ -261,8 +302,8 @@ object SMBoardGlassHelper {
                 0xFFDDD9D0.toInt(),
                 0xFFFFFEFB.toInt(),
                 0xFF1C1B18.toInt(),
-                0xFF726F68.toInt(),
-                keyboardBackground = backgroundImage,
+                0x99726F68.toInt(),
+                keyboardBackground = backgroundImage, grayActionKey = true, keyRadiusDp = 9f, stripPill = true,
             )
             else -> DefaultColors( // THEME_IOS_TITANIUM_DARK
                 themeStyle, hasBorders,
@@ -272,8 +313,8 @@ object SMBoardGlassHelper {
                 0xFF2B2926.toInt(),
                 0xFF373531.toInt(),
                 0xFFF4F2EE.toInt(),
-                0xFF9F9B94.toInt(),
-                keyboardBackground = backgroundImage,
+                0x999F9B94.toInt(),
+                keyboardBackground = backgroundImage, grayActionKey = true, keyRadiusDp = 9f, stripPill = true,
             )
         }
     }
@@ -345,7 +386,7 @@ object SMBoardGlassHelper {
         if (right <= left + 2f || bottom <= top + 2f) return
 
         val maxR = min(right - left, bottom - top) * 0.45f
-        val r = min(10.5f * d, maxR)
+        val r = min(9f * d, maxR)
         keyRect.set(left, top, right, bottom)
         val dark = isDarkThemeName(theme)
         val strongGlass = isBlurTheme(theme)
@@ -361,14 +402,14 @@ object SMBoardGlassHelper {
                 canvas.drawRoundRect(sheenRect, r * 0.86f, r * 0.72f, fillPaint)
             }
             // 2. Crisp glass outline rim
-            val rimAlpha = ((if (dark) 44f else 112f) * mult).roundToInt().coerceIn(0, 255)
+            val rimAlpha = ((if (dark) 36f else 60f) * mult).roundToInt().coerceIn(0, 255)
             strokePaint.strokeWidth = 0.85f * d
             strokePaint.color = Color.argb(rimAlpha, 255, 255, 255)
             canvas.drawRoundRect(keyRect, r, r, strokePaint)
 
             // 3. Bright top specular edge reflection
             val edgeInset = (r * 0.65f).coerceAtMost((right - left) * 0.35f)
-            val edgeAlpha = ((if (dark) 92f else 195f) * mult).roundToInt().coerceIn(0, 255)
+            val edgeAlpha = ((if (dark) 64f else 120f) * mult).roundToInt().coerceIn(0, 255)
             linePaint.strokeWidth = 0.95f * d
             linePaint.color = Color.argb(edgeAlpha, 255, 255, 255)
             canvas.drawLine(left + edgeInset, top + 0.45f * d, right - edgeInset, top + 0.45f * d, linePaint)
@@ -382,11 +423,11 @@ object SMBoardGlassHelper {
                     frameGlowActive = true
                     val p = elapsed.toFloat() / GLOW_DURATION_MS.toFloat()
                     val env = if (p < 0.16f) (p / 0.16f) else ((1f - (p - 0.16f) / 0.84f).let { it * it })
-                    val flashAlpha = (env * (if (dark) 74f else 92f)).roundToInt().coerceIn(0, 255)
+                    val flashAlpha = (env * (if (dark) 37f else 46f)).roundToInt().coerceIn(0, 255)
                     fillPaint.color = if (dark) Color.argb(flashAlpha, 255, 255, 255) else Color.argb(flashAlpha, 10, 132, 255)
                     canvas.drawRoundRect(keyRect, r, r, fillPaint)
 
-                    val glowRim = (env * (if (dark) 168f else 150f)).roundToInt().coerceIn(0, 255)
+                    val glowRim = (env * (if (dark) 84f else 75f)).roundToInt().coerceIn(0, 255)
                     strokePaint.strokeWidth = 1.35f * d
                     strokePaint.color = if (dark) Color.argb(glowRim, 255, 255, 255) else Color.argb(glowRim, 0, 122, 255)
                     canvas.drawRoundRect(keyRect, r, r, strokePaint)
