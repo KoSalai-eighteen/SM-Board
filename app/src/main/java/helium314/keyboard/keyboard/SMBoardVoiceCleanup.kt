@@ -117,10 +117,86 @@ object SMBoardVoiceCleanup {
         "ပါတီ" to "party", "ဘတ်ဒေး" to "birthday", "ဟက်ပီးဘတ်ဒေး" to "Happy Birthday", "နယူးယီးယား" to "New Year",
         "အိုကေ" to "OK", "အိုခေ" to "OK", "သန့်စ်" to "thanks", "သန့်ကျူး" to "thank you", "ဘိုင်ဘိုင်" to "bye bye",
         "ပါဖက်" to "perfect", "စပယ်ရှယ်" to "special", "နော်မယ်" to "normal", "နိုက်စ်" to "nice", "ဖရီး" to "free"
-    ).sortedByDescending { it.first.length }
+    )
 
-    private val EN_REGEX = Regex(EN_LOANWORDS.joinToString("|") { Regex.escape(it.first) })
-    private val EN_MAP = EN_LOANWORDS.toMap()
+    // ASR phonetic variants: the Burmese-only CTC model renders English words
+    // with dropped asat, tone changes and ဖ/ပ-type confusions, so the spoken
+    // form often differs from the dictionary spelling above (e.g. offline
+    // comes back as အော်ဖလိုင်း / အော်ပလိုင်း, not အော့ဖ်လိုင်း).
+    private val EN_VARIANTS: List<Pair<String, String>> = listOf(
+        "အော်ဖလိုင်း" to "offline", "အော်ပလိုင်း" to "offline", "အော့လိုင်း" to "offline", "အော်လိုင်း" to "offline",
+        "အွန်းလိုင်း" to "online", "အုန်းလိုင်း" to "online", "အုန်လိုင်း" to "online",
+        "ပီဒီယို" to "video", "ဖီဒီယို" to "video",
+        "ကော့မန့်" to "comment", "ကွမ်းမန့်" to "comment", "ကောမန်း" to "comment", "ကွန်မန်း" to "comment",
+        "မီတင်း" to "meeting", "မီးတင်" to "meeting", "မိတင်" to "meeting",
+        "ဒလီဗာရီ" to "delivery", "ဒီလီဗာလီ" to "delivery",
+        "အက်ဒိတ်" to "update", "အပ်ဒစ်" to "update", "အပ်ဒိပ်" to "update",
+        "ဒေါင်လုဒ်" to "download", "ဒေါင်လုတ်" to "download", "အက်လုဒ်" to "upload",
+        "အက်ပ်" to "app", "မက်စေ့" to "message", "မက်ဆေ့ဂျ်" to "message",
+        "ကောလ်" to "call", "ကော်လ်" to "call", "ဂရုပ်" to "group", "ဂရူ" to "group",
+        "ပေချ်" to "page", "ပေ့ဂျ်" to "page", "ပို့စ်" to "post", "ပိုစ်" to "post",
+        "ရှဲယာ" to "share", "ဖောလိုး" to "follow", "ဖော်လိုး" to "follow", "ဖလို" to "follow",
+        "စက်ခရိုက်" to "subscribe", "ဆတ်ခရိုက်" to "subscribe", "လိုက်ဗ်" to "live",
+        "စတြင်း" to "stream", "စထရင်းမ်" to "stream", "အင်တနက်" to "internet",
+        "ဝိုင်ဖိုင်း" to "Wi-Fi", "ဝှိုင်ဖိုင်" to "Wi-Fi", "ဘလူတု" to "Bluetooth",
+        "ကီးဘုဒ်" to "keyboard", "ကီဘုတ်" to "keyboard", "စခရင်းရှော့" to "screenshot",
+        "ဖေ့ဘွက်" to "Facebook", "ဖေ့စ်ဘွက်" to "Facebook", "တစ်တောက်" to "TikTok",
+        "ယူကျုပ်" to "YouTube", "ဂျီမီနီ" to "Gemini", "ကလောက်ဒ်" to "cloud",
+        "ဆက်တင်း" to "setting", "စက်တင်း" to "setting", "အင်စတောလ်" to "install",
+        "လော့အင်န်" to "login", "အကောန့်" to "account", "ပတ်စဝါ့" to "password"
+    )
+
+    private val EN_ALL: List<Pair<String, String>> =
+        (EN_LOANWORDS + EN_VARIANTS).sortedByDescending { it.first.length }
+
+    private val EN_REGEX = Regex(EN_ALL.joinToString("|") { Regex.escape(it.first) })
+    private val EN_MAP = EN_ALL.toMap()
+
+    // --- Phonetic-normalized fallback matching ---
+    // Normalize by dropping asat/tone marks (် ့ း) and merging consonant
+    // pairs the ASR commonly confuses (ခ/ဂ/ဃ→က, ဆ/ဇ/ဈ→စ, ထ/ဒ/ဓ→တ,
+    // ဖ/ဗ/ဘ→ပ, ျ→ြ). Both keys and input go through the same normalization,
+    // so အော့ဖ်လိုင်း / အော်ဖလိုင်း / အော်ပလိုင်း all become အေါပလိုင်�.
+    // Guards: normalized key must be >= 6 chars, match must start at a base
+    // letter and not be followed by a combining mark, and normalized forms
+    // that map to two different English words are dropped entirely.
+    private const val FUZZY_MIN_LEN = 6
+
+    // Normalized forms that collide with common native words:
+    // ကြာကြာ (a long time) from ချာဂျာ charger; တီစိုင (ဒီဆိုင်, this shop)
+    // from ဒီဇိုင်း design. These convert only via exact/variant match.
+    private val FUZZY_BLOCKLIST = setOf("ကြာကြာ", "တီစိုင")
+
+    private fun normalizePhonetic(s: String): String {
+        val sb = StringBuilder(s.length)
+        for (c in s) {
+            when (c) {
+                '်', '့', 'း' -> Unit // asat / tone marks: drop
+                'ခ', 'ဂ', 'ဃ' -> sb.append('က')
+                'ဆ', 'ဇ', 'ဈ' -> sb.append('စ')
+                'ထ', 'ဒ', 'ဓ' -> sb.append('တ')
+                'ဖ', 'ဗ', 'ဘ' -> sb.append('ပ')
+                'ျ' -> sb.append('ြ')
+                else -> sb.append(c)
+            }
+        }
+        return sb.toString()
+    }
+
+    private val EN_FUZZY_MAP: Map<String, String> = run {
+        val map = HashMap<String, String>()
+        val ambiguous = HashSet<String>()
+        for ((key, en) in EN_ALL) {
+            val n = normalizePhonetic(key)
+            if (n.length < FUZZY_MIN_LEN || n in FUZZY_BLOCKLIST) continue
+            val prev = map[n]
+            if (prev != null && prev != en) ambiguous.add(n) else map[n] = en
+        }
+        for (n in ambiguous) map.remove(n)
+        map
+    }
+
+    private val EN_FUZZY_MAX_LEN = EN_FUZZY_MAP.keys.maxOfOrNull { it.length } ?: 0
 
     private val QUESTION_ENDINGS = listOf(
         "မလား", "ပြီလား", "သေးလား", "နိုင်လား", "ရလား", "ဟုတ်လား", "ပဲလား", "လား",
@@ -264,10 +340,83 @@ object SMBoardVoiceCleanup {
 
     fun applyEnglishLoanwords(input: String): String {
         if (input.isEmpty()) return input
-        return EN_REGEX.replace(input) { m ->
+        val exact = EN_REGEX.replace(input) { m ->
             val en = EN_MAP[m.value] ?: return@replace m.value
             " $en "
         }
+        return applyFuzzyLoanwords(exact)
+    }
+
+    /**
+     * Second pass for ASR spellings that are not in the variant list:
+     * scan the phonetic-normalized text for normalized loanword keys and
+     * replace the corresponding original span. Deterministic, longest
+     * match first; input is a single voice utterance so this stays cheap.
+     */
+    private fun applyFuzzyLoanwords(input: String): String {
+        if (EN_FUZZY_MAP.isEmpty() || input.length < FUZZY_MIN_LEN) return input
+
+        // Normalized text plus, for each normalized char, its index in input.
+        val norm = StringBuilder(input.length)
+        val indexMap = IntArray(input.length)
+        var normLen = 0
+        for (i in input.indices) {
+            val c = input[i]
+            val mapped = when (c) {
+                '်', '့', 'း' -> null
+                'ခ', 'ဂ', 'ဃ' -> 'က'
+                'ဆ', 'ဇ', 'ဈ' -> 'စ'
+                'ထ', 'ဒ', 'ဓ' -> 'တ'
+                'ဖ', 'ဗ', 'ဘ' -> 'ပ'
+                'ျ' -> 'ြ'
+                else -> c
+            }
+            if (mapped != null) {
+                norm.append(mapped)
+                indexMap[normLen++] = i
+            }
+        }
+        val normText = norm.toString()
+
+        val out = StringBuilder(input.length + 16)
+        var copiedUpTo = 0 // original index already written to out
+        var i = 0
+        var changed = false
+        while (i < normLen) {
+            val startOrig = indexMap[i]
+            // Match must start at a base letter, not a combining mark, and
+            // not right after a medial/virama (i.e. mid-syllable).
+            val startCode = input[startOrig].code
+            val prevCode = if (startOrig > 0) input[startOrig - 1].code else 0
+            if (startCode !in 0x1000..0x102A || prevCode in 0x103B..0x103E) {
+                i++
+                continue
+            }
+            var matched = false
+            val maxLen = minOf(EN_FUZZY_MAX_LEN, normLen - i)
+            for (len in maxLen downTo FUZZY_MIN_LEN) {
+                val en = EN_FUZZY_MAP[normText.substring(i, i + len)] ?: continue
+                // Extend over trailing asat/tone marks in the original.
+                var endOrig = indexMap[i + len - 1] + 1
+                while (endOrig < input.length &&
+                    (input[endOrig] == '်' || input[endOrig] == '့' || input[endOrig] == 'း')
+                ) endOrig++
+                // Followed by a combining mark means this is only part of a
+                // longer native syllable/word; do not convert.
+                if (endOrig < input.length && input[endOrig].code in 0x102B..0x103E) continue
+                out.append(input, copiedUpTo, startOrig)
+                out.append(' ').append(en).append(' ')
+                copiedUpTo = endOrig
+                i += len
+                matched = true
+                changed = true
+                break
+            }
+            if (!matched) i++
+        }
+        if (!changed) return input
+        out.append(input, copiedUpTo, input.length)
+        return out.toString()
     }
 
     fun fixBurmeseSpacing(input: String): String {
