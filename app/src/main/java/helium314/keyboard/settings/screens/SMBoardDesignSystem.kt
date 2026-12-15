@@ -45,11 +45,21 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import helium314.keyboard.latin.R
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+
+/** Bundled Inter (OFL, Latin subset); Myanmar glyphs fall back to the system font. */
+val SMBoardInterFontFamily = FontFamily(
+    Font(R.font.inter_regular, FontWeight.Normal),
+    Font(R.font.inter_semibold, FontWeight.SemiBold),
+    Font(R.font.inter_semibold, FontWeight.Bold),
+)
 
 object SMBoardUiBridge {
     @Volatile
@@ -297,6 +307,7 @@ fun SectionCard(
                 fontSize = 13.sp,
                 lineHeight = 18.sp,
                 fontWeight = FontWeight.SemiBold,
+                fontFamily = SMBoardInterFontFamily,
                 letterSpacing = 0.7.sp,
                 modifier = Modifier.padding(
                     start = SMBoardDimens.sectionHeaderStartInset,
@@ -368,6 +379,7 @@ fun SettingsRow(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         fontWeight = FontWeight.Normal,
+                        fontFamily = SMBoardInterFontFamily,
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     if (!badgeText.isNullOrBlank()) {
@@ -384,6 +396,7 @@ fun SettingsRow(
                                 fontSize = 11.sp,
                                 lineHeight = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
+                fontFamily = SMBoardInterFontFamily,
                             )
                         }
                     }
@@ -395,6 +408,7 @@ fun SettingsRow(
                     fontSize = 13.sp,
                     lineHeight = 18.sp,
                     fontWeight = FontWeight.Normal,
+                        fontFamily = SMBoardInterFontFamily,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(bottom = 1.dp),

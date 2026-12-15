@@ -8,6 +8,9 @@ import android.content.SharedPreferences
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
@@ -436,47 +439,183 @@ object SMBoardGlassHelper {
         }
     }
 
+    /** iOS balloon key preview: only for iOS-family themes, respecting the glass popup pref. */
     @JvmStatic
-    fun applyGlassKeyPreview(view: KeyPreviewView, widthPx: Int, heightPx: Int): Boolean {
-        val ctx = view.context
+    fun isBalloonPreviewEnabled(ctx: Context): Boolean {
         syncPrefs(ctx)
-        if (!cachedGlassPopup) return false
+        return cachedGlassPopup && isIosFamilyTheme(cachedTheme)
+    }
 
-        val d = ctx.resources.displayMetrics.density
+    /**
+     * Prepare balloon geometry before measure: magnified glyph plus padding that
+     * reserves the neck area at the bottom. Returns false to keep legacy sizing.
+     */
+    @JvmStatic
+    fun prepareBalloonPreview(view: KeyPreviewView): Boolean {
+        if (!isBalloonPreviewEnabled(view.context)) return false
+        val d = view.resources.displayMetrics.density
+        // magnify glyph ~1.35x over the normal preview size (icon previews have no text)
+        if (!view.text.isNullOrEmpty()) {
+            view.textSize = view.textSize * 1.35f
+        }
+        view.setPadding(
+            (16f * d).roundToInt(), (10f * d).roundToInt(),
+            (16f * d).roundToInt(), (24f * d).roundToInt() // neck
+        )
+        view.minWidth = (56f * d).roundToInt()
+        view.minHeight = (76f * d).roundToInt()
+        return true
+    }
+
+    /**
+     * Apply the balloon background. [tailCenterFraction] is where the parent key's
+     * center sits across the (possibly edge-clamped) preview, 0..1.
+     */
+    @JvmStatic
+    fun applyBalloonPreview(view: KeyPreviewView, tailCenterFraction: Float): Boolean {
+        if (!isBalloonPreviewEnabled(view.context)) return false
+        val d = view.resources.displayMetrics.density
         val theme = cachedTheme
         val dark = isDarkThemeName(theme)
-        val obsidian = theme == KeyboardTheme.THEME_LIQUID_CLEAR_DARK
-        val ultraClear = theme == KeyboardTheme.THEME_LIQUID_CLEAR_LIGHT
-        val xmasSnow = theme == KeyboardTheme.THEME_XMAS_SNOW_LIGHT
-        val xmasCrimson = theme == KeyboardTheme.THEME_XMAS_CRIMSON_DARK
-
-        val fillColor = when {
-            xmasCrimson -> 0xEC8E2130.toInt()
-            xmasSnow -> 0xECF0F7FF.toInt()
-            obsidian -> 0xE6252832.toInt()
-            dark -> 0xE83B3E47.toInt()
-            ultraClear -> 0xE2F4F8FF.toInt()
-            else -> 0xEBFFFFFF.toInt()
+        val fillColor = when (theme) {
+            KeyboardTheme.THEME_XMAS_CRIMSON_DARK -> 0xF28E2130.toInt()
+            KeyboardTheme.THEME_XMAS_SNOW_LIGHT -> 0xF2F0F7FF.toInt()
+            KeyboardTheme.THEME_LIQUID_CLEAR_DARK -> 0xF0252832.toInt()
+            else -> if (dark) 0xF23B3E47.toInt() else 0xF2FFFFFF.toInt()
         }
-        val strokeColor = when {
-            dark -> 0x62FFFFFF.toInt()
-            else -> 0xE6FFFFFF.toInt()
-        }
-        val textColor = if (dark) 0xFFFFFFFF.toInt() else 0xFF0D0E12.toInt()
+        val strokeColor = if (dark) 0x62FFFFFF.toInt() else 0xD9FFFFFF.toInt()
+        view.background = BalloonDrawable(
+            fillColor, strokeColor, tailCenterFraction.coerceIn(0.18f, 0.82f), d
+        )
+        view.setTextColor(if (dark) 0xFFFFFFFF.toInt() else 0xFF0D0E12.toInt())
+        view.setTextScaleX(1.0f)
+        view.elevation = 0f // soft shadow is drawn by the drawable itself
+        return true
+    }
 
-        val w = widthPx.coerceAtLeast((48f * d).roundToInt())
-        val h = heightPx.coerceAtLeast((54f * d).roundToInt())
+
+    /** Non-iOS themes keep the previous glass rounded-rect preview. */
+    @JvmStatic
+    fun applyLegacyGlassPreview(view: KeyPreviewView, widthPx: Int, heightPx: Int): Boolean {
+        val ctx = view.context
+        syncPrefs(ctx)
+        if (!cachedGlassPopup || isIosFamilyTheme(cachedTheme)) return false
+        val d = ctx.resources.displayMetrics.density
+        val dark = isDarkThemeName(cachedTheme)
         val gd = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = 15f * d
-            setColor(fillColor)
-            setStroke((1.15f * d).roundToInt().coerceAtLeast(1), strokeColor)
-            setSize(w, h)
+            setColor(if (dark) 0xE83B3E47.toInt() else 0xEBFFFFFF.toInt())
+            setStroke(
+                (1.15f * d).roundToInt().coerceAtLeast(1),
+                if (dark) 0x62FFFFFF.toInt() else 0xE6FFFFFF.toInt()
+            )
+            setSize(
+                widthPx.coerceAtLeast((48f * d).roundToInt()),
+                heightPx.coerceAtLeast((54f * d).roundToInt())
+            )
         }
         view.background = gd
-        view.setTextColor(textColor)
+        view.setTextColor(if (dark) 0xFFFFFFFF.toInt() else 0xFF0D0E12.toInt())
         view.setTextScaleX(1.0f)
         view.elevation = 7f * d
         return true
+    }
+
+    /** Reset balloon padding/min-size when falling back to the legacy preview. */
+    @JvmStatic
+    fun clearBalloonPreview(view: KeyPreviewView) {
+        view.setPadding(0, 0, 0, 0)
+        view.minWidth = 0
+        view.minHeight = 0
+    }
+
+    /**
+     * iOS-style callout: rounded balloon body on top, neck narrowing down to a
+     * tail that points at the parent key, soft shadow underneath.
+     */
+    private class BalloonDrawable(
+        private val fillColor: Int,
+        private val strokeColor: Int,
+        private val tailFraction: Float,
+        private val density: Float,
+    ) : Drawable() {
+        private val path = Path()
+        private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+        private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = Color.argb(46, 0, 0, 0)
+        }
+
+        override fun draw(canvas: Canvas) {
+            val b = bounds
+            if (b.width() <= 0 || b.height() <= 0) return
+            buildPath(b)
+            // soft shadow: same silhouette nudged down, drawn twice for falloff
+            canvas.save()
+            canvas.translate(0f, 2.5f * density)
+            canvas.drawPath(path, shadowPaint)
+            canvas.translate(0f, 2f * density)
+            shadowPaint.alpha = 26
+            canvas.drawPath(path, shadowPaint)
+            shadowPaint.alpha = 46
+            canvas.restore()
+            fillPaint.color = fillColor
+            canvas.drawPath(path, fillPaint)
+            strokePaint.color = strokeColor
+            strokePaint.strokeWidth = 1f * density
+            canvas.drawPath(path, strokePaint)
+        }
+
+        private fun buildPath(b: Rect) {
+            val d = density
+            val left = b.left + 1f * d
+            val right = b.right - 1f * d
+            val top = b.top + 1f * d
+            val bottom = b.bottom - 4f * d // room for shadow
+            val w = right - left
+            val h = bottom - top
+            val r = min(16f * d, w * 0.32f)
+            val neckTop = top + h * 0.62f // where body starts narrowing
+            val tailHalf = min(13f * d, w * 0.30f)
+            val tailCenter = (left + w * tailFraction)
+                .coerceIn(left + tailHalf + 2f * d, right - tailHalf - 2f * d)
+            val tailLeft = tailCenter - tailHalf
+            val tailRight = tailCenter + tailHalf
+            path.reset()
+            path.moveTo(left + r, top)
+            path.lineTo(right - r, top)
+            path.arcTo(RectF(right - 2 * r, top, right, top + 2 * r), -90f, 90f)
+            path.lineTo(right, neckTop)
+            // right side curves in to the tail
+            path.cubicTo(
+                right, neckTop + h * 0.16f,
+                tailRight + tailHalf * 0.55f, bottom - h * 0.14f,
+                tailRight, bottom - 3f * d
+            )
+            path.quadTo(tailCenter, bottom + 1.5f * d, tailLeft, bottom - 3f * d)
+            path.cubicTo(
+                tailLeft - tailHalf * 0.55f, bottom - h * 0.14f,
+                left, neckTop + h * 0.16f,
+                left, neckTop
+            )
+            path.lineTo(left, top + r)
+            path.arcTo(RectF(left, top, left + 2 * r, top + 2 * r), 180f, 90f)
+            path.close()
+        }
+
+        override fun setAlpha(alpha: Int) {
+            fillPaint.alpha = alpha
+            strokePaint.alpha = alpha
+        }
+
+        override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {
+            fillPaint.colorFilter = colorFilter
+            strokePaint.colorFilter = colorFilter
+        }
+
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
     }
 }
