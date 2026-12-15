@@ -1,0 +1,1426 @@
+From 34010f810b2174ebe764869bc2f2f172435a837a Mon Sep 17 00:00:00 2001
+From: Muse <muse@local>
+Date: Tue, 15 Dec 2026 18:46:04 +0000
+Subject: [PATCH] ui: iOS upgrade batch (popup pill, symbols, shift/return,
+ emoji bar, spring, toolbar icons)
+
+---
+ .../keyboard/keyboard/KeyboardSwitcher.kt     |  14 ++-
+ .../keyboard/keyboard/KeyboardView.java       | 103 +++++++++++++++++-
+ .../keyboard/keyboard/MainKeyboardView.java   |  21 +++-
+ .../keyboard/keyboard/PopupKeysKeyboard.java  |  54 +++++++--
+ .../keyboard/PopupKeysKeyboardView.java       |  64 +++++++++++
+ .../keyboard/keyboard/SMBoardGlassHelper.kt   |  53 +++++++++
+ .../keyboard/keyboard/SMBoardMotionHelper.kt  |  52 ++++++++-
+ .../keyboard/keyboard/SMBoardUiHelper.kt      |  53 +++++++++
+ .../keyboard/emoji/EmojiPalettesView.java     |  91 +++++++++++++---
+ .../keyboard_parser/KeyboardParser.kt         |  74 ++++++++++++-
+ .../helium314/keyboard/latin/LatinIME.java    |   1 +
+ .../main/res/drawable/ic_settings_toolbar.xml |  19 ++--
+ .../main/res/drawable/ic_sm_tb_clipboard.xml  |  11 +-
+ app/src/main/res/drawable/ic_sm_tb_copy.xml   |   6 +-
+ app/src/main/res/drawable/ic_sm_tb_cut.xml    |   8 +-
+ app/src/main/res/drawable/ic_sm_tb_done.xml   |   4 +-
+ app/src/main/res/drawable/ic_sm_tb_dpad.xml   |   4 +-
+ app/src/main/res/drawable/ic_sm_tb_emoji.xml  |  11 +-
+ .../main/res/drawable/ic_sm_tb_floating.xml   |   6 +-
+ .../main/res/drawable/ic_sm_tb_incognito.xml  |  10 +-
+ .../main/res/drawable/ic_sm_tb_myanglish.xml  |  10 +-
+ app/src/main/res/drawable/ic_sm_tb_numpad.xml |   4 +-
+ .../main/res/drawable/ic_sm_tb_one_handed.xml |   6 +-
+ app/src/main/res/drawable/ic_sm_tb_paste.xml  |   8 +-
+ app/src/main/res/drawable/ic_sm_tb_redo.xml   |   6 +-
+ .../main/res/drawable/ic_sm_tb_select_all.xml |   6 +-
+ .../res/drawable/ic_sm_tb_select_word.xml     |   6 +-
+ .../main/res/drawable/ic_sm_tb_settings.xml   |  11 +-
+ app/src/main/res/drawable/ic_sm_tb_split.xml  |   6 +-
+ app/src/main/res/drawable/ic_sm_tb_theme.xml  |   4 +-
+ .../main/res/drawable/ic_sm_tb_translate.xml  |   8 +-
+ app/src/main/res/drawable/ic_sm_tb_undo.xml   |   6 +-
+ app/src/main/res/drawable/ic_sm_tb_voice.xml  |   9 +-
+ .../res/drawable/ic_smboard_toolbar_more.xml  |  14 +--
+ .../main/res/layout/emoji_palettes_view.xml   |  14 +++
+ 35 files changed, 644 insertions(+), 133 deletions(-)
+
+diff --git a/app/src/main/java/helium314/keyboard/keyboard/KeyboardSwitcher.kt b/app/src/main/java/helium314/keyboard/keyboard/KeyboardSwitcher.kt
+index 5ac966e..6f5b965 100644
+--- a/app/src/main/java/helium314/keyboard/keyboard/KeyboardSwitcher.kt
++++ b/app/src/main/java/helium314/keyboard/keyboard/KeyboardSwitcher.kt
+@@ -295,12 +295,20 @@ class KeyboardSwitcher private constructor() {
+     }
+ 
+     fun onHideWindow() {
++        SMBoardMotionHelper.onKeyboardWindowHidden(inputView?.root)
+         inputView?.keyboardView?.onHideWindow()
+     }
+ 
++    /** System hid the window without going through hideWindow(): reset spring state only. */
++    fun onWindowHidden() {
++        SMBoardMotionHelper.onKeyboardWindowHidden(inputView?.root)
++    }
++
+     fun onWindowShown() {
+         if (Settings.getValues().mIsFloatingKeyboard)
+             inputView?.let { FloatingKeyboardUtils.setFloating(it.root) }
++        else
++            SMBoardMotionHelper.onKeyboardWindowShown(inputView?.root)
+     }
+ 
+     fun updateSoftInputWindowLayoutParameters() = latinIME.updateSoftInputWindowLayoutParameters(inputView?.root)
+@@ -573,9 +581,11 @@ class KeyboardSwitcher private constructor() {
+             inputView.keyboardFrame.isGone = false
+             inputView.keyboardView.isGone = true
+             inputView.suggestionStripView.isGone = true
+-            inputView.stripContainer.isVisible = Settings.getValues().isSecondaryStripVisible
++            // category tabs live in the emoji panel's bottom glass bar now;
++            // the panel reclaims the strip height (EmojiPalettesView.onMeasure)
++            inputView.stripContainer.isGone = true
+             inputView.clipboardStripScrollView.isGone = true
+-            inputView.emojiTabStrip.isGone = false
++            inputView.emojiTabStrip.isGone = true
+             clipboardHistory?.isGone = true
+             inputView.emojiPalettesView.startEmojiPalettes(
+                 inputView.keyboardView.keyVisualAttribute,
+diff --git a/app/src/main/java/helium314/keyboard/keyboard/KeyboardView.java b/app/src/main/java/helium314/keyboard/keyboard/KeyboardView.java
+index f3ed15c..e460d3c 100644
+--- a/app/src/main/java/helium314/keyboard/keyboard/KeyboardView.java
++++ b/app/src/main/java/helium314/keyboard/keyboard/KeyboardView.java
+@@ -17,12 +17,14 @@ import android.graphics.Paint;
+ import android.graphics.Paint.Align;
+ import android.graphics.PorterDuff;
+ import android.graphics.Rect;
++import android.graphics.RectF;
+ import android.graphics.Typeface;
+ import android.graphics.drawable.Drawable;
+ import android.graphics.drawable.NinePatchDrawable;
+ import android.text.TextUtils;
+ import android.util.AttributeSet;
+ import android.view.View;
++import android.view.inputmethod.EditorInfo;
+ 
+ import androidx.annotation.NonNull;
+ import androidx.annotation.Nullable;
+@@ -97,6 +99,7 @@ public class KeyboardView extends View {
+     private final Canvas mOffscreenCanvas = new Canvas();
+     @NonNull
+     private final Paint mPaint = new Paint();
++    private final RectF mSmRectF = new RectF();
+     private final Paint.FontMetrics mFontMetrics = new Paint.FontMetrics();
+ 
+     public KeyboardView(final Context context, final AttributeSet attrs) {
+@@ -380,6 +383,48 @@ public class KeyboardView extends View {
+         canvas.restoreToCount(smSave);
+     }
+ 
++    // SM-Board iOS-family visuals (shift inverse / caps bar / return text label).
++    // Glass prefs are synced in onDrawKeyboard before any key is drawn.
++    private boolean isSmIosFamily() {
++        return this instanceof MainKeyboardView
++                && SMBoardGlassHelper.INSTANCE.isIosFamilyTheme(SMBoardGlassHelper.getCachedTheme());
++    }
++
++    private boolean isSmShiftActive(final Key key) {
++        final Keyboard keyboard = getKeyboard();
++        return key.isShift() && keyboard != null
++                && keyboard.mId.getElement().isAlphabetShifted() && isSmIosFamily();
++    }
++
++    private boolean isSmCapsLocked(final Key key) {
++        final Keyboard keyboard = getKeyboard();
++        return key.isShift() && keyboard != null
++                && keyboard.mId.getElement() == KeyboardElement.ALPHABET_SHIFT_LOCKED
++                && isSmIosFamily();
++    }
++
++    /** iOS return-key text for a real IME action; null keeps the existing icon. */
++    @Nullable
++    private String smReturnActionLabel(final Key key) {
++        final Keyboard keyboard = getKeyboard();
++        if (keyboard == null || key.getCode() != Constants.CODE_ENTER
++                || key.getLabel() != null || key.hasCustomActionLabel() || !isSmIosFamily()) {
++            return null;
++        }
++        // imeAction already excludes IME_FLAG_NO_ENTER_ACTION and custom action labels
++        // (see InputTypeUtils.getImeOptionsActionIdFromEditorInfo); SHIFT_ENTER
++        // (multiline manual-shift) has a different code and keeps its enter icon.
++        final int resId = switch (keyboard.mId.getImeAction()) {
++            case EditorInfo.IME_ACTION_SEARCH -> R.string.label_search_key;
++            case EditorInfo.IME_ACTION_SEND -> R.string.label_send_key;
++            case EditorInfo.IME_ACTION_GO -> R.string.label_go_key;
++            case EditorInfo.IME_ACTION_DONE -> R.string.label_done_key;
++            case EditorInfo.IME_ACTION_NEXT -> R.string.label_next_key;
++            default -> 0;
++        };
++        return resId == 0 ? null : getContext().getString(resId);
++    }
++
+     // Draw key background.
+     protected void onDrawKeyBackground(@NonNull final Key key, @NonNull final Canvas canvas,
+             @NonNull final Drawable background) {
+@@ -403,6 +448,22 @@ public class KeyboardView extends View {
+         background.setBounds(0, 0, bgWidth, bgHeight);
+         canvas.translate(bgX, bgY);
+         background.draw(canvas);
++        if (isSmShiftActive(key)) {
++            // iOS: active shift is filled inverse (normal-key fill over functional gray);
++            // the arrow/label is drawn in key-text color on top of it.
++            final float d = getResources().getDisplayMetrics().density;
++            final float left = 0.7f * d;
++            final float top = 0.7f * d;
++            final float right = bgWidth - 0.7f * d;
++            final float bottom = bgHeight - 1.6f * d;
++            if (right > left + 2f && bottom > top + 2f) {
++                final float r = Math.min(9f * d, Math.min(right - left, bottom - top) * 0.45f);
++                mPaint.setStyle(Paint.Style.FILL);
++                mPaint.setColor(mColors.get(ColorType.KEY_BACKGROUND));
++                mSmRectF.set(left, top, right, bottom);
++                canvas.drawRoundRect(mSmRectF, r, r, mPaint);
++            }
++        }
+         SMBoardGlassHelper.drawKeyGlassOverlay(this, key, canvas, bgWidth, bgHeight);
+         canvas.translate(-bgX, -bgY);
+     }
+@@ -462,7 +523,9 @@ public class KeyboardView extends View {
+             }
+ 
+             if (key.isEnabled()) {
+-                if (StringUtilsKt.isEmoji(label))
++                if (isSmShiftActive(key))
++                    paint.setColor(mColors.get(ColorType.KEY_TEXT));
++                else if (StringUtilsKt.isEmoji(label))
+                     paint.setColor(key.selectTextColor(params) | 0xFF000000); // ignore alpha for emojis (though actually color isn't applied anyway and we could just set white)
+                 else if (key.hasActionKeyBackground())
+                     paint.setColor(mColors.get(ColorType.ACTION_KEY_ICON));
+@@ -568,8 +631,25 @@ public class KeyboardView extends View {
+             drawKeyPopupHint(key, canvas, paint, params);
+         }
+ 
++        // iOS return key: action text (Search/Send/Go/Done/Next) instead of icon.
++        final String smReturnLabel = smReturnActionLabel(key);
++        if (smReturnLabel != null && key.isEnabled()) {
++            paint.setTypeface(KeyboardTypeface.resolve(smReturnLabel, params.mTypeface));
++            paint.setTextSize(params.mLabelSize * mFontSizeMultiplier);
++            final float maxWidth = keyWidth * MAX_LABEL_RATIO;
++            final float textWidth = TypefaceUtils.getStringWidth(smReturnLabel, paint);
++            if (textWidth > maxWidth && textWidth > 0f) {
++                paint.setTextSize(paint.getTextSize() * maxWidth / textWidth);
++            }
++            paint.setTextAlign(Align.CENTER);
++            paint.setColor(mColors.get(ColorType.ACTION_KEY_ICON));
++            paint.clearShadowLayer();
++            final float baseline = centerY + TypefaceUtils.getReferenceCharHeight(paint) / 2.0f;
++            canvas.drawText(smReturnLabel, centerX, baseline, paint);
++        }
++
+         // Draw key icon.
+-        if (label == null && icon != null) {
++        if (label == null && icon != null && smReturnLabel == null) {
+             int iconWidth = key.getCode() == Constants.CODE_SPACE && icon instanceof NinePatchDrawable
+                 ? (int) (keyWidth * mSpacebarIconWidthRatio * mIconScaleFactor)
+                 : (int) (Math.min(icon.getIntrinsicWidth(), keyWidth) * mIconScaleFactor);
+@@ -581,6 +661,20 @@ public class KeyboardView extends View {
+             setKeyIconColor(key, icon, keyboard);
+             drawIcon(canvas, icon, iconX, iconY, iconWidth, iconHeight);
+         }
++
++        // iOS caps lock: underline bar under the shift arrow.
++        if (isSmCapsLocked(key)) {
++            final float d = getResources().getDisplayMetrics().density;
++            final float barWidth = Math.min(keyWidth * 0.34f, 18f * d);
++            final float barHeight = Math.max(2f * d, 2f);
++            final float barBottom = keyHeight - 4.5f * d;
++            paint.setStyle(Paint.Style.FILL);
++            paint.setColor(mColors.get(ColorType.KEY_TEXT));
++            paint.clearShadowLayer();
++            mSmRectF.set(centerX - barWidth / 2f, barBottom - barHeight,
++                    centerX + barWidth / 2f, barBottom);
++            canvas.drawRoundRect(mSmRectF, barHeight / 2f, barHeight / 2f, paint);
++        }
+     }
+ 
+     // Draw popup hint "..." at the center or bottom right corner of the key, depending on style.
+@@ -675,7 +769,10 @@ public class KeyboardView extends View {
+         if (key.hasActionKeyBackground()) {
+             mColors.setColor(icon, ColorType.ACTION_KEY_ICON);
+         } else if (key.isShift() && keyboard != null) {
+-            if (keyboard.mId.getElement().isAlphabetShifted())
++            if (isSmShiftActive(key))
++                // on the inverse fill: key-text color, not the accent tint
++                mColors.setColor(icon, ColorType.KEY_TEXT);
++            else if (keyboard.mId.getElement().isAlphabetShifted())
+                 mColors.setColor(icon, ColorType.SHIFT_KEY_ICON);
+             else
+                 mColors.setColor(icon, ColorType.KEY_ICON); // normal key if not shifted
+diff --git a/app/src/main/java/helium314/keyboard/keyboard/MainKeyboardView.java b/app/src/main/java/helium314/keyboard/keyboard/MainKeyboardView.java
+index a87409f..9cd7f8e 100644
+--- a/app/src/main/java/helium314/keyboard/keyboard/MainKeyboardView.java
++++ b/app/src/main/java/helium314/keyboard/keyboard/MainKeyboardView.java
+@@ -212,8 +212,12 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
+         mPopupKeysKeyboardContainer = inflater.inflate(popupKeysKeyboardLayoutId, null);
+         mPopupKeysKeyboardForActionContainer = inflater.inflate(popupKeysKeyboardForActionLayoutId, null);
+         mLanguageOnSpacebarFadeoutAnimator = loadObjectAnimator(languageOnSpacebarFadeoutAnimatorResId, this);
+-        if (mLanguageOnSpacebarFadeoutAnimator != null)
++        if (mLanguageOnSpacebarFadeoutAnimator != null) {
+             mLanguageOnSpacebarFadeoutAnimator.setIntValues(255, mLanguageOnSpacebarFinalAlpha);
++            // SM-Board: hold the language name ~1.5s after a switch, then fade.
++            mLanguageOnSpacebarFadeoutAnimator.setStartDelay(1500L);
++            mLanguageOnSpacebarFadeoutAnimator.setDuration(350L);
++        }
+         mAltCodeKeyWhileTypingFadeoutAnimator = loadObjectAnimator(altCodeKeyWhileTypingFadeoutAnimatorResId, this);
+         mAltCodeKeyWhileTypingFadeinAnimator = loadObjectAnimator(altCodeKeyWhileTypingFadeinAnimatorResId, this);
+ 
+@@ -690,17 +694,24 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
+         if (animator == null) {
+             mLanguageOnSpacebarFormatType = LanguageOnSpacebarUtils.FORMAT_TYPE_NONE;
+         } else {
++            // iOS-family: name shows only on language switch, then fades out fully
++            // (custom spacebar text keeps the old final-alpha behavior).
++            SMBoardGlassHelper.syncPrefs(getContext());
++            final boolean smIosFadeOut = SMBoardGlassHelper.INSTANCE
++                    .isIosFamilyTheme(SMBoardGlassHelper.getCachedTheme())
++                    && Settings.getValues().mSpaceBarText.isEmpty();
+             if (subtypeChanged
+                     && languageOnSpacebarFormatType != LanguageOnSpacebarUtils.FORMAT_TYPE_NONE) {
+                 setLanguageOnSpacebarAnimAlpha(Constants.Color.ALPHA_OPAQUE);
+                 if (animator.isStarted()) {
+                     animator.cancel();
+                 }
++                animator.setIntValues(255, smIosFadeOut ? 0 : mLanguageOnSpacebarFinalAlpha);
+                 animator.start();
+-            } else {
+-                if (!animator.isStarted()) {
+-                    mLanguageOnSpacebarAnimAlpha = mLanguageOnSpacebarFinalAlpha;
+-                }
++            } else if (!animator.isStarted()) {
++                // No switch: never re-show the name on iOS themes (layout changes,
++                // reopening the keyboard); other themes keep the faint final alpha.
++                mLanguageOnSpacebarAnimAlpha = smIosFadeOut ? 0 : mLanguageOnSpacebarFinalAlpha;
+             }
+         }
+         invalidateKey(mSpaceKey);
+diff --git a/app/src/main/java/helium314/keyboard/keyboard/PopupKeysKeyboard.java b/app/src/main/java/helium314/keyboard/keyboard/PopupKeysKeyboard.java
+index 517a5af..8161e6d 100644
+--- a/app/src/main/java/helium314/keyboard/keyboard/PopupKeysKeyboard.java
++++ b/app/src/main/java/helium314/keyboard/keyboard/PopupKeysKeyboard.java
+@@ -20,10 +20,13 @@ import helium314.keyboard.latin.utils.TypefaceUtils;
+ 
+ public final class PopupKeysKeyboard extends Keyboard {
+     private final int mDefaultKeyCoordX;
++    /** True for the iOS single-row glass pill (iOS-family themes only). */
++    public final boolean mIsIosPill;
+ 
+     PopupKeysKeyboard(final PopupKeysKeyboardParams params) {
+         super(params);
+         mDefaultKeyCoordX = params.getDefaultKeyCoordX() + params.mAbsolutePopupKeyWidth / 2;
++        mIsIosPill = params.mIsIosPill;
+     }
+ 
+     public int getDefaultCoordX() {
+@@ -32,6 +35,7 @@ public final class PopupKeysKeyboard extends Keyboard {
+ 
+     static class PopupKeysKeyboardParams extends KeyboardParams {
+         public boolean mIsPopupKeysFixedOrder;
++        public boolean mIsIosPill;
+         /* package */int mTopRowAdjustment;
+         public int mNumRows;
+         public int mNumColumns;
+@@ -291,22 +295,54 @@ public final class PopupKeysKeyboard extends Keyboard {
+                 keyWidth = getMaxKeyWidth(key, mParams.mAbsolutePopupKeyWidth, padding, paintToMeasure);
+                 rowHeight = keyboard.mMostCommonKeyHeight;
+             }
++            final PopupKeySpec[] popupKeys = key.getPopupKeys();
++            // iOS pill: one horizontal row for iOS-family themes. Order mode is
++            // kept as specified (auto order keeps the default key under the
++            // finger, fixed order keeps its centered key), so slide-to-select
++            // and release-without-sliding behave exactly as before. Keys shrink
++            // to fit the parent width; if they would get too narrow (many keys
++            // or wide labels) we fall back to the classic grid.
++            boolean iosPill = !isSinglePopupKeyWithPreview && popupKeys.length > 1
++                    && SMBoardGlassHelper.isIosPopupPillEnabled(context);
++            int effectiveKeyWidth = keyWidth;
++            if (iosPill) {
++                final float density = context.getResources().getDisplayMetrics().density;
++                // leave room for the pill view padding so edge clamping fits
++                final int maxPillWidth = keyboard.mId.getWidth() - (int) (16 * density);
++                final int minKeyWidth = Math.max((int) (30 * density), keyWidth * 55 / 100);
++                if (maxPillWidth > 0 && popupKeys.length * minKeyWidth <= maxPillWidth) {
++                    effectiveKeyWidth = Math.max(1,
++                            Math.min(keyWidth, maxPillWidth / popupKeys.length));
++                } else {
++                    iosPill = false;
++                }
++            }
++            mParams.mIsIosPill = iosPill;
++            if (iosPill) {
++                // default-key coordinate must use the (possibly shrunk) width
++                mParams.mAbsolutePopupKeyWidth = effectiveKeyWidth;
++            }
+             final int dividerWidth;
+-            if (key.needsDividersInPopupKeys()) {
++            if (!iosPill && key.needsDividersInPopupKeys()) {
+                 dividerWidth = (int)(keyWidth * DIVIDER_RATIO);
+             } else {
+                 dividerWidth = 0;
+             }
+-            final PopupKeySpec[] popupKeys = key.getPopupKeys();
+             final int defaultColumns = key.getPopupKeysColumnNumber();
+-            final int spaceForKeys = keyboard.mId.getWidth() / keyWidth;
+-            int finalNumColumns = spaceForKeys >= Math.min(popupKeys.length, defaultColumns)
+-                    ? defaultColumns
+-                    : (spaceForKeys > 0 ? spaceForKeys : defaultColumns);
+-            if (finalNumColumns < 1) finalNumColumns = 1; // avoid exception in setParameters
+-            mParams.setParameters(popupKeys.length, finalNumColumns, keyWidth,
++            final int finalNumColumns;
++            if (iosPill) {
++                finalNumColumns = popupKeys.length;
++            } else {
++                final int spaceForKeys = keyboard.mId.getWidth() / keyWidth;
++                int columns = spaceForKeys >= Math.min(popupKeys.length, defaultColumns)
++                        ? defaultColumns
++                        : (spaceForKeys > 0 ? spaceForKeys : defaultColumns);
++                finalNumColumns = Math.max(1, columns); // avoid exception in setParameters
++            }
++            mParams.setParameters(popupKeys.length, finalNumColumns, effectiveKeyWidth,
+                     rowHeight, key.getX() + key.getWidth() / 2, keyboard.mId.getWidth(),
+-                    key.isPopupKeysFixedColumn(), key.isPopupKeysFixedOrder(), dividerWidth);
++                    iosPill || key.isPopupKeysFixedColumn(), key.isPopupKeysFixedOrder(),
++                    dividerWidth);
+         }
+ 
+         private static int getMaxKeyWidth(final Key parentKey, final int minKeyWidth,
+diff --git a/app/src/main/java/helium314/keyboard/keyboard/PopupKeysKeyboardView.java b/app/src/main/java/helium314/keyboard/keyboard/PopupKeysKeyboardView.java
+index f271b6b..bb32686 100644
+--- a/app/src/main/java/helium314/keyboard/keyboard/PopupKeysKeyboardView.java
++++ b/app/src/main/java/helium314/keyboard/keyboard/PopupKeysKeyboardView.java
+@@ -45,6 +45,13 @@ public class PopupKeysKeyboardView extends KeyboardView implements PopupKeysPane
+     private int mOriginX;
+     private int mOriginY;
+     private Key mCurrentKey;
++    /** iOS single-row glass pill mode for the currently attached keyboard. */
++    private boolean mIosPill;
++    private final Drawable mDefaultBackground;
++    private final int mBasePaddingLeft;
++    private final int mBasePaddingTop;
++    private final int mBasePaddingRight;
++    private final int mBasePaddingBottom;
+ 
+     private int mActivePointerId;
+ 
+@@ -61,6 +68,14 @@ public class PopupKeysKeyboardView extends KeyboardView implements PopupKeysPane
+                 R.styleable.PopupKeysKeyboardView, defStyle, R.style.PopupKeysKeyboardView);
+         mDivider = popupKeysKeyboardViewAttr.getDrawable(R.styleable.PopupKeysKeyboardView_divider);
+         popupKeysKeyboardViewAttr.recycle();
++        // Remember the styled background/padding: pill mode replaces both, and
++        // Colors.setBackground only tints the existing drawable, so the
++        // original must be restored when leaving pill mode.
++        mDefaultBackground = getBackground();
++        mBasePaddingLeft = getPaddingLeft();
++        mBasePaddingTop = getPaddingTop();
++        mBasePaddingRight = getPaddingRight();
++        mBasePaddingBottom = getPaddingBottom();
+         mKeyDetector = new PopupKeysDetector(getResources().getDimension(
+                 R.dimen.config_popup_keys_keyboard_slide_allowance));
+     }
+@@ -77,9 +92,32 @@ public class PopupKeysKeyboardView extends KeyboardView implements PopupKeysPane
+         }
+     }
+ 
++    @Override
++    protected void onDrawKeyBackground(@NonNull final Key key, @NonNull final Canvas canvas,
++            @NonNull final Drawable background) {
++        if (!mIosPill) {
++            super.onDrawKeyBackground(key, canvas, background);
++            return;
++        }
++        // Pill: no per-key background, the glass pill shows through; only the
++        // selected key gets a highlight capsule.
++        if (key == mCurrentKey && !key.isSpacer()) {
++            SMBoardGlassHelper.drawPopupPillSelected(canvas, key.getDrawWidth(), key.getHeight(),
++                    getResources().getDisplayMetrics().density);
++        }
++    }
++
+     @Override
+     protected void onDrawKeyTopVisuals(@NonNull final Key key, @NonNull final Canvas canvas,
+             @NonNull final Paint paint, @NonNull final KeyDrawParams params) {
++        if (mIosPill && key == mCurrentKey && !key.isSpacer()) {
++            // Selected glyph drawn larger, iOS-style.
++            canvas.save();
++            canvas.scale(1.28f, 1.28f, key.getDrawWidth() / 2f, key.getHeight() / 2f);
++            super.onDrawKeyTopVisuals(key, canvas, paint, params);
++            canvas.restore();
++            return;
++        }
+         if (!key.isSpacer() || !(key instanceof PopupKeysKeyboard.PopupKeyDivider)
+                 || mDivider == null) {
+             super.onDrawKeyTopVisuals(key, canvas, paint, params);
+@@ -94,9 +132,35 @@ public class PopupKeysKeyboardView extends KeyboardView implements PopupKeysPane
+         drawIcon(canvas, mDivider, iconX, iconY, iconWidth, iconHeight);
+     }
+ 
++    @Override
++    public void invalidateKey(final Key key) {
++        // Pill highlight/scale can extend past the key rect; redraw the whole
++        // (small) panel so the previous selection is cleared cleanly.
++        if (mIosPill) {
++            invalidateAllKeys();
++        } else {
++            super.invalidateKey(key);
++        }
++    }
++
+     @Override
+     public void setKeyboard(@NonNull final Keyboard keyboard) {
++        mIosPill = keyboard instanceof PopupKeysKeyboard
++                && ((PopupKeysKeyboard) keyboard).mIsIosPill;
++        final float density = getResources().getDisplayMetrics().density;
++        if (mIosPill) {
++            setPadding((int) (6 * density), (int) (4 * density),
++                    (int) (6 * density), (int) (4 * density));
++        } else {
++            setPadding(mBasePaddingLeft, mBasePaddingTop, mBasePaddingRight, mBasePaddingBottom);
++            setBackground(mDefaultBackground);
++            setElevation(0f);
++        }
+         super.setKeyboard(keyboard);
++        if (mIosPill) {
++            // after super, which would otherwise tint the pill drawable
++            SMBoardGlassHelper.applyPopupPillBackground(this);
++        }
+         mKeyDetector.setKeyboard(
+                 keyboard, -getPaddingLeft(), -getPaddingTop() + getVerticalCorrection());
+         if (AccessibilityUtils.Companion.getInstance().isAccessibilityEnabled()) {
+diff --git a/app/src/main/java/helium314/keyboard/keyboard/SMBoardGlassHelper.kt b/app/src/main/java/helium314/keyboard/keyboard/SMBoardGlassHelper.kt
+index c6bd16f..7b47e2f 100644
+--- a/app/src/main/java/helium314/keyboard/keyboard/SMBoardGlassHelper.kt
++++ b/app/src/main/java/helium314/keyboard/keyboard/SMBoardGlassHelper.kt
+@@ -533,6 +533,59 @@ object SMBoardGlassHelper {
+         return true
+     }
+ 
++    /** iOS long-press popup: single-row glass pill, only for iOS-family themes. */
++    @JvmStatic
++    fun isIosPopupPillEnabled(ctx: Context): Boolean {
++        syncPrefs(ctx)
++        return isIosFamilyTheme(cachedTheme)
++    }
++
++    private fun popupPillFillColor(): Int = when (cachedTheme) {
++        KeyboardTheme.THEME_XMAS_CRIMSON_DARK -> 0xF28E2130.toInt()
++        KeyboardTheme.THEME_XMAS_SNOW_LIGHT -> 0xF2F0F7FF.toInt()
++        KeyboardTheme.THEME_LIQUID_CLEAR_DARK -> 0xF0252832.toInt()
++        else -> if (isDarkThemeName(cachedTheme)) 0xF23B3E47.toInt() else 0xF2FFFFFF.toInt()
++    }
++
++    /** Glass pill background for the long-press popup panel. */
++    @JvmStatic
++    fun applyPopupPillBackground(view: View) {
++        syncPrefs(view.context)
++        val d = view.resources.displayMetrics.density
++        val dark = isDarkThemeName(cachedTheme)
++        view.background = GradientDrawable().apply {
++            shape = GradientDrawable.RECTANGLE
++            cornerRadius = 999f * d // fully rounded ends, iOS pill
++            setColor(popupPillFillColor())
++            setStroke(
++                (1f * d).roundToInt().coerceAtLeast(1),
++                if (dark) 0x62FFFFFF.toInt() else 0xD9FFFFFF.toInt()
++            )
++        }
++        view.elevation = 8f * d
++    }
++
++    /** Highlight capsule behind the currently selected popup key. */
++    @JvmStatic
++    fun drawPopupPillSelected(canvas: Canvas, keyWidth: Int, keyHeight: Int, density: Float) {
++        // cachedTheme is synced in onDrawKeyboard before keys are drawn
++        val dark = isDarkThemeName(cachedTheme)
++        val insetX = 3f * density
++        val insetY = 4f * density
++        val rect = RectF(insetX, insetY, keyWidth - insetX, keyHeight - insetY)
++        if (rect.width() <= 2f || rect.height() <= 2f) return
++        val r = rect.height() / 2f
++        fillPaint.color = when {
++            cachedTheme == KeyboardTheme.THEME_XMAS_CRIMSON_DARK -> 0xFFB03A4B.toInt()
++            dark -> 0xFF55585F.toInt()
++            else -> 0xFFD9E4F5.toInt()
++        }
++        canvas.drawRoundRect(rect, r, r, fillPaint)
++        strokePaint.strokeWidth = 0.9f * density
++        strokePaint.color = if (dark) 0x8CFFFFFF.toInt() else 0xFFFFFFFF.toInt()
++        canvas.drawRoundRect(rect, r, r, strokePaint)
++    }
++
+     /** Reset balloon padding/min-size when falling back to the legacy preview. */
+     @JvmStatic
+     fun clearBalloonPreview(view: KeyPreviewView) {
+diff --git a/app/src/main/java/helium314/keyboard/keyboard/SMBoardMotionHelper.kt b/app/src/main/java/helium314/keyboard/keyboard/SMBoardMotionHelper.kt
+index 35e11c8..cfca688 100644
+--- a/app/src/main/java/helium314/keyboard/keyboard/SMBoardMotionHelper.kt
++++ b/app/src/main/java/helium314/keyboard/keyboard/SMBoardMotionHelper.kt
+@@ -40,6 +40,7 @@ object SMBoardMotionHelper {
+     private val tmp = FloatArray(5) // tx, ty, sx, sy, rot
+     private val decel = DecelerateInterpolator(1.6f)
+     private val overshoot = OvershootInterpolator(1.25f)
++    private val springOvershoot = OvershootInterpolator(1.1f)
+     private val savedTransitions = WeakHashMap<ViewGroup, LayoutTransition>()
+     private val attachedRoots = WeakHashMap<View, Boolean>()
+ 
+@@ -279,6 +280,53 @@ object SMBoardMotionHelper {
+ 
+     private fun kbGroup(kb: Keyboard): Int = kb.hashCode()
+ 
++    private fun isIosFamily(ctx: Context): Boolean {
++        SMBoardGlassHelper.syncPrefs(ctx)
++        return SMBoardGlassHelper.isIosFamilyTheme(SMBoardGlassHelper.getCachedTheme())
++    }
++
++    /**
++     * Spring keyboard-show: slide up a short distance with a slight overshoot.
++     * Called from the existing onWindowShown hook; the system still owns the
++     * window show/hide itself, so hiding only resets the transform (below)
++     * instead of delaying the hide. iOS-family themes + panel-anim pref only.
++     */
++    @JvmStatic
++    fun onKeyboardWindowShown(root: View?) {
++        if (root == null) return
++        root.animate().cancel()
++        root.alpha = 1f
++        root.translationY = 0f
++        syncPrefs(root.context)
++        if (!cachedPanelAnim || !isIosFamily(root.context)) return
++        val d = root.resources.displayMetrics.density
++        val travel = if (root.height > 0) minOf(48f * d, root.height * 0.08f) else 32f * d
++        if (travel <= 0f) return
++        root.alpha = 0.6f
++        root.translationY = travel
++        root.animate()
++            .alpha(1f)
++            .translationY(0f)
++            .setDuration(320L)
++            .setInterpolator(springOvershoot)
++            .withEndAction {
++                root.alpha = 1f
++                root.translationY = 0f
++            }
++            .start()
++    }
++
++    /** Hide hook: cancel any spring and restore identity so the next show is clean. */
++    @JvmStatic
++    fun onKeyboardWindowHidden(root: View?) {
++        if (root == null) return
++        root.animate().cancel()
++        root.alpha = 1f
++        root.translationY = 0f
++        root.scaleX = 1f
++        root.scaleY = 1f
++    }
++
+     @JvmStatic
+     fun onKeyboardSwitched(view: View, oldKb: Keyboard?, newKb: Keyboard?) {
+         if (view !is MainKeyboardView || oldKb == null || newKb == null || !view.isShown) return
+@@ -297,8 +345,8 @@ object SMBoardMotionHelper {
+             .alpha(1f)
+             .scaleX(1f)
+             .scaleY(1f)
+-            .setDuration(140L)
+-            .setInterpolator(decel)
++            .setDuration(if (isIosFamily(view.context)) 190L else 140L)
++            .setInterpolator(if (isIosFamily(view.context)) springOvershoot else decel)
+             .start()
+     }
+ 
+diff --git a/app/src/main/java/helium314/keyboard/keyboard/SMBoardUiHelper.kt b/app/src/main/java/helium314/keyboard/keyboard/SMBoardUiHelper.kt
+index 0d725c8..d0d58fe 100644
+--- a/app/src/main/java/helium314/keyboard/keyboard/SMBoardUiHelper.kt
++++ b/app/src/main/java/helium314/keyboard/keyboard/SMBoardUiHelper.kt
+@@ -280,6 +280,59 @@ object SMBoardUiHelper {
+         }.start()
+     }
+ 
++    /**
++     * iOS emoji category bar: floating glass pill at the panel bottom
++     * (recents first, search last; tabs are built by EmojiPalettesView).
++     * Fill/stroke mirror the suggestion-strip pill so both read as one
++     * material; non-iOS themes get the same pill shape in theme colors.
++     */
++    fun applyEmojiCategoryBar(ctx: Context, bar: View) {
++        val d = ctx.resources.displayMetrics.density
++        val colors = Settings.getValues().mColors
++        val bg = colors.get(ColorType.MAIN_BACKGROUND)
++        val isDark = ColorUtils.calculateLuminance(bg or -0x1000000) < 0.45
++        val fill = if (isDark)
++            ColorUtils.setAlphaComponent(colors.get(ColorType.KEY_BACKGROUND) or -0x1000000, 170)
++        else
++            ColorUtils.setAlphaComponent(Color.WHITE, 170)
++        bar.background = GradientDrawable().apply {
++            shape = GradientDrawable.RECTANGLE
++            cornerRadius = 999f
++            setColor(fill)
++            setStroke(
++                (0.5f * d).toInt().coerceAtLeast(1),
++                if (isDark) 0x40FFFFFF else 0x1F000000
++            )
++        }
++        bar.clipToOutline = false
++    }
++
++    /** Selected category gets an iOS-style gray capsule; others dim. */
++    fun styleEmojiCategoryTab(tab: ImageView, selected: Boolean) {
++        val d = tab.resources.displayMetrics.density
++        if (selected) {
++            val keyText = Settings.getValues().mColors.get(ColorType.KEY_TEXT)
++            val capsule = GradientDrawable().apply {
++                shape = GradientDrawable.RECTANGLE
++                cornerRadius = 999f
++                setColor(ColorUtils.setAlphaComponent(keyText or -0x1000000, 36))
++            }
++            val vInset = (3 * d).toInt()
++            val hInset = (1 * d).toInt()
++            tab.background = LayerDrawable(arrayOf(capsule)).apply {
++                setLayerInset(0, hInset, vInset, hInset, vInset)
++            }
++            tab.alpha = 1f
++        } else {
++            tab.background = null
++            tab.alpha = 0.55f
++        }
++        val tv = TypedValue()
++        if (tab.context.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true)) {
++            tab.foreground = androidx.core.content.ContextCompat.getDrawable(tab.context, tv.resourceId)
++        }
++    }
++
+     /**
+      * iOS-family emoji/clipboard panel: translucent glass sheet with 26dp top
+      * corners and a subtle top stroke, matching the keyboard frame. The category
+diff --git a/app/src/main/java/helium314/keyboard/keyboard/emoji/EmojiPalettesView.java b/app/src/main/java/helium314/keyboard/keyboard/emoji/EmojiPalettesView.java
+index 50b3999..556e143 100644
+--- a/app/src/main/java/helium314/keyboard/keyboard/emoji/EmojiPalettesView.java
++++ b/app/src/main/java/helium314/keyboard/keyboard/emoji/EmojiPalettesView.java
+@@ -36,6 +36,7 @@ import helium314.keyboard.keyboard.KeyboardSwitcher;
+ import helium314.keyboard.keyboard.KeyboardView;
+ import helium314.keyboard.keyboard.MainKeyboardView;
+ import helium314.keyboard.keyboard.PointerTracker;
++import helium314.keyboard.keyboard.SMBoardUiHelper;
+ import helium314.keyboard.keyboard.internal.KeyDrawParams;
+ import helium314.keyboard.keyboard.internal.KeyVisualAttributes;
+ import helium314.keyboard.keyboard.internal.keyboard_parser.EmojiParserKt;
+@@ -47,6 +48,7 @@ import helium314.keyboard.latin.RichInputMethodSubtype;
+ import helium314.keyboard.latin.SingleDictionaryFacilitator;
+ import helium314.keyboard.latin.common.ColorType;
+ import helium314.keyboard.latin.common.Colors;
++import helium314.keyboard.latin.dictionary.DictionaryInfoUtils;
+ import helium314.keyboard.latin.settings.Settings;
+ import helium314.keyboard.latin.settings.SettingsValues;
+ import helium314.keyboard.latin.utils.ResourceUtils;
+@@ -192,7 +194,8 @@ public final class EmojiPalettesView extends LinearLayout
+     private boolean initialized = false;
+     private final Colors mColors;
+     private final EmojiLayoutParams mEmojiLayoutParams;
+-    private LinearLayout mTabStrip;
++    private LinearLayout mCategoryBar;
++    private static final String SEARCH_TAB_TAG = "emoji_search_tab";
+     private EmojiCategoryPageIndicatorView mEmojiCategoryPageIndicatorView;
+     private KeyboardActionListener mKeyboardActionListener = KeyboardActionListener.EMPTY_LISTENER;
+     private final EmojiCategory mEmojiCategory;
+@@ -226,7 +229,10 @@ public final class EmojiPalettesView extends LinearLayout
+         // The main keyboard expands to the entire this {@link KeyboardView}.
+         final int width = ResourceUtils.getKeyboardWidth(getContext(), Settings.getValues())
+                 + getPaddingLeft() + getPaddingRight();
++        // + strip height: the top strip is hidden in emoji mode and its height
++        // is reused by the bottom category bar, so total height does not jump
+         final int height = ResourceUtils.getSecondaryKeyboardHeight(res, Settings.getValues())
++                + res.getDimensionPixelSize(R.dimen.config_suggestions_strip_height)
+                 + getPaddingTop() + getPaddingBottom();
+         mEmojiCategoryPageIndicatorView.mWidth = width;
+         setMeasuredDimension(width, height);
+@@ -234,9 +240,10 @@ public final class EmojiPalettesView extends LinearLayout
+ 
+     private void addTab(LinearLayout host, EmojiCategory.Category category) {
+         final ImageView iconView = new ImageView(getContext());
+-        mColors.setBackground(iconView, ColorType.STRIP_BACKGROUND);
+         mColors.setColor(iconView, ColorType.EMOJI_CATEGORY);
+-        iconView.setScaleType(ImageView.ScaleType.CENTER);
++        iconView.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
++        int pad = (int) (6 * getResources().getDisplayMetrics().density);
++        iconView.setPadding(pad, pad, pad, pad);
+         iconView.setImageResource(mEmojiCategory.getCategoryTabIcon(category));
+         iconView.setContentDescription(mEmojiCategory.getAccessibilityDescription(category));
+         iconView.setTag(category);
+@@ -253,16 +260,50 @@ public final class EmojiPalettesView extends LinearLayout
+         }
+     }
+ 
++    // Same availability rule as the bottom-row search key (KeyboardLayoutSet.buildEmojiClipBottomRow):
++    // only offer search when an emoji dictionary exists for a current locale.
++    private boolean isEmojiSearchAvailable() {
++        var sv = Settings.getValues();
++        var dictLocales = DictionaryInfoUtils.getLocalesWithEmojiDicts(getContext());
++        return dictLocales.contains(sv.mLocale)
++                || sv.mSecondaryLocales.stream().anyMatch(dictLocales::contains);
++    }
++
++    private void addSearchTab(LinearLayout host) {
++        final ImageView iconView = new ImageView(getContext());
++        mColors.setColor(iconView, ColorType.EMOJI_CATEGORY);
++        iconView.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
++        int pad = (int) (7 * getResources().getDisplayMetrics().density);
++        iconView.setPadding(pad, pad, pad, pad);
++        iconView.setImageResource(R.drawable.sym_keyboard_search_rounded);
++        iconView.setContentDescription(getResources().getString(R.string.emoji_search_title));
++        iconView.setTag(SEARCH_TAB_TAG);
++        iconView.setAlpha(0.85f);
++        host.addView(iconView);
++        iconView.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
++        iconView.setOnClickListener(this);
++    }
++
+     @SuppressLint("ClickableViewAccessibility")
+-    public void initialize() { // needs to be delayed for access to EmojiTabStrip, which is not a child of this view
++    public void initialize() {
+         if (initialized) return;
+         mEmojiCategory.initialize();
+-        mTabStrip = (LinearLayout) KeyboardSwitcher.getInstance().getEmojiTabStrip();
+-        if (Settings.getValues().isSecondaryStripVisible()) {
+-            for (EmojiCategory.CategoryProperties properties : mEmojiCategory.getShownCategories()) {
+-                addTab(mTabStrip, properties.getCategory());
+-            }
++        // iOS-style bottom category bar inside the panel (recents first,
++        // search last), always shown even if the toolbar strip is hidden
++        mCategoryBar = findViewById(R.id.emoji_category_bar);
++        // bar + its 4dp bottom margin must equal the reclaimed strip height
++        // (36dp landscape / 40dp portrait / 44dp tablet)
++        var barLp = mCategoryBar.getLayoutParams();
++        barLp.height = getResources().getDimensionPixelSize(R.dimen.config_suggestions_strip_height)
++                - (int) (4 * getResources().getDisplayMetrics().density);
++        mCategoryBar.setLayoutParams(barLp);
++        for (EmojiCategory.CategoryProperties properties : mEmojiCategory.getShownCategories()) {
++            addTab(mCategoryBar, properties.getCategory());
+         }
++        if (isEmojiSearchAvailable()) {
++            addSearchTab(mCategoryBar);
++        }
++        SMBoardUiHelper.INSTANCE.applyEmojiCategoryBar(getContext(), mCategoryBar);
+ 
+         mPager = findViewById(R.id.emoji_pager);
+         mPager.setAdapter(new PagerAdapter(mPager));
+@@ -282,6 +323,13 @@ public final class EmojiPalettesView extends LinearLayout
+     @Override
+     public void onClick(View v) {
+         final Object tag = v.getTag();
++        if (SEARCH_TAB_TAG.equals(tag)) {
++            // same dispatch as the bottom-row emoji_search key
++            mKeyboardActionListener.onPressKey(KeyCode.EMOJI_SEARCH, 0, 1, HapticEvent.KEY_PRESS);
++            mKeyboardActionListener.onCodeInput(KeyCode.EMOJI_SEARCH, NOT_A_COORDINATE, NOT_A_COORDINATE, false);
++            mKeyboardActionListener.onReleaseKey(KeyCode.EMOJI_SEARCH, false);
++            return;
++        }
+         if (tag instanceof EmojiCategory.Category category) {
+             AudioAndHapticFeedbackManager.getInstance().performHapticAndAudioFeedback(KeyCode.NOT_SPECIFIED, this, HapticEvent.KEY_PRESS);
+             if (category != mEmojiCategory.getCurrentCategory()) {
+@@ -360,6 +408,10 @@ public final class EmojiPalettesView extends LinearLayout
+                final EditorInfo editorInfo, final KeyboardActionListener keyboardActionListener) {
+         initialize();
+ 
++        if (mCategoryBar != null) {
++            SMBoardUiHelper.INSTANCE.applyEmojiCategoryBar(getContext(), mCategoryBar);
++            refreshCategoryTabs();
++        }
+         setupBottomRowKeyboard(editorInfo, keyboardActionListener);
+         final KeyDrawParams params = new KeyDrawParams();
+         params.updateParams(mEmojiLayoutParams.getBottomRowKeyboardHeight(), keyVisualAttr);
+@@ -449,14 +501,21 @@ public final class EmojiPalettesView extends LinearLayout
+                                 mEmojiCategory.getCurrentCategory()), ! initial && ! isAnimationsDisabled());
+             }
+ 
+-            if (Settings.getValues().isSecondaryStripVisible()) {
+-                View old = mTabStrip.findViewWithTag(oldCategory);
+-                View current = mTabStrip.findViewWithTag(category);
++            refreshCategoryTabs();
++        }
++    }
+ 
+-                if (old instanceof ImageView)
+-                    Settings.getValues().mColors.setColor((ImageView) old, ColorType.EMOJI_CATEGORY);
+-                if (current instanceof ImageView)
+-                    Settings.getValues().mColors.setColor((ImageView) current, ColorType.EMOJI_CATEGORY_SELECTED);
++    private void refreshCategoryTabs() {
++        if (mCategoryBar == null) return;
++        EmojiCategory.Category current = mEmojiCategory.getCurrentCategory();
++        for (int i = 0; i < mCategoryBar.getChildCount(); i++) {
++            View child = mCategoryBar.getChildAt(i);
++            if (!(child instanceof ImageView iconView)) continue;
++            if (child.getTag() instanceof EmojiCategory.Category category) {
++                boolean selected = category == current;
++                Settings.getValues().mColors.setColor(iconView,
++                        selected ? ColorType.EMOJI_CATEGORY_SELECTED : ColorType.EMOJI_CATEGORY);
++                SMBoardUiHelper.INSTANCE.styleEmojiCategoryTab(iconView, selected);
+             }
+         }
+     }
+diff --git a/app/src/main/java/helium314/keyboard/keyboard/internal/keyboard_parser/KeyboardParser.kt b/app/src/main/java/helium314/keyboard/keyboard/internal/keyboard_parser/KeyboardParser.kt
+index 636c5d3..eacd9aa 100644
+--- a/app/src/main/java/helium314/keyboard/keyboard/internal/keyboard_parser/KeyboardParser.kt
++++ b/app/src/main/java/helium314/keyboard/keyboard/internal/keyboard_parser/KeyboardParser.kt
+@@ -14,6 +14,7 @@ import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyLabel
+ import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyType
+ import helium314.keyboard.keyboard.internal.keyboard_parser.floris.SimplePopups
+ import helium314.keyboard.keyboard.internal.keyboard_parser.floris.TextKeyData
++import helium314.keyboard.keyboard.internal.keyboard_parser.floris.toTextKey
+ import helium314.keyboard.latin.common.isEmoji
+ import helium314.keyboard.latin.define.DebugFlags
+ import helium314.keyboard.latin.settings.Defaults
+@@ -126,11 +127,24 @@ class KeyboardParser(private val params: KeyboardParams, private val context: Co
+                 baseKeys.last().removeAll { it.label == KeyLabel.COMMA }
+             }
+         }
++        // iPhone Layout: iOS order on the ?123 page and #+= second page,
++        // replacing the layout-file rows. The functional rows still provide
++        // #+=/?123 (shift, relabeled below), delete, and ABC (symbol_alpha)
++        // + space + action in the bottom row.
++        val isIosSymbols = isIphoneLayout &&
++                (element == KeyboardElement.SYMBOLS || element == KeyboardElement.SYMBOLS_SHIFTED)
++        if (isIosSymbols) {
++            baseKeys.clear()
++            baseKeys.addAll(iosSymbolRows(element))
++        }
+         val numberRow = getNumberRow()
+-        addNumberRowOrPopupKeys(baseKeys, numberRow)
++        // iOS symbols already start with the digit row; don't replace it with
++        // the number row or add a duplicate one above it
++        if (!isIosSymbols)
++            addNumberRowOrPopupKeys(baseKeys, numberRow)
+         if (element.isAlphabet)
+             addSymbolPopupKeys(baseKeys)
+-        if (element.isAlphaOrSymbol && params.mId.numberRowEnabled) {
++        if (!isIosSymbols && element.isAlphaOrSymbol && params.mId.numberRowEnabled) {
+             val newLabelFlags = defaultLabelFlags or
+                     if (Settings.getValues().mShowNumberRowHints) 0 else Key.LABEL_FLAGS_DISABLE_HINT_LABEL
+             baseKeys.add(0, numberRow.mapTo(mutableListOf()) { it.copy(newLabelFlags = newLabelFlags) })
+@@ -139,6 +153,22 @@ class KeyboardParser(private val params: KeyboardParams, private val context: Co
+             params.baseKeys = baseKeys.flatMap { row -> row.map { it.toKeyParams(params) } }
+ 
+         val allFunctionalKeys = LayoutParser.parseLayout(LayoutType.FUNCTIONAL, params, context)
++        if (isIosSymbols) {
++            // the shift key toggles SYMBOLS <-> SYMBOLS_SHIFTED; label it the
++            // iOS way (#+= to reach page 2, ?123 back to page 1) while keeping
++            // its shift code and functional background
++            val toggleLabel = if (element == KeyboardElement.SYMBOLS) "#+=" else "?123"
++            allFunctionalKeys.forEach { row ->
++                for (i in row.indices) {
++                    if (row[i].label == KeyLabel.SHIFT)
++                        row[i] = row[i].copy(
++                            newType = KeyType.FUNCTION,
++                            newCode = KeyCode.SHIFT,
++                            newLabel = toggleLabel,
++                        )
++                }
++            }
++        }
+         adjustBottomFunctionalRowAndBaseKeys(allFunctionalKeys, baseKeys)
+ 
+         if (allFunctionalKeys.none { it.singleOrNull()?.isKeyPlaceholder() == true })
+@@ -306,6 +336,46 @@ class KeyboardParser(private val params: KeyboardParams, private val context: Co
+         return functionalKeysLeft to functionalKeysRight
+     }
+ 
++    /**
++     * iOS symbol pages. Row 3 sits between the functional #+=/?123 and delete
++     * keys; its keys are widened to fill the row. For Myanmar, ။ and ၊ get
++     * direct keys next to . and , (the iPhone bottom row drops comma/period,
++     * so this keeps Myanmar punctuation one tap away), with . and , also on
++     * their long-press popups. Locale popup keys (e.g. - -> – —) still apply
++     * by label, and $$$ is the locale currency key as in the stock layouts.
++     */
++    private fun iosSymbolRows(element: KeyboardElement): MutableList<MutableList<KeyData>> {
++        fun row(vararg labels: String): MutableList<KeyData> =
++            labels.mapTo(mutableListOf()) { it.toTextKey() }
++        val row3: MutableList<KeyData> = if (params.mId.locale.language == "my") {
++            mutableListOf(
++                ".".toTextKey(listOf("…")),
++                ",".toTextKey(),
++                "။".toTextKey(listOf(".", "…")),
++                "၊".toTextKey(listOf(",")),
++                "?".toTextKey(),
++                "!".toTextKey(),
++                "'".toTextKey(),
++            )
++        } else {
++            listOf(".", ",", "?", "!", "'")
++                .mapTo(mutableListOf()) { TextKeyData(label = it, width = 0.14f) }
++        }
++        return if (element == KeyboardElement.SYMBOLS) {
++            mutableListOf(
++                row("1", "2", "3", "4", "5", "6", "7", "8", "9", "0"),
++                row("-", "/", ":", ";", "(", ")", "$$$", "&", "@", "\""),
++                row3,
++            )
++        } else {
++            mutableListOf(
++                row("[", "]", "{", "}", "#", "%", "^", "*", "+", "="),
++                row("_", "\\", "|", "~", "<", ">", "$$$", "€", "£", "•"),
++                row3,
++            )
++        }
++    }
++
+     private fun addNumberRowOrPopupKeys(baseKeys: MutableList<MutableList<KeyData>>, numberRow: MutableList<KeyData>) {
+         if (!params.mId.numberRowEnabled && params.mId.numberRowInSymbols && params.mId.element == KeyboardElement.SYMBOLS) {
+             // replace first symbols row with number row, but use the labels as popupKeys
+diff --git a/app/src/main/java/helium314/keyboard/latin/LatinIME.java b/app/src/main/java/helium314/keyboard/latin/LatinIME.java
+index 0af4210..f11d13d 100644
+--- a/app/src/main/java/helium314/keyboard/latin/LatinIME.java
++++ b/app/src/main/java/helium314/keyboard/latin/LatinIME.java
+@@ -939,6 +939,7 @@ public class LatinIME extends InputMethodService implements
+     public void onWindowHidden() {
+         super.onWindowHidden();
+         Log.i(TAG, "onWindowHidden");
++        mKeyboardSwitcher.onWindowHidden();
+         closeMainKeyboard();
+         clearNavigationBarColor();
+     }
+diff --git a/app/src/main/res/drawable/ic_settings_toolbar.xml b/app/src/main/res/drawable/ic_settings_toolbar.xml
+index 3831fb7..e15f3d1 100644
+--- a/app/src/main/res/drawable/ic_settings_toolbar.xml
++++ b/app/src/main/res/drawable/ic_settings_toolbar.xml
+@@ -1,13 +1,10 @@
+-<!--
+-    icon available in Android Studio
+-    SPDX-License-Identifier: Apache-2.0
+--->
++<?xml version="1.0" encoding="utf-8"?>
++<!-- SM-Board toolbar icon, SF Symbols style: 22dp, 24 viewport, 1.6 thin
++     round-cap stroke, white base so theme tint (imageTintList) applies. -->
+ <vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:height="40dp"
+-    android:width="40dp"
+-    android:viewportWidth="24"
+-    android:viewportHeight="24">
+-    <path
+-        android:fillColor="@color/foreground"
+-        android:pathData="M8.59,16.59L13.17,12 8.59,7.41 10,6l6,6 -6,6 -1.41,-1.41z"/>
++    android:width="24dp" android:height="24dp"
++    android:viewportWidth="24" android:viewportHeight="24">
++    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8"
++        android:strokeLineCap="round" android:strokeLineJoin="round"
++        android:pathData="M9.5,5.5 L16.0,12.0 L9.5,18.5" />
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_sm_tb_clipboard.xml b/app/src/main/res/drawable/ic_sm_tb_clipboard.xml
+index e075621..32554a1 100644
+--- a/app/src/main/res/drawable/ic_sm_tb_clipboard.xml
++++ b/app/src/main/res/drawable/ic_sm_tb_clipboard.xml
+@@ -1,11 +1,10 @@
+ <?xml version="1.0" encoding="utf-8"?>
++<!-- SM-Board toolbar icon, SF Symbols style: 22dp, 24 viewport, 1.6 thin
++     round-cap stroke, white base so theme tint (imageTintList) applies. -->
+ <vector xmlns:android="http://schemas.android.com/apk/res/android"
+     android:width="22dp" android:height="22dp"
+     android:viewportWidth="24" android:viewportHeight="24">
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.75" android:strokeLineCap="round" android:strokeLineJoin="round"
+-        android:pathData="M9.0,5.2 L7.2,5.2 C6.1,5.2 5.2,6.1 5.2,7.2 L5.2,18.2 C5.2,19.3 6.1,20.2 7.2,20.2 L16.8,20.2 C17.9,20.2 18.8,19.3 18.8,18.2 L18.8,7.2 C18.8,6.1 17.9,5.2 16.8,5.2 L15.0,5.2" />
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.75" android:strokeLineCap="round" android:strokeLineJoin="round"
+-        android:pathData="M9.8,3.6 L14.2,3.6 C14.9,3.6 15.4,4.1 15.4,4.8 L15.4,6.0 C15.4,6.7 14.9,7.2 14.2,7.2 L9.8,7.2 C9.1,7.2 8.6,6.7 8.6,6.0 L8.6,4.8 C8.6,4.1 9.1,3.6 9.8,3.6 Z" />
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.65" android:strokeLineCap="round"
+-        android:pathData="M8.8,11.6 L15.2,11.6 M8.8,15.4 L13.4,15.4" />
++    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M9.2,5.4 L7.4,5.4 C6.3,5.4 5.4,6.3 5.4,7.4 L5.4,18.4 C5.4,19.5 6.3,20.4 7.4,20.4 L16.6,20.4 C17.7,20.4 18.6,19.5 18.6,18.4 L18.6,7.4 C18.6,6.3 17.7,5.4 16.6,5.4 L14.8,5.4" />
++    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M9.9,3.7 L14.1,3.7 C14.8,3.7 15.3,4.2 15.3,4.9 L15.3,6.0 C15.3,6.7 14.8,7.2 14.1,7.2 L9.9,7.2 C9.2,7.2 8.7,6.7 8.7,6.0 L8.7,4.9 C8.7,4.2 9.2,3.7 9.9,3.7 Z" />
++    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.5" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M8.9,11.8 L15.1,11.8 M8.9,15.6 L13.2,15.6" />
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_sm_tb_copy.xml b/app/src/main/res/drawable/ic_sm_tb_copy.xml
+index 3854278..20ca7c5 100644
+--- a/app/src/main/res/drawable/ic_sm_tb_copy.xml
++++ b/app/src/main/res/drawable/ic_sm_tb_copy.xml
+@@ -1,7 +1,7 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:width="23dp" android:height="23dp"
++    android:width="22dp" android:height="22dp"
+     android:viewportWidth="24" android:viewportHeight="24">
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M10.5,8.5 L18.0,8.5 A2,2 0 0,1 20,10.5 L20,18.0 A2,2 0 0,1 18.0,20 L10.5,20 A2,2 0 0,1 8.5,18.0 L8.5,10.5 A2,2 0 0,1 10.5,8.5 Z" />
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M5.5,15.5 L5.0,15.5 A1.8,1.8 0 0,1 3.2,13.7 L3.2,5.5 A2,2 0 0,1 5.2,3.5 L13.4,3.5 A1.8,1.8 0 0,1 15.2,5.3 L15.2,5.8" />
++    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M10.5,8.5 L18.0,8.5 A2,2 0 0,1 20,10.5 L20,18.0 A2,2 0 0,1 18.0,20 L10.5,20 A2,2 0 0,1 8.5,18.0 L8.5,10.5 A2,2 0 0,1 10.5,8.5 Z" />
++    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M5.5,15.5 L5.0,15.5 A1.8,1.8 0 0,1 3.2,13.7 L3.2,5.5 A2,2 0 0,1 5.2,3.5 L13.4,3.5 A1.8,1.8 0 0,1 15.2,5.3 L15.2,5.8" />
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_sm_tb_cut.xml b/app/src/main/res/drawable/ic_sm_tb_cut.xml
+index a863814..980bfbf 100644
+--- a/app/src/main/res/drawable/ic_sm_tb_cut.xml
++++ b/app/src/main/res/drawable/ic_sm_tb_cut.xml
+@@ -1,8 +1,8 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:width="23dp" android:height="23dp"
++    android:width="22dp" android:height="22dp"
+     android:viewportWidth="24" android:viewportHeight="24">
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M6.5,7 m-2.6,0 a2.6,2.6 0 1,1 5.2,0 a2.6,2.6 0 1,1 -5.2,0" />
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M6.5,17 m-2.6,0 a2.6,2.6 0 1,1 5.2,0 a2.6,2.6 0 1,1 -5.2,0" />
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M8.8,8.8 L19.5,18.5 M14.2,10.2 L19.5,5.5 M8.8,15.2 L11.8,12.5" />
++    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M6.5,7 m-2.6,0 a2.6,2.6 0 1,1 5.2,0 a2.6,2.6 0 1,1 -5.2,0" />
++    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M6.5,17 m-2.6,0 a2.6,2.6 0 1,1 5.2,0 a2.6,2.6 0 1,1 -5.2,0" />
++    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M8.8,8.8 L19.5,18.5 M14.2,10.2 L19.5,5.5 M8.8,15.2 L11.8,12.5" />
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_sm_tb_done.xml b/app/src/main/res/drawable/ic_sm_tb_done.xml
+index 4c92c36..ce746c7 100644
+--- a/app/src/main/res/drawable/ic_sm_tb_done.xml
++++ b/app/src/main/res/drawable/ic_sm_tb_done.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:width="23dp" android:height="23dp"
++    android:width="22dp" android:height="22dp"
+     android:viewportWidth="24" android:viewportHeight="24">
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2.2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M5,12.5 L9.8,17.3 L19,7.2" />
++    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M5,12.5 L9.8,17.3 L19,7.2" />
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_sm_tb_dpad.xml b/app/src/main/res/drawable/ic_sm_tb_dpad.xml
+index b33cf8d..9deaf1f 100644
+--- a/app/src/main/res/drawable/ic_sm_tb_dpad.xml
++++ b/app/src/main/res/drawable/ic_sm_tb_dpad.xml
+@@ -1,7 +1,7 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:width="23dp" android:height="23dp"
++    android:width="22dp" android:height="22dp"
+     android:viewportWidth="24" android:viewportHeight="24">
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M9.5,7.2 L12,4.6 L14.5,7.2 M9.5,16.8 L12,19.4 L14.5,16.8 M7.2,9.5 L4.6,12 L7.2,14.5 M16.8,9.5 L19.4,12 L16.8,14.5" />
++    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M9.5,7.2 L12,4.6 L14.5,7.2 M9.5,16.8 L12,19.4 L14.5,16.8 M7.2,9.5 L4.6,12 L7.2,14.5 M16.8,9.5 L19.4,12 L16.8,14.5" />
+     <path android:fillColor="#FFFFFFFF" android:pathData="M12,12 m-1.15,0 a1.15,1.15 0 1,1 2.3,0 a1.15,1.15 0 1,1 -2.3,0" />
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_sm_tb_emoji.xml b/app/src/main/res/drawable/ic_sm_tb_emoji.xml
+index 7a11515..2ea211c 100644
+--- a/app/src/main/res/drawable/ic_sm_tb_emoji.xml
++++ b/app/src/main/res/drawable/ic_sm_tb_emoji.xml
+@@ -1,11 +1,10 @@
+ <?xml version="1.0" encoding="utf-8"?>
++<!-- SM-Board toolbar icon, SF Symbols style: 22dp, 24 viewport, 1.6 thin
++     round-cap stroke, white base so theme tint (imageTintList) applies. -->
+ <vector xmlns:android="http://schemas.android.com/apk/res/android"
+     android:width="22dp" android:height="22dp"
+     android:viewportWidth="24" android:viewportHeight="24">
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.75" android:strokeLineCap="round" android:strokeLineJoin="round"
+-        android:pathData="M12,3.5 A8.5,8.5 0 1,0 12,20.5 A8.5,8.5 0 1,0 12,3.5 Z" />
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2.0" android:strokeLineCap="round"
+-        android:pathData="M9.1,10.0 L9.1,10.3 M14.9,10.0 L14.9,10.3" />
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.75" android:strokeLineCap="round" android:strokeLineJoin="round"
+-        android:pathData="M8.6,14.1 C9.5,15.6 10.7,16.2 12.0,16.2 C13.3,16.2 14.5,15.6 15.4,14.1" />
++    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M12.0,3.7 A8.3,8.3 0 1,0 12.0,20.3 A8.3,8.3 0 1,0 12.0,3.7 Z" />
++    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="2.0" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M9.1,10.1 L9.1,10.35 M14.9,10.1 L14.9,10.35" />
++    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M8.7,14.2 C9.6,15.6 10.7,16.2 12.0,16.2 C13.3,16.2 14.4,15.6 15.3,14.2" />
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_sm_tb_floating.xml b/app/src/main/res/drawable/ic_sm_tb_floating.xml
+index c0023e4..e926c1d 100644
+--- a/app/src/main/res/drawable/ic_sm_tb_floating.xml
++++ b/app/src/main/res/drawable/ic_sm_tb_floating.xml
+@@ -1,7 +1,7 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:width="23dp" android:height="23dp"
++    android:width="22dp" android:height="22dp"
+     android:viewportWidth="24" android:viewportHeight="24">
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M5.5,5.0 L18.5,5.0 A2,2 0 0,1 20.5,7.0 L20.5,13.2 A2,2 0 0,1 18.5,15.2 L5.5,15.2 A2,2 0 0,1 3.5,13.2 L3.5,7.0 A2,2 0 0,1 5.5,5.0 Z" />
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M7,9 L9,9 M11,9 L13,9 M15,9 L17,9 M8.5,12.2 L15.5,12.2 M6.5,19.2 L17.5,19.2" />
++    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M5.5,5.0 L18.5,5.0 A2,2 0 0,1 20.5,7.0 L20.5,13.2 A2,2 0 0,1 18.5,15.2 L5.5,15.2 A2,2 0 0,1 3.5,13.2 L3.5,7.0 A2,2 0 0,1 5.5,5.0 Z" />
++    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M7,9 L9,9 M11,9 L13,9 M15,9 L17,9 M8.5,12.2 L15.5,12.2 M6.5,19.2 L17.5,19.2" />
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_sm_tb_incognito.xml b/app/src/main/res/drawable/ic_sm_tb_incognito.xml
+index 6bb12c2..e604ac7 100644
+--- a/app/src/main/res/drawable/ic_sm_tb_incognito.xml
++++ b/app/src/main/res/drawable/ic_sm_tb_incognito.xml
+@@ -1,9 +1,9 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:width="23dp" android:height="23dp"
++    android:width="22dp" android:height="22dp"
+     android:viewportWidth="24" android:viewportHeight="24">
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M3.5,10.5 L20.5,10.5 M6.5,10.5 L8.2,5.3 A1.3,1.3 0 0,1 9.4,4.4 L14.6,4.4 A1.3,1.3 0 0,1 15.8,5.3 L17.5,10.5" />
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M7.5,16.2 m-2.6,0 a2.6,2.6 0 1,1 5.2,0 a2.6,2.6 0 1,1 -5.2,0" />
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M16.5,16.2 m-2.6,0 a2.6,2.6 0 1,1 5.2,0 a2.6,2.6 0 1,1 -5.2,0" />
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M10.1,16.2 L13.9,16.2" />
++    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M3.5,10.5 L20.5,10.5 M6.5,10.5 L8.2,5.3 A1.3,1.3 0 0,1 9.4,4.4 L14.6,4.4 A1.3,1.3 0 0,1 15.8,5.3 L17.5,10.5" />
++    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M7.5,16.2 m-2.6,0 a2.6,2.6 0 1,1 5.2,0 a2.6,2.6 0 1,1 -5.2,0" />
++    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M16.5,16.2 m-2.6,0 a2.6,2.6 0 1,1 5.2,0 a2.6,2.6 0 1,1 -5.2,0" />
++    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M10.1,16.2 L13.9,16.2" />
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_sm_tb_myanglish.xml b/app/src/main/res/drawable/ic_sm_tb_myanglish.xml
+index 743c214..b3f3351 100644
+--- a/app/src/main/res/drawable/ic_sm_tb_myanglish.xml
++++ b/app/src/main/res/drawable/ic_sm_tb_myanglish.xml
+@@ -1,27 +1,27 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:width="24dp"
+-    android:height="24dp"
++    android:width="22dp"
++    android:height="22dp"
+     android:viewportWidth="24"
+     android:viewportHeight="24">
+     <path
+         android:fillColor="#00000000"
+         android:strokeColor="#FFFFFFFF"
+-        android:strokeWidth="1.75"
++        android:strokeWidth="1.6"
+         android:strokeLineCap="round"
+         android:strokeLineJoin="round"
+         android:pathData="M3.5,14.5V6.5L7,11.2L10.5,6.5V14.5" />
+     <path
+         android:fillColor="#00000000"
+         android:strokeColor="#FFFFFFFF"
+-        android:strokeWidth="1.7"
++        android:strokeWidth="1.6"
+         android:strokeLineCap="round"
+         android:strokeLineJoin="round"
+         android:pathData="M13.5,11.8H19.5M17.2,9.5L19.6,11.8L17.2,14.1" />
+     <path
+         android:fillColor="#00000000"
+         android:strokeColor="#FFFFFFFF"
+-        android:strokeWidth="1.75"
++        android:strokeWidth="1.6"
+         android:strokeLineCap="round"
+         android:strokeLineJoin="round"
+         android:pathData="M5.5,19.2C5.5,17.2 7.2,16.5 9.2,16.5C11.2,16.5 12.6,17.4 12.6,19C12.6,20.2 11.7,20.9 10.6,20.9C9.4,20.9 8.7,20.1 8.7,19.2C8.7,17.9 10.1,16.9 12.6,16.9H18.5C19.6,16.9 20.5,17.7 20.5,18.8C20.5,20 19.6,20.9 18.3,20.9H14.5" />
+diff --git a/app/src/main/res/drawable/ic_sm_tb_numpad.xml b/app/src/main/res/drawable/ic_sm_tb_numpad.xml
+index e0a5ad1..c45233d 100644
+--- a/app/src/main/res/drawable/ic_sm_tb_numpad.xml
++++ b/app/src/main/res/drawable/ic_sm_tb_numpad.xml
+@@ -2,8 +2,8 @@
+ <vector xmlns:android="http://schemas.android.com/apk/res/android"
+     android:width="22dp" android:height="22dp"
+     android:viewportWidth="24" android:viewportHeight="24">
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.75" android:strokeLineCap="round" android:strokeLineJoin="round"
++    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round"
+         android:pathData="M6.0,4.0 L18.0,4.0 C19.1,4.0 20.0,4.9 20.0,6.0 L20.0,18.0 C20.0,19.1 19.1,20.0 18.0,20.0 L6.0,20.0 C4.9,20.0 4.0,19.1 4.0,18.0 L4.0,6.0 C4.0,4.9 4.9,4.0 6.0,4.0 Z" />
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.75" android:strokeLineCap="round"
++    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round"
+         android:pathData="M8.5,8.2 L8.5,11.0 M7.1,9.6 L9.9,9.6 M14.2,9.6 L16.8,9.6 M7.6,15.5 L9.4,15.5 M14.2,14.4 L16.8,14.4 M14.2,16.6 L16.8,16.6" />
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_sm_tb_one_handed.xml b/app/src/main/res/drawable/ic_sm_tb_one_handed.xml
+index 78b2c66..37e41fe 100644
+--- a/app/src/main/res/drawable/ic_sm_tb_one_handed.xml
++++ b/app/src/main/res/drawable/ic_sm_tb_one_handed.xml
+@@ -1,7 +1,7 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:width="23dp" android:height="23dp"
++    android:width="22dp" android:height="22dp"
+     android:viewportWidth="24" android:viewportHeight="24">
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M7,3.5 L17,3.5 A2,2 0 0,1 19,5.5 L19,18.5 A2,2 0 0,1 17,20.5 L7,20.5 A2,2 0 0,1 5,18.5 L5,5.5 A2,2 0 0,1 7,3.5 Z" />
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M9.5,13.5 L16.2,13.5 L16.2,17.6 L9.5,17.6 Z" />
++    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M7,3.5 L17,3.5 A2,2 0 0,1 19,5.5 L19,18.5 A2,2 0 0,1 17,20.5 L7,20.5 A2,2 0 0,1 5,18.5 L5,5.5 A2,2 0 0,1 7,3.5 Z" />
++    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M9.5,13.5 L16.2,13.5 L16.2,17.6 L9.5,17.6 Z" />
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_sm_tb_paste.xml b/app/src/main/res/drawable/ic_sm_tb_paste.xml
+index 983fe4a..de36c08 100644
+--- a/app/src/main/res/drawable/ic_sm_tb_paste.xml
++++ b/app/src/main/res/drawable/ic_sm_tb_paste.xml
+@@ -1,8 +1,8 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:width="23dp" android:height="23dp"
++    android:width="22dp" android:height="22dp"
+     android:viewportWidth="24" android:viewportHeight="24">
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M9.2,3.2 L14.8,3.2 A1.2,1.2 0 0,1 16,4.4 L16,5.8 A1.2,1.2 0 0,1 14.8,7.0 L9.2,7.0 A1.2,1.2 0 0,1 8,5.8 L8,4.4 A1.2,1.2 0 0,1 9.2,3.2 Z" />
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M16,5.0 L17.6,5.0 A2,2 0 0,1 19.6,7.0 L19.6,18.6 A2,2 0 0,1 17.6,20.6 L6.4,20.6 A2,2 0 0,1 4.4,18.6 L4.4,7.0 A2,2 0 0,1 6.4,5.0 L8,5.0" />
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M9.2,13.8 L11.2,15.8 L15.0,11.6" />
++    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M9.2,3.2 L14.8,3.2 A1.2,1.2 0 0,1 16,4.4 L16,5.8 A1.2,1.2 0 0,1 14.8,7.0 L9.2,7.0 A1.2,1.2 0 0,1 8,5.8 L8,4.4 A1.2,1.2 0 0,1 9.2,3.2 Z" />
++    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M16,5.0 L17.6,5.0 A2,2 0 0,1 19.6,7.0 L19.6,18.6 A2,2 0 0,1 17.6,20.6 L6.4,20.6 A2,2 0 0,1 4.4,18.6 L4.4,7.0 A2,2 0 0,1 6.4,5.0 L8,5.0" />
++    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M9.2,13.8 L11.2,15.8 L15.0,11.6" />
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_sm_tb_redo.xml b/app/src/main/res/drawable/ic_sm_tb_redo.xml
+index c85eee3..e5f1aae 100644
+--- a/app/src/main/res/drawable/ic_sm_tb_redo.xml
++++ b/app/src/main/res/drawable/ic_sm_tb_redo.xml
+@@ -1,7 +1,7 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:width="23dp" android:height="23dp"
++    android:width="22dp" android:height="22dp"
+     android:viewportWidth="24" android:viewportHeight="24">
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.85" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M15,7 L19.5,11.5 L15,16" />
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.85" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M19,11.5 L9.5,11.5 A4.5,4.5 0 0,0 9.5,20.5 L12.5,20.5" />
++    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M15,7 L19.5,11.5 L15,16" />
++    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M19,11.5 L9.5,11.5 A4.5,4.5 0 0,0 9.5,20.5 L12.5,20.5" />
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_sm_tb_select_all.xml b/app/src/main/res/drawable/ic_sm_tb_select_all.xml
+index d472dd0..b0da87e 100644
+--- a/app/src/main/res/drawable/ic_sm_tb_select_all.xml
++++ b/app/src/main/res/drawable/ic_sm_tb_select_all.xml
+@@ -1,7 +1,7 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:width="23dp" android:height="23dp"
++    android:width="22dp" android:height="22dp"
+     android:viewportWidth="24" android:viewportHeight="24">
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M4,8 L4,5.5 A1.5,1.5 0 0,1 5.5,4 L8,4 M16,4 L18.5,4 A1.5,1.5 0 0,1 20,5.5 L20,8 M20,16 L20,18.5 A1.5,1.5 0 0,1 18.5,20 L16,20 M8,20 L5.5,20 A1.5,1.5 0 0,1 4,18.5 L4,16" />
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M9,9 L15,9 A1,1 0 0,1 16,10 L16,14 A1,1 0 0,1 15,15 L9,15 A1,1 0 0,1 8,14 L8,10 A1,1 0 0,1 9,9 Z" />
++    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M4,8 L4,5.5 A1.5,1.5 0 0,1 5.5,4 L8,4 M16,4 L18.5,4 A1.5,1.5 0 0,1 20,5.5 L20,8 M20,16 L20,18.5 A1.5,1.5 0 0,1 18.5,20 L16,20 M8,20 L5.5,20 A1.5,1.5 0 0,1 4,18.5 L4,16" />
++    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M9,9 L15,9 A1,1 0 0,1 16,10 L16,14 A1,1 0 0,1 15,15 L9,15 A1,1 0 0,1 8,14 L8,10 A1,1 0 0,1 9,9 Z" />
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_sm_tb_select_word.xml b/app/src/main/res/drawable/ic_sm_tb_select_word.xml
+index 3791576..54a88c6 100644
+--- a/app/src/main/res/drawable/ic_sm_tb_select_word.xml
++++ b/app/src/main/res/drawable/ic_sm_tb_select_word.xml
+@@ -1,7 +1,7 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:width="23dp" android:height="23dp"
++    android:width="22dp" android:height="22dp"
+     android:viewportWidth="24" android:viewportHeight="24">
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M4.5,7.5 L4.5,16.5 M19.5,7.5 L19.5,16.5 M8,12 L16,12" />
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M8,8.5 L16,8.5 A1.5,1.5 0 0,1 17.5,10 L17.5,14 A1.5,1.5 0 0,1 16,15.5 L8,15.5 A1.5,1.5 0 0,1 6.5,14 L6.5,10 A1.5,1.5 0 0,1 8,8.5 Z" />
++    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M4.5,7.5 L4.5,16.5 M19.5,7.5 L19.5,16.5 M8,12 L16,12" />
++    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M8,8.5 L16,8.5 A1.5,1.5 0 0,1 17.5,10 L17.5,14 A1.5,1.5 0 0,1 16,15.5 L8,15.5 A1.5,1.5 0 0,1 6.5,14 L6.5,10 A1.5,1.5 0 0,1 8,8.5 Z" />
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_sm_tb_settings.xml b/app/src/main/res/drawable/ic_sm_tb_settings.xml
+index c19e42c..83fe9c3 100644
+--- a/app/src/main/res/drawable/ic_sm_tb_settings.xml
++++ b/app/src/main/res/drawable/ic_sm_tb_settings.xml
+@@ -1,11 +1,10 @@
+ <?xml version="1.0" encoding="utf-8"?>
++<!-- SM-Board toolbar icon, SF Symbols style: 22dp, 24 viewport, 1.6 thin
++     round-cap stroke, white base so theme tint (imageTintList) applies. -->
+ <vector xmlns:android="http://schemas.android.com/apk/res/android"
+     android:width="22dp" android:height="22dp"
+     android:viewportWidth="24" android:viewportHeight="24">
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.75" android:strokeLineCap="round" android:strokeLineJoin="round"
+-        android:pathData="M12.0,9.0 A3.0,3.0 0 1,0 12.0,15.0 A3.0,3.0 0 1,0 12.0,9.0 Z" />
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.75" android:strokeLineCap="round" android:strokeLineJoin="round"
+-        android:pathData="M12.0,4.2 L12.0,5.8 M12.0,18.2 L12.0,19.8 M4.2,12.0 L5.8,12.0 M18.2,12.0 L19.8,12.0 M6.5,6.5 L7.6,7.6 M16.4,16.4 L17.5,17.5 M17.5,6.5 L16.4,7.6 M7.6,16.4 L6.5,17.5" />
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.65" android:strokeLineCap="round" android:strokeLineJoin="round"
+-        android:pathData="M12.0,5.8 A6.2,6.2 0 1,0 12.0,18.2 A6.2,6.2 0 1,0 12.0,5.8 Z" />
++    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M18.4,12.0 L20.4,12.0 M16.53,16.53 L17.94,17.94 M12.0,18.4 L12.0,20.4 M7.47,16.53 L6.06,17.94 M5.6,12.0 L3.6,12.0 M7.47,7.47 L6.06,6.06 M12.0,5.6 L12.0,3.6 M16.53,7.47 L17.94,6.06" />
++    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M12.0,5.6 A6.4,6.4 0 1,0 12.0,18.4 A6.4,6.4 0 1,0 12.0,5.6 Z" />
++    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M12.0,9.7 A2.3,2.3 0 1,0 12.0,14.3 A2.3,2.3 0 1,0 12.0,9.7 Z" />
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_sm_tb_split.xml b/app/src/main/res/drawable/ic_sm_tb_split.xml
+index 5c5f5e0..8e1fb49 100644
+--- a/app/src/main/res/drawable/ic_sm_tb_split.xml
++++ b/app/src/main/res/drawable/ic_sm_tb_split.xml
+@@ -1,7 +1,7 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:width="23dp" android:height="23dp"
++    android:width="22dp" android:height="22dp"
+     android:viewportWidth="24" android:viewportHeight="24">
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M4.5,6 L9.2,6 A1.2,1.2 0 0,1 10.4,7.2 L10.4,16.8 A1.2,1.2 0 0,1 9.2,18 L4.5,18 A1.2,1.2 0 0,1 3.3,16.8 L3.3,7.2 A1.2,1.2 0 0,1 4.5,6 Z" />
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M14.8,6 L19.5,6 A1.2,1.2 0 0,1 20.7,7.2 L20.7,16.8 A1.2,1.2 0 0,1 19.5,18 L14.8,18 A1.2,1.2 0 0,1 13.6,16.8 L13.6,7.2 A1.2,1.2 0 0,1 14.8,6 Z" />
++    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M4.5,6 L9.2,6 A1.2,1.2 0 0,1 10.4,7.2 L10.4,16.8 A1.2,1.2 0 0,1 9.2,18 L4.5,18 A1.2,1.2 0 0,1 3.3,16.8 L3.3,7.2 A1.2,1.2 0 0,1 4.5,6 Z" />
++    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M14.8,6 L19.5,6 A1.2,1.2 0 0,1 20.7,7.2 L20.7,16.8 A1.2,1.2 0 0,1 19.5,18 L14.8,18 A1.2,1.2 0 0,1 13.6,16.8 L13.6,7.2 A1.2,1.2 0 0,1 14.8,6 Z" />
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_sm_tb_theme.xml b/app/src/main/res/drawable/ic_sm_tb_theme.xml
+index 480dbf5..6e12094 100644
+--- a/app/src/main/res/drawable/ic_sm_tb_theme.xml
++++ b/app/src/main/res/drawable/ic_sm_tb_theme.xml
+@@ -2,8 +2,8 @@
+ <vector xmlns:android="http://schemas.android.com/apk/res/android"
+     android:width="22dp" android:height="22dp"
+     android:viewportWidth="24" android:viewportHeight="24">
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.75" android:strokeLineCap="round" android:strokeLineJoin="round"
++    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round"
+         android:pathData="M12.0,3.8 C7.4,3.8 3.8,7.4 3.8,12.0 C3.8,16.6 7.4,20.2 12.0,20.2 C13.2,20.2 14.1,19.4 14.1,18.3 C14.1,17.8 13.9,17.3 13.6,16.9 C13.3,16.5 13.2,16.1 13.2,15.7 C13.2,14.8 13.9,14.1 14.8,14.1 L16.6,14.1 C18.6,14.1 20.2,12.5 20.2,10.5 C20.2,6.7 16.6,3.8 12.0,3.8 Z" />
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2.1" android:strokeLineCap="round"
++    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round"
+         android:pathData="M8.2,10.2 L8.2,10.4 M10.6,7.6 L10.6,7.8 M14.4,7.8 L14.4,8.0 M16.6,10.4 L16.6,10.6" />
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_sm_tb_translate.xml b/app/src/main/res/drawable/ic_sm_tb_translate.xml
+index 4f8af0f..7c1a2bc 100644
+--- a/app/src/main/res/drawable/ic_sm_tb_translate.xml
++++ b/app/src/main/res/drawable/ic_sm_tb_translate.xml
+@@ -1,9 +1,9 @@
+ <?xml version="1.0" encoding="utf-8"?>
++<!-- SM-Board toolbar icon, SF Symbols style: 22dp, 24 viewport, 1.6 thin
++     round-cap stroke, white base so theme tint (imageTintList) applies. -->
+ <vector xmlns:android="http://schemas.android.com/apk/res/android"
+     android:width="22dp" android:height="22dp"
+     android:viewportWidth="24" android:viewportHeight="24">
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.75" android:strokeLineCap="round" android:strokeLineJoin="round"
+-        android:pathData="M3.8,6.6 L12.8,6.6 M8.3,4.2 L8.3,6.6 M11.0,6.6 C10.3,10.1 7.9,12.8 4.4,14.2 M6.2,9.2 C7.4,11.1 9.2,12.6 11.4,13.6" />
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.75" android:strokeLineCap="round" android:strokeLineJoin="round"
+-        android:pathData="M13.4,19.4 L16.8,10.6 L20.2,19.4 M14.6,16.6 L19.0,16.6" />
++    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M3.9,6.8 L12.6,6.8 M8.25,4.4 L8.25,6.8 M10.9,6.8 C10.2,10.2 7.9,12.8 4.5,14.1 M6.3,9.3 C7.5,11.1 9.2,12.5 11.3,13.5" />
++    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M13.5,19.5 L16.85,10.7 L20.2,19.5 M14.75,16.6 L18.95,16.6" />
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_sm_tb_undo.xml b/app/src/main/res/drawable/ic_sm_tb_undo.xml
+index ec78520..f28ea2f 100644
+--- a/app/src/main/res/drawable/ic_sm_tb_undo.xml
++++ b/app/src/main/res/drawable/ic_sm_tb_undo.xml
+@@ -1,7 +1,7 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:width="23dp" android:height="23dp"
++    android:width="22dp" android:height="22dp"
+     android:viewportWidth="24" android:viewportHeight="24">
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.85" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M9,7 L4.5,11.5 L9,16" />
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.85" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M5,11.5 L14.5,11.5 A4.5,4.5 0 0,1 14.5,20.5 L11.5,20.5" />
++    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M9,7 L4.5,11.5 L9,16" />
++    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M5,11.5 L14.5,11.5 A4.5,4.5 0 0,1 14.5,20.5 L11.5,20.5" />
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_sm_tb_voice.xml b/app/src/main/res/drawable/ic_sm_tb_voice.xml
+index 1d23fcc..5765d20 100644
+--- a/app/src/main/res/drawable/ic_sm_tb_voice.xml
++++ b/app/src/main/res/drawable/ic_sm_tb_voice.xml
+@@ -1,7 +1,10 @@
+ <?xml version="1.0" encoding="utf-8"?>
++<!-- SM-Board toolbar icon, SF Symbols style: 22dp, 24 viewport, 1.6 thin
++     round-cap stroke, white base so theme tint (imageTintList) applies. -->
+ <vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:width="23dp" android:height="23dp"
++    android:width="22dp" android:height="22dp"
+     android:viewportWidth="24" android:viewportHeight="24">
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.9" android:strokeLineCap="round"
+-        android:pathData="M4.5,10.0 L4.5,14.0 M8.25,7.0 L8.25,17.0 M12.0,4.5 L12.0,19.5 M15.75,7.0 L15.75,17.0 M19.5,10.0 L19.5,14.0" />
++    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M9.3,6.3 C9.3,4.8 10.5,3.6 12.0,3.6 C13.5,3.6 14.7,4.8 14.7,6.3 L14.7,11.7 C14.7,13.2 13.5,14.4 12.0,14.4 C10.5,14.4 9.3,13.2 9.3,11.7 Z" />
++    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M5.8,10.8 C5.8,14.3 8.6,16.9 12.0,16.9 C15.4,16.9 18.2,14.3 18.2,10.8" />
++    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M12.0,16.9 L12.0,20.2 M8.9,20.2 L15.1,20.2" />
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_smboard_toolbar_more.xml b/app/src/main/res/drawable/ic_smboard_toolbar_more.xml
+index 1dba787..0d84ad3 100644
+--- a/app/src/main/res/drawable/ic_smboard_toolbar_more.xml
++++ b/app/src/main/res/drawable/ic_smboard_toolbar_more.xml
+@@ -1,13 +1,11 @@
+ <?xml version="1.0" encoding="utf-8"?>
++<!-- SM-Board toolbar icon, SF Symbols style: 22dp, 24 viewport, 1.6 thin
++     round-cap stroke, white base so theme tint (imageTintList) applies. -->
+ <vector xmlns:android="http://schemas.android.com/apk/res/android"
+     android:width="22dp" android:height="22dp"
+     android:viewportWidth="24" android:viewportHeight="24">
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.75" android:strokeLineCap="round" android:strokeLineJoin="round"
+-        android:pathData="M4.2,6.2 C4.2,5.1 5.1,4.2 6.2,4.2 L8.8,4.2 C9.9,4.2 10.8,5.1 10.8,6.2 L10.8,8.8 C10.8,9.9 9.9,10.8 8.8,10.8 L6.2,10.8 C5.1,10.8 4.2,9.9 4.2,8.8 Z" />
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.75" android:strokeLineCap="round" android:strokeLineJoin="round"
+-        android:pathData="M13.2,6.2 C13.2,5.1 14.1,4.2 15.2,4.2 L17.8,4.2 C18.9,4.2 19.8,5.1 19.8,6.2 L19.8,8.8 C19.8,9.9 18.9,10.8 17.8,10.8 L15.2,10.8 C14.1,10.8 13.2,9.9 13.2,8.8 Z" />
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.75" android:strokeLineCap="round" android:strokeLineJoin="round"
+-        android:pathData="M4.2,15.2 C4.2,14.1 5.1,13.2 6.2,13.2 L8.8,13.2 C9.9,13.2 10.8,14.1 10.8,15.2 L10.8,17.8 C10.8,18.9 9.9,19.8 8.8,19.8 L6.2,19.8 C5.1,19.8 4.2,18.9 4.2,17.8 Z" />
+-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.75" android:strokeLineCap="round" android:strokeLineJoin="round"
+-        android:pathData="M13.2,15.2 C13.2,14.1 14.1,13.2 15.2,13.2 L17.8,13.2 C18.9,13.2 19.8,14.1 19.8,15.2 L19.8,17.8 C19.8,18.9 18.9,19.8 17.8,19.8 L15.2,19.8 C14.1,19.8 13.2,18.9 13.2,17.8 Z" />
++    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M4.4,6.0 C4.4,5.1 5.1,4.4 6.0,4.4 L8.6,4.4 C9.5,4.4 10.2,5.1 10.2,6.0 L10.2,8.6 C10.2,9.5 9.5,10.2 8.6,10.2 L6.0,10.2 C5.1,10.2 4.4,9.5 4.4,8.6 Z" />
++    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M13.8,6.0 C13.8,5.1 14.5,4.4 15.4,4.4 L18.0,4.4 C18.9,4.4 19.6,5.1 19.6,6.0 L19.6,8.6 C19.6,9.5 18.9,10.2 18.0,10.2 L15.4,10.2 C14.5,10.2 13.8,9.5 13.8,8.6 Z" />
++    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M4.4,15.4 C4.4,14.5 5.1,13.8 6.0,13.8 L8.6,13.8 C9.5,13.8 10.2,14.5 10.2,15.4 L10.2,18.0 C10.2,18.9 9.5,19.6 8.6,19.6 L6.0,19.6 C5.1,19.6 4.4,18.9 4.4,18.0 Z" />
++    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M13.8,15.4 C13.8,14.5 14.5,13.8 15.4,13.8 L18.0,13.8 C18.9,13.8 19.6,14.5 19.6,15.4 L19.6,18.0 C19.6,18.9 18.9,19.6 18.0,19.6 L15.4,19.6 C14.5,19.6 13.8,18.9 13.8,18.0 Z" />
+ </vector>
+diff --git a/app/src/main/res/layout/emoji_palettes_view.xml b/app/src/main/res/layout/emoji_palettes_view.xml
+index 0625d09..b576d87 100644
+--- a/app/src/main/res/layout/emoji_palettes_view.xml
++++ b/app/src/main/res/layout/emoji_palettes_view.xml
+@@ -27,5 +27,19 @@
+         android:id="@+id/bottom_row_keyboard"
+         android:layout_width="match_parent"
+         android:layout_height="wrap_content" />
++    <!-- iOS-style bottom category bar: glass pill, recents first, search last.
++         Height + bottom margin = config_suggestions_strip_height, the height
++         reclaimed by hiding the top strip in emoji mode (see EmojiPalettesView.onMeasure). -->
++    <LinearLayout
++        android:id="@+id/emoji_category_bar"
++        android:layout_width="match_parent"
++        android:layout_height="36dp"
++        android:layout_marginStart="8dp"
++        android:layout_marginEnd="8dp"
++        android:layout_marginBottom="4dp"
++        android:gravity="center_vertical"
++        android:orientation="horizontal"
++        android:paddingStart="4dp"
++        android:paddingEnd="4dp" />
+ 
+ </helium314.keyboard.keyboard.emoji.EmojiPalettesView>
+-- 
+2.43.0
+
