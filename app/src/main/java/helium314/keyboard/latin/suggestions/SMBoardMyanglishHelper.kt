@@ -43,6 +43,9 @@ object SMBoardMyanglishHelper {
     @Volatile private var currentSubtypeRef: RichInputMethodSubtype? = null
     @Volatile private var lastUndo: UndoState? = null
     @Volatile private var suppressedAsciiOnce: String? = null
+
+    // Backspace-undo window after an auto-conversion.
+    private const val UNDO_WINDOW_MS = 30000L
     private var toolbarBtnRef: WeakReference<ImageButton>? = null
     private var lastColors: Colors? = null
 
@@ -312,8 +315,19 @@ object SMBoardMyanglishHelper {
         }
 
         val prevBurmese = extractPrevBurmeseWord(textBeforeCursor, asciiToken.length)
-        val results = SMBoardMyanglishEngine.suggest(context, asciiToken, prevBurmese, maxResults = 6)
-        if (results.isEmpty()) return emptyList()
+        val suggested = SMBoardMyanglishEngine.suggest(context, asciiToken, prevBurmese, maxResults = 6)
+        if (suggested.isEmpty()) return emptyList()
+        // The exact auto-convert candidate (what space would commit) goes first,
+        // so the highlighted strip item always matches space-convert behavior.
+        val autoCandidate = SMBoardMyanglishEngine.autoConvertCandidate(
+            context, asciiToken, prevBurmese,
+            SMBoardMyanglishEngine.isSentenceStartBefore(textBeforeCursor, asciiToken)
+        )
+        val results = if (autoCandidate != null && autoCandidate in suggested && suggested.first() != autoCandidate) {
+            listOf(autoCandidate) + suggested.filter { it != autoCandidate }
+        } else {
+            suggested
+        }
 
         val out = ArrayList<SuggestedWordInfo>(results.size)
         val replaceTarget = if (isComposing && typedWord == asciiToken) null else asciiToken
@@ -431,6 +445,14 @@ object SMBoardMyanglishHelper {
             codePoint == 0x104B    // ။
     }
 
+    /**
+     * Space/punctuation auto-convert is exact-only: the typed word must have a
+     * custom/learned/context/curated exact match (see
+     * [SMBoardMyanglishEngine.autoConvertCandidate]) and the top strip
+     * suggestion must be that exact candidate. Prefix/phonetic guesses and
+     * common English words (to/me/go/so/we/be/...) never auto-convert; they
+     * remain available as tappable strip suggestions.
+     */
     @JvmStatic
     fun shouldCommitOnSeparator(
         context: Context,
@@ -442,16 +464,52 @@ object SMBoardMyanglishHelper {
         if (!isSpaceConvertEnabled(context)) return false
         if (!isAutoConvertSeparator(codePoint)) return false
         if (!isActiveForSubtype(context, currentSubtypeRef)) return false
-        // If user just pressed Backspace Undo to recover this exact English word, let Space keep English!
         val currentAscii = when {
             !typedWord.isNullOrEmpty() && isPureAsciiLetters(typedWord) -> typedWord
             else -> extractTrailingAsciiWord(textBeforeCursor)
-        }
-        if (currentAscii != null && currentAscii == suppressedAsciiOnce) {
+        } ?: return false
+        // If user just pressed Backspace Undo to recover this exact English word, let Space keep English!
+        if (currentAscii == suppressedAsciiOnce) {
             suppressedAsciiOnce = null
             return false
         }
-        return getTopMyanglishSuggestion(suggestedWords) != null
+        val top = getTopMyanglishSuggestion(suggestedWords) ?: return false
+        // The strip must be showing suggestions for this exact typed word,
+        // not stale suggestions for a previous word.
+        val replaceTarget = top.wordToReplace
+        if (!replaceTarget.isNullOrEmpty() && !replaceTarget.equals(currentAscii, ignoreCase = true)) {
+            return false
+        }
+        val prevBurmese = extractPrevBurmeseWord(textBeforeCursor, currentAscii.length)
+        val candidate = SMBoardMyanglishEngine.autoConvertCandidate(
+            context, currentAscii, prevBurmese,
+            SMBoardMyanglishEngine.isSentenceStartBefore(textBeforeCursor, currentAscii)
+        ) ?: return false
+        return top.word == candidate
+    }
+
+    /**
+     * Whether pressing space right now would auto-convert [typedWord] to
+     * [topWord]. Used to highlight the top strip candidate (auto-correction
+     * styling) only when space will really commit it.
+     */
+    @JvmStatic
+    fun willAutoConvertOnSpace(
+        context: Context,
+        typedWord: String?,
+        textBeforeCursor: CharSequence?,
+        topWord: String?
+    ): Boolean {
+        if (typedWord.isNullOrEmpty() || topWord.isNullOrEmpty()) return false
+        if (!isPureAsciiLetters(typedWord)) return false
+        if (!isSpaceConvertEnabled(context)) return false
+        if (typedWord == suppressedAsciiOnce) return false
+        val prevBurmese = extractPrevBurmeseWord(textBeforeCursor, typedWord.length)
+        val candidate = SMBoardMyanglishEngine.autoConvertCandidate(
+            context, typedWord, prevBurmese,
+            SMBoardMyanglishEngine.isSentenceStartBefore(textBeforeCursor, typedWord)
+        )
+        return candidate != null && candidate == topWord
     }
 
     @JvmStatic
@@ -498,15 +556,20 @@ object SMBoardMyanglishHelper {
     @JvmStatic
     fun consumeUndoIfMatching(context: Context, textBeforeCursor: CharSequence?): UndoResult? {
         val u = lastUndo ?: return null
-        lastUndo = null
-        if (System.currentTimeMillis() - u.timestampMs > 12000L) return null
+        if (System.currentTimeMillis() - u.timestampMs > UNDO_WINDOW_MS) {
+            lastUndo = null
+            return null
+        }
         if (textBeforeCursor.isNullOrEmpty()) return null
         val full = u.committedBurmese + u.trailingSep
         if (full.isEmpty() || textBeforeCursor.length < full.length) return null
         val actual = textBeforeCursor.subSequence(textBeforeCursor.length - full.length, textBeforeCursor.length).toString()
+        // Keep the undo state on mismatch (cursor moved, other text deleted):
+        // it stays available until it matches again or the window expires.
         if (actual != full) return null
-        // Undo the learning boost for the rejected auto-conversion and suppress re-converting once
-        SMBoardMyanglishEngine.decrementUserSelection(context, u.rawAscii, u.committedBurmese)
+        lastUndo = null
+        // Auto-convert no longer records learning, so there is nothing to roll
+        // back here; just suppress re-converting this word once.
         suppressedAsciiOnce = u.rawAscii
         return UndoResult(deleteChars = full.length, restoreText = u.rawAscii + u.trailingSep)
     }
@@ -518,7 +581,12 @@ object SMBoardMyanglishHelper {
         textBeforeCursor: CharSequence?,
         suggestionInfo: SuggestedWordInfo?
     ) {
+        // Learning happens ONLY here, on an explicit suggestion pick.
+        // Auto-convert on space/punctuation must not call this (it would
+        // self-learn its own guesses), and next-word predictions are not
+        // conversions of the typed word.
         if (suggestionInfo == null) return
+        if (suggestionInfo.isKindOf(SuggestedWordInfo.KIND_PREDICTION)) return
         val chosen = suggestionInfo.word
         if (!MBoardSuggestionHelper.containsBurmese(chosen)) return
         val ascii = when {

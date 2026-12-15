@@ -66,32 +66,40 @@ object SMBoardTranslateHelper {
         restoreHeights(stripView)
     }
 
+    // Glass bar geometry: row1 is a 52dp pill with 5dp vertical margins
+    // (62dp collapsed); the result card adds 60dp + 6dp bottom margin
+    // (128dp expanded). Original heights are restored only on close.
     private fun setExpandedHeight(stripView: ViewGroup, expanded: Boolean) {
         val d = stripView.resources.displayMetrics.density
-        if (expanded) {
-            if (!savedStripHeights.containsKey(stripView)) {
-                savedStripHeights[stripView] = stripView.layoutParams?.height ?: (44 * d).toInt()
+        val targetH = ((if (expanded) 128 else 62) * d).toInt()
+        if (!savedStripHeights.containsKey(stripView)) {
+            savedStripHeights[stripView] = stripView.layoutParams?.height ?: (44 * d).toInt()
+        }
+        stripView.layoutParams?.let { lp ->
+            if (lp.height != targetH) {
+                lp.height = targetH
+                stripView.layoutParams = lp
             }
-            val targetH = (104 * d).toInt()
-            stripView.layoutParams?.let { lp ->
-                if (lp.height != targetH) {
-                    lp.height = targetH
-                    stripView.layoutParams = lp
-                }
-            }
-            val parent = stripView.parent as? ViewGroup
-            if (parent != null) {
-                val plp = parent.layoutParams
-                if (plp != null && plp.height in 1 until targetH) {
-                    if (!savedParentHeights.containsKey(parent)) {
-                        savedParentHeights[parent] = plp.height
+        }
+        val parent = stripView.parent as? ViewGroup
+        if (parent != null) {
+            val plp = parent.layoutParams
+            if (plp != null && plp.height > 0) {
+                val saved = savedParentHeights[parent]
+                if (saved != null) {
+                    // Parent was grown by us before: follow the bar height,
+                    // but never below its original height.
+                    val parentH = maxOf(saved, targetH)
+                    if (plp.height != parentH) {
+                        plp.height = parentH
+                        parent.layoutParams = plp
                     }
+                } else if (plp.height < targetH) {
+                    savedParentHeights[parent] = plp.height
                     plp.height = targetH
                     parent.layoutParams = plp
                 }
             }
-        } else {
-            restoreHeights(stripView)
         }
     }
 
@@ -142,9 +150,14 @@ object SMBoardTranslateHelper {
         val fg = colors.get(ColorType.KEY_TEXT)
         val subFg = ColorUtils.setAlphaComponent(fg, 165)
         val accent = if (isDark) 0xFF0A84FF.toInt() else 0xFF007AFF.toInt()
-        val pillFill = if (isDark) 0x26FFFFFF else 0x16000000
-        val pillStroke = if (isDark) 0x33FFFFFF else 0x1F000000
-        val cardFill = if (isDark) 0x1EFFFFFF else 0x12000000
+        // iOS Liquid Glass: translucent container, hairline stroke, and
+        // subtler fills for the controls sitting inside it.
+        val glassFill = if (isDark) 0x26FFFFFF else 0x59FFFFFF
+        val glassStroke = if (isDark) 0x38FFFFFF else 0x24000000
+        val pillFill = if (isDark) 0x1FFFFFFF else 0x14000000
+        val pillStroke = if (isDark) 0x2EFFFFFF else 0x1A000000
+        val accentFill = ColorUtils.setAlphaComponent(accent, if (isDark) 52 else 34)
+        val cardFill = if (isDark) 0x24FFFFFF else 0x4DFFFFFF
         val barBg = if (Color.alpha(bgColor) < 210) ColorUtils.setAlphaComponent(bgColor, 232) else bgColor
         val strokePx = (0.8f * d).toInt().coerceAtLeast(1)
 
@@ -166,29 +179,34 @@ object SMBoardTranslateHelper {
             )
         }
 
-        // --- ROW 1: Compact Control Bar (44dp) ---
+        // --- ROW 1: single glass pill container (52dp, radius 22dp) ---
+        // Controls inside are all 40dp tall and spread evenly by weighted
+        // spacers between groups, so nothing looks like uneven loose pills.
         val row1 = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding((6 * d).toInt(), (4 * d).toInt(), (6 * d).toInt(), (4 * d).toInt())
+            setPadding((5 * d).toInt(), 0, (5 * d).toInt(), 0)
+            background = pillBg(glassFill, glassStroke, 22f * d, strokePx)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                (44 * d).toInt()
-            )
+                (52 * d).toInt()
+            ).apply {
+                setMargins((8 * d).toInt(), (5 * d).toInt(), (8 * d).toInt(), (5 * d).toInt())
+            }
         }
 
-        // --- ROW 2: Status / Preview Result Card (58dp, initially GONE) ---
+        // --- ROW 2: Status / Preview Result Card (60dp, initially GONE) ---
         val row2 = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             visibility = View.GONE
-            setPadding((10 * d).toInt(), (4 * d).toInt(), (8 * d).toInt(), (6 * d).toInt())
-            background = pillBg(cardFill, pillStroke, 12f * d, strokePx)
+            setPadding((12 * d).toInt(), (4 * d).toInt(), (8 * d).toInt(), (4 * d).toInt())
+            background = pillBg(cardFill, glassStroke, 16f * d, strokePx)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                (54 * d).toInt()
+                (60 * d).toInt()
             ).apply {
-                setMargins((6 * d).toInt(), 0, (6 * d).toInt(), (4 * d).toInt())
+                setMargins((8 * d).toInt(), 0, (8 * d).toInt(), (6 * d).toInt())
             }
         }
 
@@ -213,25 +231,31 @@ object SMBoardTranslateHelper {
         textCol.addView(srcLine)
         textCol.addView(outLine)
 
-        val speakBtn = TextView(ctx).apply {
-            text = "🔊"
-            gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+        val speakBtn = ImageButton(ctx).apply {
+            setImageDrawable(ContextCompat.getDrawable(ctx, R.drawable.ic_sm_tb_speaker)?.mutate())
+            scaleType = ImageView.ScaleType.CENTER
+            imageTintList = ColorStateList.valueOf(fg)
+            contentDescription = "Speak result"
             background = pillBg(pillFill, pillStroke, 999f, strokePx)
-            layoutParams = LinearLayout.LayoutParams((36 * d).toInt(), (34 * d).toInt()).apply {
-                marginStart = (6 * d).toInt()
+            layoutParams = LinearLayout.LayoutParams((40 * d).toInt(), (40 * d).toInt()).apply {
+                marginStart = (8 * d).toInt()
             }
             visibility = View.GONE
         }
         val insertBtn = TextView(ctx).apply {
-            text = "✓"
+            text = "✓ Insert"
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             setTypeface(null, Typeface.BOLD)
+            maxLines = 1
+            setPadding((14 * d).toInt(), 0, (14 * d).toInt(), 0)
             background = pillBg(accent, accent, 999f, 0)
-            layoutParams = LinearLayout.LayoutParams((42 * d).toInt(), (34 * d).toInt()).apply {
-                marginStart = (6 * d).toInt()
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                (40 * d).toInt()
+            ).apply {
+                marginStart = (8 * d).toInt()
             }
             visibility = View.GONE
         }
@@ -329,7 +353,7 @@ object SMBoardTranslateHelper {
                 main.postDelayed(r, 3800L)
             } else {
                 insertBtn.visibility = View.VISIBLE
-                insertBtn.text = if (replaceSource) "✓" else "✓"
+                insertBtn.text = "✓ Insert"
                 val doInsert: (View) -> Unit = { v ->
                     haptic(v)
                     commitResult(res, replaceSource)
@@ -340,46 +364,87 @@ object SMBoardTranslateHelper {
             }
         }
 
-        // 1. Language Pair Pill (tap cycles, long-press reverses)
+        // 1. Language pair + swap, as one segmented accent-tinted pill:
+        // pair label tap cycles, long-press reverses (as before), and the
+        // ⇄ button reverses explicitly. Compact label (no spaces around
+        // the arrow) plus a width cap keep the widest pair
+        // ("abc→မြန်မာ") from pushing the other controls off a narrow phone.
+        fun langLabel(): String = activePair.shortLabel.replace(" → ", "→") + " ▾"
         val langBtn = TextView(ctx).apply {
-            text = "${activePair.shortLabel} ▾"
+            text = langLabel()
             gravity = Gravity.CENTER
             setTextColor(fg)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             setTypeface(null, Typeface.BOLD)
-            setPadding((10 * d).toInt(), 0, (10 * d).toInt(), 0)
-            background = pillBg(pillFill, pillStroke, 999f, strokePx)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            maxWidth = (96 * d).toInt()
+            contentDescription = "Language pair. Tap to change, long press to swap"
+            setPadding((10 * d).toInt(), 0, (2 * d).toInt(), 0)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-                (34 * d).toInt()
+                (40 * d).toInt()
             )
             setOnClickListener { v ->
                 haptic(v)
                 activePair = SMBoardTranslateEngine.nextPair(activePair.id)
                 prefs.edit { putString(Settings.PREF_TRANS_PAIR, activePair.id) }
-                text = "${activePair.shortLabel} ▾"
+                text = langLabel()
             }
             setOnLongClickListener { v ->
                 haptic(v)
                 activePair = SMBoardTranslateEngine.reversePair(activePair.id)
                 prefs.edit { putString(Settings.PREF_TRANS_PAIR, activePair.id) }
-                text = "${activePair.shortLabel} ▾"
+                text = langLabel()
                 true
             }
         }
+        val swapBtn = ImageButton(ctx).apply {
+            setImageDrawable(ContextCompat.getDrawable(ctx, R.drawable.ic_sm_tb_swap)?.mutate())
+            scaleType = ImageView.ScaleType.CENTER
+            imageTintList = ColorStateList.valueOf(accent)
+            contentDescription = "Swap languages"
+            background = null
+            layoutParams = LinearLayout.LayoutParams((34 * d).toInt(), (40 * d).toInt())
+            setOnClickListener { v ->
+                haptic(v)
+                activePair = SMBoardTranslateEngine.reversePair(activePair.id)
+                prefs.edit { putString(Settings.PREF_TRANS_PAIR, activePair.id) }
+                langBtn.text = langLabel()
+            }
+        }
+        val langGroup = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = pillBg(accentFill, pillStroke, 999f, strokePx)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                (40 * d).toInt()
+            )
+            addView(langBtn)
+            addView(View(ctx).apply {
+                setBackgroundColor(pillStroke)
+                layoutParams = LinearLayout.LayoutParams(
+                    strokePx,
+                    (18 * d).toInt()
+                ).apply { gravity = Gravity.CENTER_VERTICAL }
+            })
+            addView(swapBtn)
+        }
 
-        // 2. Voice Translate Mic Button
+        // 2. Voice translate: subtle glass circle, foreground-tinted icon;
+        // solid red only while recording.
         val micBtn = ImageButton(ctx).apply {
             setImageDrawable(ContextCompat.getDrawable(ctx, R.drawable.ic_sm_tb_voice)?.mutate())
             scaleType = ImageView.ScaleType.CENTER
-            imageTintList = ColorStateList.valueOf(Color.WHITE)
-            background = pillBg(accent, accent, 999f, 0)
-            layoutParams = LinearLayout.LayoutParams((42 * d).toInt(), (34 * d).toInt()).apply {
-                marginStart = (6 * d).toInt()
-            }
+            imageTintList = ColorStateList.valueOf(fg)
+            contentDescription = "Voice translate"
+            background = pillBg(pillFill, pillStroke, 999f, strokePx)
+            layoutParams = LinearLayout.LayoutParams((40 * d).toInt(), (40 * d).toInt())
         }
         fun resetMicVisual() {
-            micBtn.background = pillBg(accent, accent, 999f, 0)
+            micBtn.background = pillBg(pillFill, pillStroke, 999f, strokePx)
+            micBtn.imageTintList = ColorStateList.valueOf(fg)
             micBtn.scaleX = 1f
             micBtn.scaleY = 1f
         }
@@ -397,6 +462,7 @@ object SMBoardTranslateHelper {
                 onState = { st, msg ->
                     if (st == 1) {
                         micBtn.background = pillBg(0xFFFF3B30.toInt(), 0xFFFF3B30.toInt(), 999f, 0)
+                        micBtn.imageTintList = ColorStateList.valueOf(Color.WHITE)
                     } else {
                         resetMicVisual()
                     }
@@ -418,19 +484,15 @@ object SMBoardTranslateHelper {
             )
         }
 
-        // 3. Text Translate Button (translates text currently in input field)
-        val textTransBtn = TextView(ctx).apply {
-            text = "Aa→文"
-            gravity = Gravity.CENTER
-            setTextColor(fg)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            setTypeface(null, Typeface.BOLD)
-            setPadding((9 * d).toInt(), 0, (9 * d).toInt(), 0)
+        // 3. Text translate (translates text currently in input field):
+        // SF translate glyph in a glass circle instead of cryptic "Aa→文".
+        val textTransBtn = ImageButton(ctx).apply {
+            setImageDrawable(ContextCompat.getDrawable(ctx, R.drawable.ic_sm_tb_translate)?.mutate())
+            scaleType = ImageView.ScaleType.CENTER
+            imageTintList = ColorStateList.valueOf(fg)
+            contentDescription = "Translate typed text"
             background = pillBg(pillFill, pillStroke, 999f, strokePx)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                (34 * d).toInt()
-            ).apply { marginStart = (6 * d).toInt() }
+            layoutParams = LinearLayout.LayoutParams((40 * d).toInt(), (40 * d).toInt())
             setOnClickListener { v ->
                 haptic(v)
                 val ic = imeRef?.get()?.currentInputConnection
@@ -465,15 +527,14 @@ object SMBoardTranslateHelper {
             }
         }
 
-        // 4. Clipboard Quick Translate Button
+        // 4. Clipboard quick translate
         val clipBtn = ImageButton(ctx).apply {
             setImageDrawable(ContextCompat.getDrawable(ctx, R.drawable.ic_sm_tb_clipboard)?.mutate())
             scaleType = ImageView.ScaleType.CENTER
             imageTintList = ColorStateList.valueOf(fg)
+            contentDescription = "Translate clipboard"
             background = pillBg(pillFill, pillStroke, 999f, strokePx)
-            layoutParams = LinearLayout.LayoutParams((36 * d).toInt(), (34 * d).toInt()).apply {
-                marginStart = (6 * d).toInt()
-            }
+            layoutParams = LinearLayout.LayoutParams((40 * d).toInt(), (40 * d).toInt())
             setOnClickListener { v ->
                 haptic(v)
                 val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -503,19 +564,25 @@ object SMBoardTranslateHelper {
             }
         }
 
-        // 5. Auto / Preview Quick Toggle Pill
+        // 5. Auto / Preview quick toggle pill (accent-tinted when Auto)
+        fun modeBg(auto: Boolean): GradientDrawable =
+            pillBg(if (auto) accentFill else pillFill, pillStroke, 999f, strokePx)
         val modeBtn = TextView(ctx).apply {
             text = if (outputMode == SMBoardTranslateEngine.MODE_AUTO) "Auto" else "Prev"
             gravity = Gravity.CENTER
             setTextColor(if (outputMode == SMBoardTranslateEngine.MODE_AUTO) accent else subFg)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             setTypeface(null, Typeface.BOLD)
-            setPadding((8 * d).toInt(), 0, (8 * d).toInt(), 0)
-            background = pillBg(pillFill, pillStroke, 999f, strokePx)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            maxWidth = (56 * d).toInt()
+            contentDescription = "Auto insert or preview result"
+            setPadding((10 * d).toInt(), 0, (10 * d).toInt(), 0)
+            background = modeBg(outputMode == SMBoardTranslateEngine.MODE_AUTO)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-                (34 * d).toInt()
-            ).apply { marginStart = (6 * d).toInt() }
+                (40 * d).toInt()
+            )
             setOnClickListener { v ->
                 haptic(v)
                 outputMode = if (outputMode == SMBoardTranslateEngine.MODE_AUTO) {
@@ -526,36 +593,46 @@ object SMBoardTranslateHelper {
                 prefs.edit { putString(Settings.PREF_TRANS_OUTPUT_MODE, outputMode) }
                 text = if (outputMode == SMBoardTranslateEngine.MODE_AUTO) "Auto" else "Prev"
                 setTextColor(if (outputMode == SMBoardTranslateEngine.MODE_AUTO) accent else subFg)
+                background = modeBg(outputMode == SMBoardTranslateEngine.MODE_AUTO)
             }
         }
 
-        val spacer = View(ctx).apply {
-            layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
-        }
-
-        // 6. Close button
-        val closeBtn = TextView(ctx).apply {
-            text = "✕"
-            gravity = Gravity.CENTER
-            setTextColor(subFg)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            layoutParams = LinearLayout.LayoutParams((34 * d).toInt(), (34 * d).toInt())
+        // 6. Close, in a subtle glass circle
+        val closeBtn = ImageButton(ctx).apply {
+            setImageDrawable(ContextCompat.getDrawable(ctx, R.drawable.ic_sm_tb_close)?.mutate())
+            scaleType = ImageView.ScaleType.CENTER
+            imageTintList = ColorStateList.valueOf(subFg)
+            contentDescription = "Close translate bar"
+            background = pillBg(pillFill, pillStroke, 999f, strokePx)
+            layoutParams = LinearLayout.LayoutParams((40 * d).toInt(), (40 * d).toInt())
             setOnClickListener { v ->
                 haptic(v)
                 closeTranslateBar(stripView)
             }
         }
 
-        row1.addView(langBtn)
+        // Weighted spacers spread the groups evenly across the pill and
+        // shrink to nothing on narrow screens instead of clipping.
+        fun spacer(): View = View(ctx).apply {
+            layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+        }
+        row1.addView(langGroup)
+        row1.addView(spacer())
         row1.addView(micBtn)
+        row1.addView(spacer())
         row1.addView(textTransBtn)
+        row1.addView(spacer())
         row1.addView(clipBtn)
+        row1.addView(spacer())
         row1.addView(modeBtn)
-        row1.addView(spacer)
+        row1.addView(spacer())
         row1.addView(closeBtn)
 
         root.addView(row1)
         root.addView(row2)
         stripView.addView(root)
+        // Size the strip for the collapsed glass bar (62dp); the result
+        // card expands it to 128dp, and close restores the original.
+        setExpandedHeight(stripView, false)
     }
 }

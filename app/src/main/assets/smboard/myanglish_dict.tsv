@@ -1,3 +1,4 @@
+a	အ|အာ
 abay	အဘေး
 achain	အချိန်
 achainmi	အချိန်မီ
@@ -121,7 +122,9 @@ asaw	အစော
 asawgyi	အစောကြီး
 asay	အစေ့|အစ
 asiasin	အစီအစဉ်
+asin	အဆင်
 asine	အစဉ်
+asinpyae	အဆင်ပြေ|အဆင်ပြေတယ်|အဆင်ပြေလား
 asinpyay	အဆင်ပြေ|အဆင်ပြေတယ်|အဆင်ပြေလား
 asinpyayla	အဆင်ပြေလား
 asinpyaylar	အဆင်ပြေလား
@@ -527,6 +530,7 @@ kawphi	ကော်ဖီ
 kby	ခင်ဗျား
 keebote	ကီးဘုတ်
 keyboard	ကီးဘုတ်
+kha	ခါ|ခ|ခါး
 khaing	ခိုင်း|ခိုင်
 khan	ခန်း|ခံ|ခန့်
 khana	ခဏ|ခဏလေး
@@ -612,12 +616,13 @@ kyaungthar	ကျောင်းသား
 kyaungthu	ကျောင်းသူ
 kyaunt	ကြောင့်
 kyaw	ကျော်|ကြော်
-kyay	ကြေ|ကျေ
+kyay	ကျေး|ကျေ|ကြေ
 kyaynap	ကျေနပ်
 kyaynat	ကျေနပ်
 kyayzu	ကျေးဇူး|ကျေးဇူးပါ
 kyayzupar	ကျေးဇူးပါ|ကျေးဇူးပါတယ်
 kyayzutinpartal	ကျေးဇူးတင်ပါတယ်
+kyayzuu	ကျေးဇူး|ကျေးဇူးပါ
 kyee	ကြီး|ကြည့်
 kyet	ကြက်
 kyetoo	ကြက်ဥ
@@ -644,6 +649,7 @@ kzp	ကျေးဇူးပါ
 kzt	ကျေးဇူးတင်ပါတယ်
 la	လား|လာ|လ
 lae	လဲ|လည်း|လေ
+lal	လဲ|လည်း|လယ်
 lan	လမ်း|လန်း
 lann	လမ်း|လန်း
 laphet	လက်ဖက်
@@ -758,6 +764,7 @@ mayt	မေ့
 me	မယ်|မေ|မေး
 mee	မီး
 meinma	မိန်းမ
+mel	မယ်|မဲ
 message	မက်ဆေ့
 metta	မေတ္တာ
 mgb	မင်္ဂလာပါ
@@ -873,6 +880,7 @@ naw	နော်
 nawt	နော်
 nay	နေ|နေ့|နဲ့|နယ်|နည်း
 nayee	နာရီ
+naykaung	နေကောင်း
 naykaungla	နေကောင်းလား
 naykaunglar	နေကောင်းလား
 naykaungpar	နေကောင်းပါတယ်|နေကောင်းပါ
@@ -1055,7 +1063,7 @@ pwal	ပွဲ
 pwe	ပွဲ
 pwint	ပွင့်|ဖွင့်
 pya	ပြာ|ပြ|ပြား
-pyae	ပြည့်|ပြေ
+pyae	ပြေ|ပြည့်
 pyaesone	ပြည့်စုံ
 pyaky	ပြကြည့်
 pyan	ပြန်|ပျံ
@@ -1285,6 +1293,7 @@ te	တယ်|တဲ့|တေ
 teik	တိတ်
 telegram	တယ်လီဂရမ်
 tet	တက်|တတ်
+tha	သာ|သ|သား
 thabaw	သဘော
 thabawkya	သဘောကျ
 thabawtu	သဘောတူ
@@ -1386,6 +1395,7 @@ udaw	ဦးလေး
 ulay	ဦးလေး
 update	အပ်ဒိတ်
 video	ဗီဒီယို
+wa	ဝါ|ဝ
 wae	ဝယ်|ဝေး
 wah	ဝါ
 wai	ဝေ|ဝိုင်း
@@ -1475,3 +1485,5 @@ zatkar	ဇာတ်ကား
 zaw	ဇော်
 zay	ဈေး
 zin	ဇင်|စင်
+zu	ဇူး
+zuu	ဇူး

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SM-Board toolbar icon, SF Symbols style: 22dp, 24 viewport, 1.6 thin
+     round-cap stroke, white base so theme tint (imageTintList) applies.
+     arrow.left.arrow.right for swapping the translate language pair. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="22dp" android:height="22dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M4.0,8.5 L17.5,8.5 M14.5,5.5 L17.5,8.5 L14.5,11.5" />
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M20.0,15.5 L6.5,15.5 M9.5,12.5 L6.5,15.5 L9.5,18.5" />
+</vector>
