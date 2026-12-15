@@ -120,7 +120,9 @@ object SMBoardLocalAiEngine {
         scheduleIdleUnload()
 
         val prompt = "<start_of_turn>user\n$input<end_of_turn>\n<start_of_turn>model\n"
-        val maxTokens = (input.length * 2 + 24).coerceIn(48, 320)
+        // Cleanup output is about the same length as the input; a tighter
+        // cap bounds worst-case latency on slow phones.
+        val maxTokens = (input.length * 3 / 2 + 16).coerceIn(40, 224)
 
         val rawOut = synchronized(lock) {
             if (!isLoaded) return null
@@ -139,12 +141,19 @@ object SMBoardLocalAiEngine {
     }
 
     private fun passesSafetyGuard(raw: String, out: String): Boolean {
-        if (out.length > raw.length * 2 + 28) return false
+        // Legitimate cleanup may grow the text: English loanwords spelled
+        // out ("video", "comment"), digits, punctuation and spacing. Allow
+        // generous growth, but still reject runaway/hallucinated output.
+        if (out.length > raw.length * 2 + 48) return false
         val compactOut = out.replace(" ", "")
         if (Regex("(.{4,20})\\1\\1").containsMatchIn(compactOut)) return false
         val rawMy = raw.count { it in '\u1000'..'\u109F' }
         val outMy = out.count { it in '\u1000'..'\u109F' }
-        if (rawMy >= 6 && outMy > rawMy + 16) return false
+        // Burmese count normally stays similar or drops (loanwords become
+        // Latin). Only reject large Burmese growth, scaled with input size
+        // so longer dictation is not penalized.
+        val allowedGrowth = maxOf(24, rawMy * 3 / 4)
+        if (rawMy >= 6 && outMy > rawMy + allowedGrowth) return false
         return true
     }
 

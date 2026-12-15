@@ -119,17 +119,29 @@ object MyanmarVoiceEngine {
 
 object MyanmarVoiceController {
     private const val RATE = 16000
-    private const val MAX_SAMPLES = RATE * 30
-    private const val VOICE_RMS = 0.008f
+    /** Offline cap: segmentation transcribes as we go, so a long buffer is
+     *  only ~7.7 MB of floats and segments are already done by stop time. */
+    private const val MAX_SAMPLES_OFFLINE = RATE * 120
+    /** Gemini path uploads one clip; keep the previous 30 s cap. */
+    private const val MAX_SAMPLES_GEMINI = RATE * 30
+    private const val MIN_TRANSCRIBE_SAMPLES = 7200 // 0.45 s, engine minimum
+    /** Smart cleanup slower than this is discarded; basic text stays. */
+    private const val SMART_TIMEOUT_MS = 15_000L
+    private const val PRELOAD_COOLDOWN_MS = 60_000L
     private const val IDLE = 0; private const val REC = 1; private const val WORK = 2
 
     private val main = Handler(Looper.getMainLooper())
+    /** Serial: segment transcriptions and the final assembly stay in order. */
     private val exec = Executors.newSingleThreadExecutor()
+    /** Smart cleanup runs here so it never blocks ASR or insertion. */
+    private val smartExec = Executors.newSingleThreadExecutor()
     private val recording = AtomicBoolean(false)
     private val manualStop = AtomicBoolean(false)
     private val cancelled = AtomicBoolean(false)
     private val busy = AtomicBoolean(false)
-    private val previewBusy = AtomicBoolean(false)
+    /** Incremented on start/cancel; stale segment results are discarded. */
+    private val sessionGen = java.util.concurrent.atomic.AtomicInteger(0)
+    @Volatile private var lastPreloadMs = 0L
 
     private var micRef: WeakReference<ImageButton>? = null
     private var txtRef: WeakReference<TextView>? = null
@@ -142,6 +154,29 @@ object MyanmarVoiceController {
     fun attachViews(mic: ImageButton, status: TextView, color: Int) {
         micRef = WeakReference(mic); txtRef = WeakReference(status); baseColor = color
         applyUi()
+        // Keyboard bottom bar is on screen: warm the models in background so
+        // the first mic tap does not pay model-load latency.
+        preload(mic.context)
+    }
+
+    /**
+     * Warms the offline ASR model (and Gemma when enabled/ready) on the
+     * executor. Safe to call repeatedly; throttled, never blocks UI, and
+     * silently does nothing in Gemini mode or when models are absent.
+     */
+    @JvmStatic
+    fun preload(ctx: Context) {
+        val now = System.currentTimeMillis()
+        if (now - lastPreloadMs < PRELOAD_COOLDOWN_MS) return
+        lastPreloadMs = now
+        val app = ctx.applicationContext
+        exec.execute {
+            if (SMBoardTranslateEngine.isGeminiAudioReady(app)) return@execute
+            runCatching { MyanmarVoiceEngine.ensureLoaded(app) }
+            if (SMBoardLocalAiEngine.isReadyAndEnabled(app)) {
+                runCatching { SMBoardLocalAiEngine.ensureLoaded(app) }
+            }
+        }
     }
 
     fun isRecording(): Boolean = recording.get()
@@ -169,29 +204,58 @@ object MyanmarVoiceController {
     @JvmStatic
     fun cancelRecording() {
         if (recording.get() || busy.get()) {
+            sessionGen.incrementAndGet()
             cancelled.set(true); manualStop.set(true); setUi(IDLE, "")
         }
         SMBoardVoiceBarHelper.dismiss()
     }
 
     @JvmStatic
-    fun release() { cancelRecording(); exec.execute { MyanmarVoiceEngine.release(); SMBoardLocalAiEngine.unload() } }
+    fun release() {
+        cancelRecording()
+        exec.execute { MyanmarVoiceEngine.release(); SMBoardLocalAiEngine.unload() }
+    }
 
     @SuppressLint("MissingPermission")
     private fun start(ime: LatinIME) {
         val app = ime.applicationContext
         imeRef = WeakReference(ime)
+        val gen = sessionGen.incrementAndGet()
         recording.set(true); manualStop.set(false); cancelled.set(false)
         setUi(REC, "● နားထောင်နေပါတယ်...")
         SMBoardVoiceBarHelper.showListeningBar(ime)
         val useGeminiAudio = SMBoardTranslateEngine.isGeminiAudioReady(app)
-        val useLocalAi = !useGeminiAudio && SMBoardLocalAiEngine.isReadyAndEnabled(app)
-        if (!useGeminiAudio) {
+        if (!useGeminiAudio) preload(app)
+        // Completed segment transcripts, in order. Written on [exec] only
+        // (segment tasks + final assembly are serialized there).
+        val segmentTexts = mutableListOf<String>()
+        val segmentError = AtomicBoolean(false)
+
+        fun submitSegment(samples: FloatArray, seg: SMBoardVoiceSegmenter.Segment) {
+            // Pad very short segments back into preceding audio so the
+            // engine minimum length is met.
+            val from = if (seg.end - seg.start < MIN_TRANSCRIBE_SAMPLES) {
+                maxOf(0, seg.end - MIN_TRANSCRIBE_SAMPLES)
+            } else seg.start
+            val audio = samples.copyOfRange(from, seg.end)
             exec.execute {
-                runCatching { MyanmarVoiceEngine.ensureLoaded(app) }
-                if (useLocalAi) runCatching { SMBoardLocalAiEngine.ensureLoaded(app) }
+                if (gen != sessionGen.get()) return@execute
+                try {
+                    val text = MyanmarVoiceEngine.transcribe(app, audio).trim()
+                    if (gen != sessionGen.get()) return@execute
+                    segmentTexts.add(text)
+                    val preview = SMBoardVoiceCleanup.fixBurmeseSpacing(
+                        segmentTexts.filter { it.isNotEmpty() }.joinToString(" ")
+                    )
+                    if (preview.isNotEmpty()) {
+                        SMBoardVoiceBarHelper.updatePreviewText(preview)
+                    }
+                } catch (_: Throwable) {
+                    segmentError.set(true)
+                }
             }
         }
+
         Thread({
             val minBuf = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
             if (minBuf <= 0) {
@@ -212,13 +276,15 @@ object MyanmarVoiceController {
                 flash("Mic ဖွင့်၍ မရပါ")
                 return@Thread
             }
-            val samples = FloatArray(MAX_SAMPLES)
+            val maxSamples = if (useGeminiAudio) MAX_SAMPLES_GEMINI else MAX_SAMPLES_OFFLINE
+            val samples = FloatArray(maxSamples)
             val chunk = ShortArray(1024)
+            val segmenter = SMBoardVoiceSegmenter(RATE)
             var count = 0; var heard = false; var sil = 0; var wait = 0; var ticks = 0
             try {
                 rec.startRecording()
-                while (recording.get() && !manualStop.get() && !cancelled.get() && count < MAX_SAMPLES) {
-                    val n = rec.read(chunk, 0, min(chunk.size, MAX_SAMPLES - count))
+                while (recording.get() && !manualStop.get() && !cancelled.get() && count < maxSamples) {
+                    val n = rec.read(chunk, 0, min(chunk.size, maxSamples - count))
                     if (n <= 0) continue
                     var sum = 0.0
                     for (i in 0 until n) {
@@ -227,9 +293,18 @@ object MyanmarVoiceController {
                     }
                     count += n; ticks++
                     val rms = sqrt(sum / n).toFloat()
-                    if (rms > VOICE_RMS) { heard = true; sil = 0 }
-                    else if (heard) { sil += n; if (sil >= (RATE * (if (useGeminiAudio) 1.75f else 2.0f)).toInt()) break }
-                    else { wait += n; if (wait >= RATE * 7) break }
+                    if (useGeminiAudio) {
+                        // Unchanged Gemini behavior: one clip, 1.75 s silence
+                        // stop, 7 s no-speech timeout.
+                        if (rms > SMBoardVoiceSegmenter.ABSOLUTE_RMS_FLOOR) { heard = true; sil = 0 }
+                        else if (heard) { sil += n; if (sil >= (RATE * 1.75f).toInt()) break }
+                        else { wait += n; if (wait >= RATE * 7) break }
+                    } else {
+                        val update = segmenter.onChunk(rms, n, count)
+                        heard = segmenter.heardSpeech
+                        for (seg in update.flushed) submitSegment(samples, seg)
+                        if (update.shouldAutoStop || update.noSpeechTimeout) break
+                    }
                     if (ticks % 2 == 0) {
                         pulse(rms)
                         SMBoardVoiceBarHelper.updateWaveform(rms)
@@ -238,7 +313,7 @@ object MyanmarVoiceController {
             } finally {
                 runCatching { rec.stop() }; runCatching { rec.release() }; recording.set(false)
             }
-            if (cancelled.get()) {
+            if (cancelled.get() || gen != sessionGen.get()) {
                 setUi(IDLE, "")
                 SMBoardVoiceBarHelper.dismiss()
                 return@Thread
@@ -248,74 +323,159 @@ object MyanmarVoiceController {
                 flash("စကားသံ မကြားရပါ")
                 return@Thread
             }
-            if (count < 7200) {
+            val tail = if (useGeminiAudio) null else segmenter.finish(count)
+            if (useGeminiAudio && count < MIN_TRANSCRIBE_SAMPLES) {
                 SMBoardVoiceBarHelper.dismiss()
                 flash("စကားသံ တိုလွန်းပါတယ်")
                 return@Thread
             }
             busy.set(true)
-            val workLabel = when {
-                useGeminiAudio -> "✦ Gemini AI..."
-                useLocalAi -> "✦ Offline AI..."
-                else -> "✨ Cleaning up..."
-            }
+            val workLabel = if (useGeminiAudio) "✦ Gemini AI..." else "စာပြောင်းနေပါတယ်..."
             setUi(WORK, workLabel)
             SMBoardVoiceBarHelper.showWorkingBar(workLabel)
-            val audio = samples.copyOf(count)
+            val audio = if (useGeminiAudio) samples.copyOf(count) else null
+            // Final assembly is queued on the same serial executor, so all
+            // segment tasks submitted during recording finish first.
             exec.execute {
                 try {
                     val p = app.prefs()
                     val basicOn = p.getBoolean(Settings.PREF_VOICE_CLEANUP, Defaults.PREF_VOICE_CLEANUP)
                     val smartOn = p.getBoolean(Settings.PREF_VOICE_SMART_CLEANUP, Defaults.PREF_VOICE_SMART_CLEANUP)
-                    var rawText = ""
-                    var cleanedText = ""
-                    if (useGeminiAudio) {
+                    if (useGeminiAudio && audio != null) {
+                        var rawText = ""
+                        var cleanedText = ""
                         val aiPair = SMBoardTranslateEngine.transcribeVoiceWithGemini(app, audio, basicOn, smartOn)
                         if (aiPair != null && aiPair.second.isNotBlank()) {
                             rawText = SMBoardVoiceCleanup.fixBurmeseSpacing(aiPair.first.ifBlank { aiPair.second })
                             cleanedText = SMBoardVoiceCleanup.cleanAfterGemini(app, aiPair.second)
                         }
-                    }
-                    if (cleanedText.isEmpty()) {
-                        rawText = MyanmarVoiceEngine.transcribe(app, audio).trim()
-                        if (rawText.isNotEmpty()) {
-                            val preFixedRaw = SMBoardVoiceCleanup.fixThoneVerbContext(rawText)
-                            val gemmaOut = if (smartOn && SMBoardLocalAiEngine.isReadyAndEnabled(app)) {
-                                SMBoardLocalAiEngine.cleanWithGemma(app, preFixedRaw)
-                            } else null
-                            cleanedText = if (!gemmaOut.isNullOrBlank()) {
-                                SMBoardVoiceCleanup.cleanAfterLocalAi(app, gemmaOut)
-                            } else {
-                                SMBoardVoiceCleanup.cleanTextOffline(app, preFixedRaw)
+                        if (cleanedText.isEmpty()) {
+                            // Previous fallback: offline ASR on the whole clip.
+                            rawText = MyanmarVoiceEngine.transcribe(app, audio).trim()
+                            if (rawText.isNotEmpty()) {
+                                cleanedText = SMBoardVoiceCleanup.cleanTextOffline(
+                                    app, SMBoardVoiceCleanup.fixThoneVerbContext(rawText)
+                                )
                             }
                         }
+                        insertResult(app, gen, rawText, cleanedText)
+                        return@execute
                     }
-                    main.post {
-                        busy.set(false)
-                        if (!cancelled.get() && cleanedText.isNotEmpty()) {
-                            val targetIme = imeRef?.get()
-                            targetIme?.onTextInput(cleanedText)
-                            setUi(IDLE, "")
-                            val showBar = app.prefs().getBoolean(Settings.PREF_VOICE_POST_BAR, Defaults.PREF_VOICE_POST_BAR)
-                            if (showBar && targetIme != null) {
-                                SMBoardVoiceBarHelper.showPostVoiceBar(targetIme, rawText, cleanedText)
-                            } else {
-                                SMBoardVoiceBarHelper.dismiss()
-                            }
-                        } else if (!cancelled.get()) {
-                            SMBoardVoiceBarHelper.dismiss()
-                            flash("စကားသံ မကြားရပါ")
+                    // Offline: transcribe only the tail; earlier segments
+                    // were already done while recording.
+                    if (tail != null) {
+                        val from = if (tail.end - tail.start < MIN_TRANSCRIBE_SAMPLES) {
+                            maxOf(0, tail.end - MIN_TRANSCRIBE_SAMPLES)
+                        } else tail.start
+                        val tailAudio = samples.copyOfRange(from, tail.end)
+                        val tailText = try {
+                            MyanmarVoiceEngine.transcribe(app, tailAudio).trim()
+                        } catch (t: Throwable) {
+                            if (segmentTexts.all { it.isEmpty() }) throw t
+                            segmentError.set(true)
+                            ""
+                        }
+                        segmentTexts.add(tailText)
+                    }
+                    val rawText = SMBoardVoiceCleanup.fixBurmeseSpacing(
+                        segmentTexts.filter { it.isNotEmpty() }.joinToString(" ")
+                    )
+                    if (rawText.isEmpty()) {
+                        if (segmentError.get()) {
+                            throw IllegalStateException("အသံစနစ် ဖွင့်မရပါ")
+                        }
+                        insertResult(app, gen, "", "")
+                        return@execute
+                    }
+                    val preFixedRaw = SMBoardVoiceCleanup.fixThoneVerbContext(rawText)
+                    // Basic (rule) cleanup is instant: insert now, never
+                    // wait for Gemma.
+                    val basicText = SMBoardVoiceCleanup.cleanTextOffline(app, preFixedRaw)
+                    insertResult(app, gen, rawText, basicText) { targetIme, showBar ->
+                        if (smartOn && basicText.isNotEmpty() &&
+                            SMBoardLocalAiEngine.isReadyAndEnabled(app)
+                        ) {
+                            runSmartCleanupAsync(app, targetIme, rawText, preFixedRaw, basicText, showBar)
                         }
                     }
                 } catch (t: Throwable) {
                     main.post {
                         busy.set(false)
-                        SMBoardVoiceBarHelper.dismiss()
-                        flash(t.message?.take(44) ?: "အသံပြောင်းမရပါ")
+                        if (gen == sessionGen.get() && !cancelled.get()) {
+                            SMBoardVoiceBarHelper.dismiss()
+                            flash(t.message?.take(44) ?: "အသံပြောင်းမရပါ")
+                        }
                     }
                 }
             }
         }, "smboard-mic").start()
+    }
+
+    /**
+     * Inserts [text] on the main thread and shows the post-voice bar.
+     * [afterInsert] runs right after insertion (used to kick off async
+     * smart cleanup without blocking the insert).
+     */
+    private fun insertResult(
+        app: Context,
+        gen: Int,
+        rawText: String,
+        text: String,
+        afterInsert: ((LatinIME, Boolean) -> Unit)? = null,
+    ) {
+        main.post {
+            busy.set(false)
+            if (gen != sessionGen.get() || cancelled.get()) return@post
+            if (text.isEmpty()) {
+                SMBoardVoiceBarHelper.dismiss()
+                flash("စကားသံ မကြားရပါ")
+                return@post
+            }
+            val targetIme = imeRef?.get()
+            targetIme?.onTextInput(text)
+            setUi(IDLE, "")
+            val showBar = app.prefs()
+                .getBoolean(Settings.PREF_VOICE_POST_BAR, Defaults.PREF_VOICE_POST_BAR)
+            if (showBar && targetIme != null) {
+                SMBoardVoiceBarHelper.showPostVoiceBar(targetIme, rawText, text)
+            } else {
+                SMBoardVoiceBarHelper.dismiss()
+            }
+            if (targetIme != null) afterInsert?.invoke(targetIme, showBar)
+        }
+    }
+
+    /**
+     * Gemma smart cleanup after insertion. Replaces the basic text only if
+     * the editor still ends with exactly what we inserted (guard inside
+     * [SMBoardVoiceBarHelper.applySmartReplacement]); slow or failed runs
+     * silently keep the basic text.
+     */
+    private fun runSmartCleanupAsync(
+        app: Context,
+        ime: LatinIME,
+        rawText: String,
+        preFixedRaw: String,
+        basicText: String,
+        showBar: Boolean,
+    ) {
+        smartExec.execute {
+            val startedMs = System.currentTimeMillis()
+            val smartText = try {
+                val gemmaOut = SMBoardLocalAiEngine.cleanWithGemma(app, preFixedRaw)
+                if (gemmaOut.isNullOrBlank()) null
+                else SMBoardVoiceCleanup.cleanAfterLocalAi(app, gemmaOut)
+            } catch (_: Throwable) {
+                null
+            }
+            if (smartText.isNullOrBlank() || smartText == basicText) return@execute
+            if (System.currentTimeMillis() - startedMs > SMART_TIMEOUT_MS) return@execute
+            main.post {
+                SMBoardVoiceBarHelper.applySmartReplacement(
+                    ime, basicText, smartText, rawText, showBar
+                )
+            }
+        }
     }
 
     private fun pulse(rms: Float) = main.post {
