@@ -8,13 +8,16 @@ if [ -f "$OUT_SO" ] && [ "$(stat -c%s "$OUT_SO")" -gt 200000 ]; then
   exit 0
 fi
 
+SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+
 NDK_DIR=""
 for cand in \
+  "${ANDROID_NDK_LATEST_HOME:-}" \
   "${ANDROID_NDK_HOME:-}" \
   "${ANDROID_NDK_ROOT:-}" \
-  "${ANDROID_HOME:-/usr/local/lib/android/sdk}/ndk/28.0.13004108" \
-  /usr/local/lib/android/sdk/ndk/* \
-  "${ANDROID_HOME:-/usr/local/lib/android/sdk}/ndk/"*; do
+  "$SDK_ROOT/ndk/28.0.13004108" \
+  "$SDK_ROOT"/ndk/* \
+  /usr/local/lib/android/sdk/ndk/*; do
   if [ -n "$cand" ] && [ -f "$cand/build/cmake/android.cmake" ]; then
     NDK_DIR="$cand"
     break
@@ -23,9 +26,31 @@ done
 
 if [ -z "$NDK_DIR" ]; then
   echo "Installing Android NDK 28.0.13004108 via sdkmanager..."
-  SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-  yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "ndk;28.0.13004108" >/dev/null
+  SDKMGR=""
+  for m in \
+    "$(command -v sdkmanager 2>/dev/null || true)" \
+    "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" \
+    "$SDK_ROOT"/cmdline-tools/*/bin/sdkmanager \
+    "$SDK_ROOT/tools/bin/sdkmanager"; do
+    if [ -n "$m" ] && [ -x "$m" ]; then
+      SDKMGR="$m"
+      break
+    fi
+  done
+  if [ -z "$SDKMGR" ]; then
+    echo "ERROR: sdkmanager not found under $SDK_ROOT"
+    exit 1
+  fi
+  set +o pipefail
+  yes 2>/dev/null | "$SDKMGR" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
+  yes 2>/dev/null | "$SDKMGR" --sdk_root="$SDK_ROOT" "ndk;28.0.13004108"
+  set -o pipefail
   NDK_DIR="$SDK_ROOT/ndk/28.0.13004108"
+fi
+
+if [ ! -f "$NDK_DIR/build/cmake/android.cmake" ]; then
+  echo "ERROR: Android NDK cmake toolchain missing at $NDK_DIR"
+  exit 1
 fi
 echo "Using Android NDK: $NDK_DIR"
 
