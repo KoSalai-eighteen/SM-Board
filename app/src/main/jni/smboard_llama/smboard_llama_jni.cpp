@@ -75,8 +75,6 @@ Java_helium314_keyboard_keyboard_SMBoardLlamaBridge_nativeLoadModel(
 
     llama_model_params mparams = llama_model_default_params();
     mparams.n_gpu_layers = 0;
-    mparams.use_mmap = true;
-    mparams.use_mlock = false;
 
 #if SM_MODEL_API_V2 == 1
     g_model = llama_model_load_from_file(path.c_str(), mparams);
