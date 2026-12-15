@@ -2,7 +2,6 @@
 package helium314.keyboard.settings
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -42,7 +41,6 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
@@ -84,9 +82,9 @@ fun SearchSettingsScreen(
 ) {
     val dark = isSystemInDarkTheme()
     val cardColor = if (dark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
-    val cardBorder = if (dark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA)
-    val subColor = if (dark) Color(0xFF8E8E93) else Color(0xFF6C6C70)
-    val divColor = if (dark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA)
+    val cardBorder = if (dark) Color.White.copy(alpha = 0.10f) else Color.Transparent
+    val subColor = if (dark) Color(0xFF98989D) else Color(0xFF6E6E73)
+    val divColor = if (dark) Color(0xFF38383A) else Color(0xFFC6C6C8)
 
     SearchScreen(
         onClickBack = onClickBack,
@@ -127,11 +125,11 @@ fun SearchSettingsScreen(
                             Text(
                                 text = stringResource(headerRes).uppercase(),
                                 color = subColor,
-                                fontSize = 12.sp,
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 letterSpacing = 0.7.sp,
                                 modifier = Modifier.padding(
-                                    start = 14.dp,
+                                    start = 6.dp,
                                     top = if (sIdx == 0) 4.dp else 18.dp,
                                     bottom = 8.dp
                                 )
@@ -141,9 +139,9 @@ fun SearchSettingsScreen(
                         }
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(20.dp),
+                            shape = RoundedCornerShape(16.dp),
                             color = cardColor,
-                            border = BorderStroke(0.6.dp, cardBorder)
+                            border = BorderStroke(0.5.dp, cardBorder)
                         ) {
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 keys.forEachIndexed { kIdx, key ->
@@ -152,7 +150,7 @@ fun SearchSettingsScreen(
                                         if (kIdx > 0) {
                                             HorizontalDivider(
                                                 modifier = Modifier.padding(start = 16.dp),
-                                                thickness = 0.6.dp,
+                                                thickness = 0.5.dp,
                                                 color = divColor
                                             )
                                         }
@@ -185,19 +183,14 @@ fun <T : Any?> SearchScreen(
     val dark = isSystemInDarkTheme()
     val bgColor = if (dark) Color(0xFF000000) else Color(0xFFF2F2F7)
     val cardColor = if (dark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
-    val cardBorder = if (dark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA)
-    val titleColor = if (dark) Color(0xFFFFFFFF) else Color(0xFF111114)
+    val cardBorder = if (dark) Color.White.copy(alpha = 0.10f) else Color.Transparent
+    val titleColor = if (dark) Color(0xFFFFFFFF) else Color(0xFF000000)
     val accentBlue = if (dark) Color(0xFF0A84FF) else Color(0xFF007AFF)
 
     var searchText by remember { mutableStateOf(TextFieldValue()) }
-    var showSearch by remember { mutableStateOf(false) }
 
-    fun setShowSearch(value: Boolean) {
-        showSearch = value
-        if (!value) searchText = TextFieldValue()
-    }
     BackHandler {
-        if (showSearch || searchText.text.isNotEmpty()) setShowSearch(false)
+        if (searchText.text.isNotEmpty()) searchText = TextFieldValue()
         else onClickBack()
     }
 
@@ -217,12 +210,9 @@ fun <T : Any?> SearchScreen(
         ) {
             Box(
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
-                    .clickable {
-                        if (showSearch) setShowSearch(false)
-                        else onClickBack()
-                    },
+                    .clickable { onClickBack() },
                 contentAlignment = Alignment.CenterStart
             ) {
                 Canvas(modifier = Modifier.size(20.dp)) {
@@ -240,9 +230,7 @@ fun <T : Any?> SearchScreen(
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CompositionLocalProvider(LocalContentColor provides accentBlue) {
-                    if (icon == null) {
-                        IconButton(onClick = { setShowSearch(!showSearch) }) { SearchIcon() }
-                    } else {
+                    if (icon != null) {
                         icon()
                     }
                     if (menu != null) {
@@ -277,9 +265,9 @@ fun <T : Any?> SearchScreen(
             CompositionLocalProvider(
                 LocalTextStyle provides TextStyle(
                     color = titleColor,
-                    fontSize = 28.sp,
+                    fontSize = 34.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.5).sp
+                    letterSpacing = (-0.6).sp
                 ),
                 LocalContentColor provides titleColor
             ) {
@@ -289,17 +277,18 @@ fun <T : Any?> SearchScreen(
 
         // iOS Rounded Search Field
         ExpandableSearchField(
-            expanded = showSearch,
-            onDismiss = { setShowSearch(false) },
+            expanded = false,
+            onDismiss = { searchText = TextFieldValue() },
             search = searchText,
             onSearchChange = { searchText = it },
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 6.dp)
-                .clip(RoundedCornerShape(14.dp)),
+                .clip(RoundedCornerShape(999.dp))
+                .background(if (dark) Color.White.copy(alpha = 0.12f) else Color(0xFF767680).copy(alpha = 0.12f)),
             colors = TextFieldDefaults.colors(
-                focusedContainerColor = cardColor,
-                unfocusedContainerColor = cardColor,
+                focusedContainerColor = if (dark) Color.White.copy(alpha = 0.12f) else Color(0xFF767680).copy(alpha = 0.12f),
+                unfocusedContainerColor = if (dark) Color.White.copy(alpha = 0.12f) else Color(0xFF767680).copy(alpha = 0.12f),
                 focusedIndicatorColor = Color.Transparent,
                 unfocusedIndicatorColor = Color.Transparent
             )
@@ -319,9 +308,9 @@ fun <T : Any?> SearchScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp),
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = cardColor,
-                    border = BorderStroke(0.6.dp, cardBorder)
+                    border = BorderStroke(0.5.dp, cardBorder)
                 ) {
                     LazyColumn(
                         modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
@@ -345,27 +334,44 @@ fun ExpandableSearchField(
     modifier: Modifier = Modifier,
     colors: TextFieldColors = TextFieldDefaults.colors(),
 ) {
+    // iOS-style: search field is always visible; [expanded] only requests focus.
     val focusRequester = remember { FocusRequester() }
-
     LaunchedEffect(expanded) {
         if (expanded) focusRequester.requestFocus()
     }
-    AnimatedVisibility(visible = expanded, modifier = Modifier.fillMaxWidth()) {
-        TextField(
-            value = search,
-            onValueChange = onSearchChange,
-            modifier = modifier.focusRequester(focusRequester),
-            leadingIcon = { SearchIcon() },
-            trailingIcon = {
-                IconButton(onClick = {
-                    if (search.text.isBlank()) onDismiss()
-                    else onSearchChange(TextFieldValue())
-                }) { CloseIcon(android.R.string.cancel) }
-            },
-            singleLine = true,
-            colors = colors,
-            textStyle = contentTextDirectionStyle,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search)
-        )
+    Row(
+        modifier = modifier
+            .height(38.dp)
+            .padding(start = 12.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SearchIcon()
+        Spacer(Modifier.size(6.dp))
+        Box(modifier = Modifier.weight(1f)) {
+            if (search.text.isEmpty()) {
+                Text(
+                    text = "Search",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 15.sp,
+                )
+            }
+            androidx.compose.foundation.text.BasicTextField(
+                value = search,
+                onValueChange = onSearchChange,
+                singleLine = true,
+                textStyle = contentTextDirectionStyle.copy(
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 15.sp,
+                ),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+            )
+        }
+        if (search.text.isNotEmpty()) {
+            IconButton(
+                onClick = { onSearchChange(TextFieldValue()) },
+                modifier = Modifier.size(40.dp),
+            ) { CloseIcon(android.R.string.cancel) }
+        }
     }
 }
