@@ -614,20 +614,23 @@ object SMBoardVoiceBarHelper {
         }
 
         private fun updateShaders(w: Float) {
+            // Neutral white/gray waveform (TTKeyboard / Siri style) so it
+            // sits quietly on the Liquid Glass pill; red stays only on the
+            // mic and the Done check, which carry the "recording" signal.
             val glowCols = if (isDark) {
-                intArrayOf(0x00FF3B30, 0x45FF3B30, 0x66FF5E57, 0x45FF3B30, 0x00FF3B30)
+                intArrayOf(0x00FFFFFF, 0x2EFFFFFF, 0x47FFFFFF, 0x2EFFFFFF, 0x00FFFFFF)
             } else {
-                intArrayOf(0x00E02424, 0x30E02424, 0x48FF3B30, 0x30E02424, 0x00E02424)
+                intArrayOf(0x003C3C43, 0x263C3C43, 0x3D3C3C43, 0x263C3C43, 0x003C3C43)
             }
             val midCols = if (isDark) {
-                intArrayOf(0x00FF5E57, 0x99FF5E57.toInt(), 0xDDFF7B72.toInt(), 0x99FF5E57.toInt(), 0x00FF5E57)
+                intArrayOf(0x00D1D1D6, 0x8CD1D1D6.toInt(), 0xC7E5E5EA.toInt(), 0x8CD1D1D6.toInt(), 0x00D1D1D6)
             } else {
-                intArrayOf(0x00E02424, 0x88E02424.toInt(), 0xCCFF3B30.toInt(), 0x88E02424.toInt(), 0x00E02424)
+                intArrayOf(0x0048484A, 0x9948484A.toInt(), 0xCC2C2C2E.toInt(), 0x9948484A.toInt(), 0x0048484A)
             }
             val coreCols = if (isDark) {
-                intArrayOf(0x00FF8A80, 0xAAFF9E94.toInt(), 0xF2FFE3E0.toInt(), 0xAAFF9E94.toInt(), 0x00FF8A80)
+                intArrayOf(0x00FFFFFF, 0xB3FFFFFF.toInt(), 0xFFFFFFFF.toInt(), 0xB3FFFFFF.toInt(), 0x00FFFFFF)
             } else {
-                intArrayOf(0x00D91E18, 0xBBE02424.toInt(), 0xFFFF3B30.toInt(), 0xBBE02424.toInt(), 0x00D91E18)
+                intArrayOf(0x001C1C1E, 0xCC1C1C1E.toInt(), 0xFF000000.toInt(), 0xCC1C1C1E.toInt(), 0x001C1C1E)
             }
             val pos = floatArrayOf(0f, 0.22f, 0.50f, 0.78f, 1f)
             glowPaint.shader = LinearGradient(0f, 0f, w, 0f, glowCols, pos, Shader.TileMode.CLAMP)
