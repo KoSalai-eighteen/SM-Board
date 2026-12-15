@@ -313,6 +313,129 @@ fun TranslateSettingsScreen(onClickBack: () -> Unit) {
 
             Spacer(Modifier.height(16.dp))
 
+            // 0b. Clean up text (TT-style): toggle + Basic/Smart mode.
+            // Maps onto the existing prefs: toggle off = both false (raw),
+            // Basic = cleanup on/smart off, Smart = both on. Defaults are
+            // both true, so existing users keep today's behavior.
+            val cleanupBasic = remember(prefTick) {
+                prefs.getBoolean(Settings.PREF_VOICE_CLEANUP, Defaults.PREF_VOICE_CLEANUP)
+            }
+            val cleanupSmart = remember(prefTick) {
+                prefs.getBoolean(Settings.PREF_VOICE_SMART_CLEANUP, Defaults.PREF_VOICE_SMART_CLEANUP)
+            }
+            val cleanupOn = cleanupBasic || cleanupSmart
+            val cleanupMode = if (cleanupSmart) "smart" else "basic"
+            fun setCleanup(on: Boolean, smart: Boolean) {
+                prefs.edit {
+                    putBoolean(Settings.PREF_VOICE_CLEANUP, on)
+                    putBoolean(Settings.PREF_VOICE_SMART_CLEANUP, on && smart)
+                }
+                if (on && smart) SMBoardLocalAiEngine.setEnabled(ctx, true)
+            }
+            TrSectionTitle("Clean up text · စာသန့်ရှင်းရေး", accentBlue, p)
+            IosFrostedCard(p = p) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { setCleanup(!cleanupOn, cleanupSmart) }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                        Text("Clean up text", color = p.title, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = "Adds punctuation and writes numbers and English words properly. " +
+                                "ပုဒ်မ၊ ဂဏန်းနှင့် English စကားလုံးများကို မှန်အောင်ရေးပေးသည်။",
+                            color = p.subtitle,
+                            fontSize = 11.5.sp,
+                            lineHeight = 16.5.sp,
+                        )
+                    }
+                    TrToggle(
+                        checked = cleanupOn,
+                        accent = accentBlue,
+                        dark = dark,
+                        onToggle = { setCleanup(it, cleanupSmart) },
+                    )
+                }
+                AnimatedVisibility(visible = cleanupOn) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        IosInsetDivider(p, inset = 16.dp)
+                        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp)) {
+                            IosSegmentedPill(
+                                options = listOf(
+                                    "Basic" to "basic",
+                                    "Smart ✦" to "smart",
+                                ),
+                                selected = cleanupMode,
+                                onSelect = { setCleanup(true, it == "smart") },
+                                p = p,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = if (cleanupMode == "smart")
+                                    "Smart: Basic အရင်ထည့်ပြီး Gemma AI က နောက်မှ ပြင်ပေးသည် (Undo ရသည်)။ " +
+                                        "One-time download of about 292 MB."
+                                else
+                                    "Basic: ပုဒ်မ/ဂဏန်း/English ပြောင်းခြင်းကို ချက်ချင်းလုပ်ပေးသည်။ Download မလိုပါ။",
+                                color = p.subtitle,
+                                fontSize = 11.5.sp,
+                                lineHeight = 16.5.sp,
+                            )
+                            if (cleanupMode == "smart" && localAiNativeOk) {
+                                Spacer(Modifier.height(10.dp))
+                                when {
+                                    dlState.downloading -> Text(
+                                        text = "Downloading… ${(dlState.progress * 100).toInt()}% " +
+                                            "(${dlState.downloadedMb.toInt()} / ${dlState.totalMb.toInt()} MB) · " +
+                                            "ပြီးသည်အထိ Basic ဖြင့် အလုပ်လုပ်မည်",
+                                        color = accentBlue,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                    localAiDownloaded && localAiEnabled -> Text(
+                                        text = "✓ Smart model Ready (${localAiSizeMb.toInt()} MB)",
+                                        color = Color(0xFF30D158),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                    localAiDownloaded -> Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(accentBlue)
+                                            .clickable { SMBoardLocalAiEngine.setEnabled(ctx, true) }
+                                            .padding(vertical = 10.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text("Smart model ဖွင့်ရန်", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                    }
+                                    else -> Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(accentBlue)
+                                            .clickable { SMBoardLocalAiEngine.startDownload(ctx) }
+                                            .padding(vertical = 10.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = "⬇ Download Smart model (~292 MB)",
+                                            color = Color.White,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+
             // 1. Default Language Pair & Output Mode
             TrSectionTitle("Language & Output · ဘာသာနှင့် စာထည့်ပုံစံ", accentBlue, p)
             IosFrostedCard(p = p) {
