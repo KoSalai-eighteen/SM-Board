@@ -1,4 +1,4 @@
-name: Fix SM-Board NDK Pipe
+name: Fix SM-Board NDK Toolchain
 
 on:
   workflow_dispatch:
@@ -7,12 +7,12 @@ permissions:
   contents: write
 
 jobs:
-  fix-ndk-pipe:
+  fix-ndk-toolchain:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Update scripts/build-llama-jni.sh with safe NDK detection & install
+      - name: Fix android.toolchain.cmake path and PIC flag in scripts/build-llama-jni.sh
         run: |
           python3 - <<'PYEOF'
           import textwrap
@@ -41,7 +41,7 @@ jobs:
                 "$SDK_ROOT/ndk/28.0.13004108" \
                 "$SDK_ROOT"/ndk/* \
                 /usr/local/lib/android/sdk/ndk/*; do
-                if [ -n "$cand" ] && [ -f "$cand/build/cmake/android.cmake" ]; then
+                if [ -n "$cand" ] && [ -f "$cand/build/cmake/android.toolchain.cmake" ]; then
                   NDK_DIR="$cand"
                   break
                 fi
@@ -71,8 +71,9 @@ jobs:
                 NDK_DIR="$SDK_ROOT/ndk/28.0.13004108"
               fi
 
-              if [ ! -f "$NDK_DIR/build/cmake/android.cmake" ]; then
-                echo "ERROR: Android NDK cmake toolchain missing at $NDK_DIR"
+              TOOLCHAIN="$NDK_DIR/build/cmake/android.toolchain.cmake"
+              if [ ! -f "$TOOLCHAIN" ]; then
+                echo "ERROR: Android NDK cmake toolchain missing at $TOOLCHAIN"
                 exit 1
               fi
               echo "Using Android NDK: $NDK_DIR"
@@ -104,11 +105,12 @@ jobs:
 
               cmake -S "app/src/main/jni/smboard_llama" -B "$BUILD_DIR" \
                 -G "Unix Makefiles" \
-                -DCMAKE_TOOLCHAIN_FILE="$NDK_DIR/build/cmake/android.cmake" \
+                -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN" \
                 -DANDROID_ABI=arm64-v8a \
                 -DANDROID_PLATFORM=android-24 \
                 -DANDROID_STL=c++_static \
                 -DCMAKE_BUILD_TYPE=Release \
+                -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
                 -DGGML_CPU_KLEIDIAI=OFF \
                 -DLLAMA_CPP_DIR="$LLAMA_DIR" \
                 -DCMAKE_CXX_FLAGS="-O3 -DSM_MEM_CLEAR_MODE=$MEM_MODE -DSM_MODEL_API_V2=$MODEL_V2" \
@@ -127,7 +129,7 @@ jobs:
           """).lstrip("\n")
           p.write_text(script, "utf-8")
           p.chmod(0o755)
-          print("OK: updated scripts/build-llama-jni.sh")
+          print("OK: fixed android.toolchain.cmake in scripts/build-llama-jni.sh")
           PYEOF
 
       - name: Commit and push fix
@@ -136,6 +138,6 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -f scripts/build-llama-jni.sh
           if ! git diff --cached --quiet; then
-            git commit -m "Fix NDK broken pipe in scripts/build-llama-jni.sh [skip ci]"
+            git commit -m "Fix android.toolchain.cmake path in scripts/build-llama-jni.sh [skip ci]"
             git push
           fi
