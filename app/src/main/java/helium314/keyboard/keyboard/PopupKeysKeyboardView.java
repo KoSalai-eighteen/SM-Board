@@ -45,6 +45,13 @@ public class PopupKeysKeyboardView extends KeyboardView implements PopupKeysPane
     private int mOriginX;
     private int mOriginY;
     private Key mCurrentKey;
+    /** iOS single-row glass pill mode for the currently attached keyboard. */
+    private boolean mIosPill;
+    private final Drawable mDefaultBackground;
+    private final int mBasePaddingLeft;
+    private final int mBasePaddingTop;
+    private final int mBasePaddingRight;
+    private final int mBasePaddingBottom;
 
     private int mActivePointerId;
 
@@ -61,6 +68,14 @@ public class PopupKeysKeyboardView extends KeyboardView implements PopupKeysPane
                 R.styleable.PopupKeysKeyboardView, defStyle, R.style.PopupKeysKeyboardView);
         mDivider = popupKeysKeyboardViewAttr.getDrawable(R.styleable.PopupKeysKeyboardView_divider);
         popupKeysKeyboardViewAttr.recycle();
+        // Remember the styled background/padding: pill mode replaces both, and
+        // Colors.setBackground only tints the existing drawable, so the
+        // original must be restored when leaving pill mode.
+        mDefaultBackground = getBackground();
+        mBasePaddingLeft = getPaddingLeft();
+        mBasePaddingTop = getPaddingTop();
+        mBasePaddingRight = getPaddingRight();
+        mBasePaddingBottom = getPaddingBottom();
         mKeyDetector = new PopupKeysDetector(getResources().getDimension(
                 R.dimen.config_popup_keys_keyboard_slide_allowance));
     }
@@ -78,8 +93,31 @@ public class PopupKeysKeyboardView extends KeyboardView implements PopupKeysPane
     }
 
     @Override
+    protected void onDrawKeyBackground(@NonNull final Key key, @NonNull final Canvas canvas,
+            @NonNull final Drawable background) {
+        if (!mIosPill) {
+            super.onDrawKeyBackground(key, canvas, background);
+            return;
+        }
+        // Pill: no per-key background, the glass pill shows through; only the
+        // selected key gets a highlight capsule.
+        if (key == mCurrentKey && !key.isSpacer()) {
+            SMBoardGlassHelper.drawPopupPillSelected(canvas, key.getDrawWidth(), key.getHeight(),
+                    getResources().getDisplayMetrics().density);
+        }
+    }
+
+    @Override
     protected void onDrawKeyTopVisuals(@NonNull final Key key, @NonNull final Canvas canvas,
             @NonNull final Paint paint, @NonNull final KeyDrawParams params) {
+        if (mIosPill && key == mCurrentKey && !key.isSpacer()) {
+            // Selected glyph drawn larger, iOS-style.
+            canvas.save();
+            canvas.scale(1.28f, 1.28f, key.getDrawWidth() / 2f, key.getHeight() / 2f);
+            super.onDrawKeyTopVisuals(key, canvas, paint, params);
+            canvas.restore();
+            return;
+        }
         if (!key.isSpacer() || !(key instanceof PopupKeysKeyboard.PopupKeyDivider)
                 || mDivider == null) {
             super.onDrawKeyTopVisuals(key, canvas, paint, params);
@@ -95,8 +133,34 @@ public class PopupKeysKeyboardView extends KeyboardView implements PopupKeysPane
     }
 
     @Override
+    public void invalidateKey(final Key key) {
+        // Pill highlight/scale can extend past the key rect; redraw the whole
+        // (small) panel so the previous selection is cleared cleanly.
+        if (mIosPill) {
+            invalidateAllKeys();
+        } else {
+            super.invalidateKey(key);
+        }
+    }
+
+    @Override
     public void setKeyboard(@NonNull final Keyboard keyboard) {
+        mIosPill = keyboard instanceof PopupKeysKeyboard
+                && ((PopupKeysKeyboard) keyboard).mIsIosPill;
+        final float density = getResources().getDisplayMetrics().density;
+        if (mIosPill) {
+            setPadding((int) (6 * density), (int) (4 * density),
+                    (int) (6 * density), (int) (4 * density));
+        } else {
+            setPadding(mBasePaddingLeft, mBasePaddingTop, mBasePaddingRight, mBasePaddingBottom);
+            setBackground(mDefaultBackground);
+            setElevation(0f);
+        }
         super.setKeyboard(keyboard);
+        if (mIosPill) {
+            // after super, which would otherwise tint the pill drawable
+            SMBoardGlassHelper.applyPopupPillBackground(this);
+        }
         mKeyDetector.setKeyboard(
                 keyboard, -getPaddingLeft(), -getPaddingTop() + getVerticalCorrection());
         if (AccessibilityUtils.Companion.getInstance().isAccessibilityEnabled()) {

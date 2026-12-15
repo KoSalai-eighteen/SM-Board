@@ -17,12 +17,14 @@ import android.graphics.Paint;
 import android.graphics.Paint.Align;
 import android.graphics.PorterDuff;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.NinePatchDrawable;
 import android.text.TextUtils;
 import android.util.AttributeSet;
 import android.view.View;
+import android.view.inputmethod.EditorInfo;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -97,6 +99,7 @@ public class KeyboardView extends View {
     private final Canvas mOffscreenCanvas = new Canvas();
     @NonNull
     private final Paint mPaint = new Paint();
+    private final RectF mSmRectF = new RectF();
     private final Paint.FontMetrics mFontMetrics = new Paint.FontMetrics();
 
     public KeyboardView(final Context context, final AttributeSet attrs) {
@@ -380,6 +383,48 @@ public class KeyboardView extends View {
         canvas.restoreToCount(smSave);
     }
 
+    // SM-Board iOS-family visuals (shift inverse / caps bar / return text label).
+    // Glass prefs are synced in onDrawKeyboard before any key is drawn.
+    private boolean isSmIosFamily() {
+        return this instanceof MainKeyboardView
+                && SMBoardGlassHelper.INSTANCE.isIosFamilyTheme(SMBoardGlassHelper.getCachedTheme());
+    }
+
+    private boolean isSmShiftActive(final Key key) {
+        final Keyboard keyboard = getKeyboard();
+        return key.isShift() && keyboard != null
+                && keyboard.mId.getElement().isAlphabetShifted() && isSmIosFamily();
+    }
+
+    private boolean isSmCapsLocked(final Key key) {
+        final Keyboard keyboard = getKeyboard();
+        return key.isShift() && keyboard != null
+                && keyboard.mId.getElement() == KeyboardElement.ALPHABET_SHIFT_LOCKED
+                && isSmIosFamily();
+    }
+
+    /** iOS return-key text for a real IME action; null keeps the existing icon. */
+    @Nullable
+    private String smReturnActionLabel(final Key key) {
+        final Keyboard keyboard = getKeyboard();
+        if (keyboard == null || key.getCode() != Constants.CODE_ENTER
+                || key.getLabel() != null || key.hasCustomActionLabel() || !isSmIosFamily()) {
+            return null;
+        }
+        // imeAction already excludes IME_FLAG_NO_ENTER_ACTION and custom action labels
+        // (see InputTypeUtils.getImeOptionsActionIdFromEditorInfo); SHIFT_ENTER
+        // (multiline manual-shift) has a different code and keeps its enter icon.
+        final int resId = switch (keyboard.mId.getImeAction()) {
+            case EditorInfo.IME_ACTION_SEARCH -> R.string.label_search_key;
+            case EditorInfo.IME_ACTION_SEND -> R.string.label_send_key;
+            case EditorInfo.IME_ACTION_GO -> R.string.label_go_key;
+            case EditorInfo.IME_ACTION_DONE -> R.string.label_done_key;
+            case EditorInfo.IME_ACTION_NEXT -> R.string.label_next_key;
+            default -> 0;
+        };
+        return resId == 0 ? null : getContext().getString(resId);
+    }
+
     // Draw key background.
     protected void onDrawKeyBackground(@NonNull final Key key, @NonNull final Canvas canvas,
             @NonNull final Drawable background) {
@@ -403,6 +448,22 @@ public class KeyboardView extends View {
         background.setBounds(0, 0, bgWidth, bgHeight);
         canvas.translate(bgX, bgY);
         background.draw(canvas);
+        if (isSmShiftActive(key)) {
+            // iOS: active shift is filled inverse (normal-key fill over functional gray);
+            // the arrow/label is drawn in key-text color on top of it.
+            final float d = getResources().getDisplayMetrics().density;
+            final float left = 0.7f * d;
+            final float top = 0.7f * d;
+            final float right = bgWidth - 0.7f * d;
+            final float bottom = bgHeight - 1.6f * d;
+            if (right > left + 2f && bottom > top + 2f) {
+                final float r = Math.min(9f * d, Math.min(right - left, bottom - top) * 0.45f);
+                mPaint.setStyle(Paint.Style.FILL);
+                mPaint.setColor(mColors.get(ColorType.KEY_BACKGROUND));
+                mSmRectF.set(left, top, right, bottom);
+                canvas.drawRoundRect(mSmRectF, r, r, mPaint);
+            }
+        }
         SMBoardGlassHelper.drawKeyGlassOverlay(this, key, canvas, bgWidth, bgHeight);
         canvas.translate(-bgX, -bgY);
     }
@@ -462,7 +523,9 @@ public class KeyboardView extends View {
             }
 
             if (key.isEnabled()) {
-                if (StringUtilsKt.isEmoji(label))
+                if (isSmShiftActive(key))
+                    paint.setColor(mColors.get(ColorType.KEY_TEXT));
+                else if (StringUtilsKt.isEmoji(label))
                     paint.setColor(key.selectTextColor(params) | 0xFF000000); // ignore alpha for emojis (though actually color isn't applied anyway and we could just set white)
                 else if (key.hasActionKeyBackground())
                     paint.setColor(mColors.get(ColorType.ACTION_KEY_ICON));
@@ -568,8 +631,25 @@ public class KeyboardView extends View {
             drawKeyPopupHint(key, canvas, paint, params);
         }
 
+        // iOS return key: action text (Search/Send/Go/Done/Next) instead of icon.
+        final String smReturnLabel = smReturnActionLabel(key);
+        if (smReturnLabel != null && key.isEnabled()) {
+            paint.setTypeface(KeyboardTypeface.resolve(smReturnLabel, params.mTypeface));
+            paint.setTextSize(params.mLabelSize * mFontSizeMultiplier);
+            final float maxWidth = keyWidth * MAX_LABEL_RATIO;
+            final float textWidth = TypefaceUtils.getStringWidth(smReturnLabel, paint);
+            if (textWidth > maxWidth && textWidth > 0f) {
+                paint.setTextSize(paint.getTextSize() * maxWidth / textWidth);
+            }
+            paint.setTextAlign(Align.CENTER);
+            paint.setColor(mColors.get(ColorType.ACTION_KEY_ICON));
+            paint.clearShadowLayer();
+            final float baseline = centerY + TypefaceUtils.getReferenceCharHeight(paint) / 2.0f;
+            canvas.drawText(smReturnLabel, centerX, baseline, paint);
+        }
+
         // Draw key icon.
-        if (label == null && icon != null) {
+        if (label == null && icon != null && smReturnLabel == null) {
             int iconWidth = key.getCode() == Constants.CODE_SPACE && icon instanceof NinePatchDrawable
                 ? (int) (keyWidth * mSpacebarIconWidthRatio * mIconScaleFactor)
                 : (int) (Math.min(icon.getIntrinsicWidth(), keyWidth) * mIconScaleFactor);
@@ -580,6 +660,20 @@ public class KeyboardView extends View {
             int iconX = (keyWidth - iconWidth) / 2; // Align horizontally center.
             setKeyIconColor(key, icon, keyboard);
             drawIcon(canvas, icon, iconX, iconY, iconWidth, iconHeight);
+        }
+
+        // iOS caps lock: underline bar under the shift arrow.
+        if (isSmCapsLocked(key)) {
+            final float d = getResources().getDisplayMetrics().density;
+            final float barWidth = Math.min(keyWidth * 0.34f, 18f * d);
+            final float barHeight = Math.max(2f * d, 2f);
+            final float barBottom = keyHeight - 4.5f * d;
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(mColors.get(ColorType.KEY_TEXT));
+            paint.clearShadowLayer();
+            mSmRectF.set(centerX - barWidth / 2f, barBottom - barHeight,
+                    centerX + barWidth / 2f, barBottom);
+            canvas.drawRoundRect(mSmRectF, barHeight / 2f, barHeight / 2f, paint);
         }
     }
 
@@ -675,7 +769,10 @@ public class KeyboardView extends View {
         if (key.hasActionKeyBackground()) {
             mColors.setColor(icon, ColorType.ACTION_KEY_ICON);
         } else if (key.isShift() && keyboard != null) {
-            if (keyboard.mId.getElement().isAlphabetShifted())
+            if (isSmShiftActive(key))
+                // on the inverse fill: key-text color, not the accent tint
+                mColors.setColor(icon, ColorType.KEY_TEXT);
+            else if (keyboard.mId.getElement().isAlphabetShifted())
                 mColors.setColor(icon, ColorType.SHIFT_KEY_ICON);
             else
                 mColors.setColor(icon, ColorType.KEY_ICON); // normal key if not shifted

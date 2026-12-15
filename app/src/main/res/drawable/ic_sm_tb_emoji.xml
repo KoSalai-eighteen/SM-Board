@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- SM-Board toolbar icon, SF Symbols style: 22dp, 24 viewport, 1.6 thin
+     round-cap stroke, white base so theme tint (imageTintList) applies. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="22dp" android:height="22dp"
     android:viewportWidth="24" android:viewportHeight="24">
-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.75" android:strokeLineCap="round" android:strokeLineJoin="round"
-        android:pathData="M12,3.5 A8.5,8.5 0 1,0 12,20.5 A8.5,8.5 0 1,0 12,3.5 Z" />
-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2.0" android:strokeLineCap="round"
-        android:pathData="M9.1,10.0 L9.1,10.3 M14.9,10.0 L14.9,10.3" />
-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.75" android:strokeLineCap="round" android:strokeLineJoin="round"
-        android:pathData="M8.6,14.1 C9.5,15.6 10.7,16.2 12.0,16.2 C13.3,16.2 14.5,15.6 15.4,14.1" />
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M12.0,3.7 A8.3,8.3 0 1,0 12.0,20.3 A8.3,8.3 0 1,0 12.0,3.7 Z" />
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="2.0" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M9.1,10.1 L9.1,10.35 M14.9,10.1 L14.9,10.35" />
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M8.7,14.2 C9.6,15.6 10.7,16.2 12.0,16.2 C13.3,16.2 14.4,15.6 15.3,14.2" />
 </vector>

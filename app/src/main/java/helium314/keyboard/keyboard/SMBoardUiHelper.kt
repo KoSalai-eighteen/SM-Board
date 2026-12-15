@@ -281,6 +281,59 @@ object SMBoardUiHelper {
     }
 
     /**
+     * iOS emoji category bar: floating glass pill at the panel bottom
+     * (recents first, search last; tabs are built by EmojiPalettesView).
+     * Fill/stroke mirror the suggestion-strip pill so both read as one
+     * material; non-iOS themes get the same pill shape in theme colors.
+     */
+    fun applyEmojiCategoryBar(ctx: Context, bar: View) {
+        val d = ctx.resources.displayMetrics.density
+        val colors = Settings.getValues().mColors
+        val bg = colors.get(ColorType.MAIN_BACKGROUND)
+        val isDark = ColorUtils.calculateLuminance(bg or -0x1000000) < 0.45
+        val fill = if (isDark)
+            ColorUtils.setAlphaComponent(colors.get(ColorType.KEY_BACKGROUND) or -0x1000000, 170)
+        else
+            ColorUtils.setAlphaComponent(Color.WHITE, 170)
+        bar.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 999f
+            setColor(fill)
+            setStroke(
+                (0.5f * d).toInt().coerceAtLeast(1),
+                if (isDark) 0x40FFFFFF else 0x1F000000
+            )
+        }
+        bar.clipToOutline = false
+    }
+
+    /** Selected category gets an iOS-style gray capsule; others dim. */
+    fun styleEmojiCategoryTab(tab: ImageView, selected: Boolean) {
+        val d = tab.resources.displayMetrics.density
+        if (selected) {
+            val keyText = Settings.getValues().mColors.get(ColorType.KEY_TEXT)
+            val capsule = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 999f
+                setColor(ColorUtils.setAlphaComponent(keyText or -0x1000000, 36))
+            }
+            val vInset = (3 * d).toInt()
+            val hInset = (1 * d).toInt()
+            tab.background = LayerDrawable(arrayOf(capsule)).apply {
+                setLayerInset(0, hInset, vInset, hInset, vInset)
+            }
+            tab.alpha = 1f
+        } else {
+            tab.background = null
+            tab.alpha = 0.55f
+        }
+        val tv = TypedValue()
+        if (tab.context.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true)) {
+            tab.foreground = androidx.core.content.ContextCompat.getDrawable(tab.context, tv.resourceId)
+        }
+    }
+
+    /**
      * iOS-family emoji/clipboard panel: translucent glass sheet with 26dp top
      * corners and a subtle top stroke, matching the keyboard frame. The category
      * tab strip already floats in the glass pill (applyStripPill). Non-iOS themes

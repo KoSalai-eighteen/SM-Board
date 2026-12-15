@@ -939,6 +939,7 @@ public class LatinIME extends InputMethodService implements
     public void onWindowHidden() {
         super.onWindowHidden();
         Log.i(TAG, "onWindowHidden");
+        mKeyboardSwitcher.onWindowHidden();
         closeMainKeyboard();
         clearNavigationBarColor();
     }

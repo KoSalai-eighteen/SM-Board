@@ -14,6 +14,7 @@ import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyLabel
 import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyType
 import helium314.keyboard.keyboard.internal.keyboard_parser.floris.SimplePopups
 import helium314.keyboard.keyboard.internal.keyboard_parser.floris.TextKeyData
+import helium314.keyboard.keyboard.internal.keyboard_parser.floris.toTextKey
 import helium314.keyboard.latin.common.isEmoji
 import helium314.keyboard.latin.define.DebugFlags
 import helium314.keyboard.latin.settings.Defaults
@@ -126,11 +127,24 @@ class KeyboardParser(private val params: KeyboardParams, private val context: Co
                 baseKeys.last().removeAll { it.label == KeyLabel.COMMA }
             }
         }
+        // iPhone Layout: iOS order on the ?123 page and #+= second page,
+        // replacing the layout-file rows. The functional rows still provide
+        // #+=/?123 (shift, relabeled below), delete, and ABC (symbol_alpha)
+        // + space + action in the bottom row.
+        val isIosSymbols = isIphoneLayout &&
+                (element == KeyboardElement.SYMBOLS || element == KeyboardElement.SYMBOLS_SHIFTED)
+        if (isIosSymbols) {
+            baseKeys.clear()
+            baseKeys.addAll(iosSymbolRows(element))
+        }
         val numberRow = getNumberRow()
-        addNumberRowOrPopupKeys(baseKeys, numberRow)
+        // iOS symbols already start with the digit row; don't replace it with
+        // the number row or add a duplicate one above it
+        if (!isIosSymbols)
+            addNumberRowOrPopupKeys(baseKeys, numberRow)
         if (element.isAlphabet)
             addSymbolPopupKeys(baseKeys)
-        if (element.isAlphaOrSymbol && params.mId.numberRowEnabled) {
+        if (!isIosSymbols && element.isAlphaOrSymbol && params.mId.numberRowEnabled) {
             val newLabelFlags = defaultLabelFlags or
                     if (Settings.getValues().mShowNumberRowHints) 0 else Key.LABEL_FLAGS_DISABLE_HINT_LABEL
             baseKeys.add(0, numberRow.mapTo(mutableListOf()) { it.copy(newLabelFlags = newLabelFlags) })
@@ -139,6 +153,22 @@ class KeyboardParser(private val params: KeyboardParams, private val context: Co
             params.baseKeys = baseKeys.flatMap { row -> row.map { it.toKeyParams(params) } }
 
         val allFunctionalKeys = LayoutParser.parseLayout(LayoutType.FUNCTIONAL, params, context)
+        if (isIosSymbols) {
+            // the shift key toggles SYMBOLS <-> SYMBOLS_SHIFTED; label it the
+            // iOS way (#+= to reach page 2, ?123 back to page 1) while keeping
+            // its shift code and functional background
+            val toggleLabel = if (element == KeyboardElement.SYMBOLS) "#+=" else "?123"
+            allFunctionalKeys.forEach { row ->
+                for (i in row.indices) {
+                    if (row[i].label == KeyLabel.SHIFT)
+                        row[i] = row[i].copy(
+                            newType = KeyType.FUNCTION,
+                            newCode = KeyCode.SHIFT,
+                            newLabel = toggleLabel,
+                        )
+                }
+            }
+        }
         adjustBottomFunctionalRowAndBaseKeys(allFunctionalKeys, baseKeys)
 
         if (allFunctionalKeys.none { it.singleOrNull()?.isKeyPlaceholder() == true })
@@ -304,6 +334,46 @@ class KeyboardParser(private val params: KeyboardParams, private val context: Co
         val functionalKeysLeft = functionalKeysFromTopLeft.map { it.toKeyParams(params) }
         val functionalKeysRight = functionalKeysFromBottomRight.map { it.toKeyParams(params) }
         return functionalKeysLeft to functionalKeysRight
+    }
+
+    /**
+     * iOS symbol pages. Row 3 sits between the functional #+=/?123 and delete
+     * keys; its keys are widened to fill the row. For Myanmar, ။ and ၊ get
+     * direct keys next to . and , (the iPhone bottom row drops comma/period,
+     * so this keeps Myanmar punctuation one tap away), with . and , also on
+     * their long-press popups. Locale popup keys (e.g. - -> – —) still apply
+     * by label, and $$$ is the locale currency key as in the stock layouts.
+     */
+    private fun iosSymbolRows(element: KeyboardElement): MutableList<MutableList<KeyData>> {
+        fun row(vararg labels: String): MutableList<KeyData> =
+            labels.mapTo(mutableListOf()) { it.toTextKey() }
+        val row3: MutableList<KeyData> = if (params.mId.locale.language == "my") {
+            mutableListOf(
+                ".".toTextKey(listOf("…")),
+                ",".toTextKey(),
+                "။".toTextKey(listOf(".", "…")),
+                "၊".toTextKey(listOf(",")),
+                "?".toTextKey(),
+                "!".toTextKey(),
+                "'".toTextKey(),
+            )
+        } else {
+            listOf(".", ",", "?", "!", "'")
+                .mapTo(mutableListOf()) { TextKeyData(label = it, width = 0.14f) }
+        }
+        return if (element == KeyboardElement.SYMBOLS) {
+            mutableListOf(
+                row("1", "2", "3", "4", "5", "6", "7", "8", "9", "0"),
+                row("-", "/", ":", ";", "(", ")", "$$$", "&", "@", "\""),
+                row3,
+            )
+        } else {
+            mutableListOf(
+                row("[", "]", "{", "}", "#", "%", "^", "*", "+", "="),
+                row("_", "\\", "|", "~", "<", ">", "$$$", "€", "£", "•"),
+                row3,
+            )
+        }
     }
 
     private fun addNumberRowOrPopupKeys(baseKeys: MutableList<MutableList<KeyData>>, numberRow: MutableList<KeyData>) {

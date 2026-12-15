@@ -20,10 +20,13 @@ import helium314.keyboard.latin.utils.TypefaceUtils;
 
 public final class PopupKeysKeyboard extends Keyboard {
     private final int mDefaultKeyCoordX;
+    /** True for the iOS single-row glass pill (iOS-family themes only). */
+    public final boolean mIsIosPill;
 
     PopupKeysKeyboard(final PopupKeysKeyboardParams params) {
         super(params);
         mDefaultKeyCoordX = params.getDefaultKeyCoordX() + params.mAbsolutePopupKeyWidth / 2;
+        mIsIosPill = params.mIsIosPill;
     }
 
     public int getDefaultCoordX() {
@@ -32,6 +35,7 @@ public final class PopupKeysKeyboard extends Keyboard {
 
     static class PopupKeysKeyboardParams extends KeyboardParams {
         public boolean mIsPopupKeysFixedOrder;
+        public boolean mIsIosPill;
         /* package */int mTopRowAdjustment;
         public int mNumRows;
         public int mNumColumns;
@@ -291,22 +295,54 @@ public final class PopupKeysKeyboard extends Keyboard {
                 keyWidth = getMaxKeyWidth(key, mParams.mAbsolutePopupKeyWidth, padding, paintToMeasure);
                 rowHeight = keyboard.mMostCommonKeyHeight;
             }
+            final PopupKeySpec[] popupKeys = key.getPopupKeys();
+            // iOS pill: one horizontal row for iOS-family themes. Order mode is
+            // kept as specified (auto order keeps the default key under the
+            // finger, fixed order keeps its centered key), so slide-to-select
+            // and release-without-sliding behave exactly as before. Keys shrink
+            // to fit the parent width; if they would get too narrow (many keys
+            // or wide labels) we fall back to the classic grid.
+            boolean iosPill = !isSinglePopupKeyWithPreview && popupKeys.length > 1
+                    && SMBoardGlassHelper.isIosPopupPillEnabled(context);
+            int effectiveKeyWidth = keyWidth;
+            if (iosPill) {
+                final float density = context.getResources().getDisplayMetrics().density;
+                // leave room for the pill view padding so edge clamping fits
+                final int maxPillWidth = keyboard.mId.getWidth() - (int) (16 * density);
+                final int minKeyWidth = Math.max((int) (30 * density), keyWidth * 55 / 100);
+                if (maxPillWidth > 0 && popupKeys.length * minKeyWidth <= maxPillWidth) {
+                    effectiveKeyWidth = Math.max(1,
+                            Math.min(keyWidth, maxPillWidth / popupKeys.length));
+                } else {
+                    iosPill = false;
+                }
+            }
+            mParams.mIsIosPill = iosPill;
+            if (iosPill) {
+                // default-key coordinate must use the (possibly shrunk) width
+                mParams.mAbsolutePopupKeyWidth = effectiveKeyWidth;
+            }
             final int dividerWidth;
-            if (key.needsDividersInPopupKeys()) {
+            if (!iosPill && key.needsDividersInPopupKeys()) {
                 dividerWidth = (int)(keyWidth * DIVIDER_RATIO);
             } else {
                 dividerWidth = 0;
             }
-            final PopupKeySpec[] popupKeys = key.getPopupKeys();
             final int defaultColumns = key.getPopupKeysColumnNumber();
-            final int spaceForKeys = keyboard.mId.getWidth() / keyWidth;
-            int finalNumColumns = spaceForKeys >= Math.min(popupKeys.length, defaultColumns)
-                    ? defaultColumns
-                    : (spaceForKeys > 0 ? spaceForKeys : defaultColumns);
-            if (finalNumColumns < 1) finalNumColumns = 1; // avoid exception in setParameters
-            mParams.setParameters(popupKeys.length, finalNumColumns, keyWidth,
+            final int finalNumColumns;
+            if (iosPill) {
+                finalNumColumns = popupKeys.length;
+            } else {
+                final int spaceForKeys = keyboard.mId.getWidth() / keyWidth;
+                int columns = spaceForKeys >= Math.min(popupKeys.length, defaultColumns)
+                        ? defaultColumns
+                        : (spaceForKeys > 0 ? spaceForKeys : defaultColumns);
+                finalNumColumns = Math.max(1, columns); // avoid exception in setParameters
+            }
+            mParams.setParameters(popupKeys.length, finalNumColumns, effectiveKeyWidth,
                     rowHeight, key.getX() + key.getWidth() / 2, keyboard.mId.getWidth(),
-                    key.isPopupKeysFixedColumn(), key.isPopupKeysFixedOrder(), dividerWidth);
+                    iosPill || key.isPopupKeysFixedColumn(), key.isPopupKeysFixedOrder(),
+                    dividerWidth);
         }
 
         private static int getMaxKeyWidth(final Key parentKey, final int minKeyWidth,

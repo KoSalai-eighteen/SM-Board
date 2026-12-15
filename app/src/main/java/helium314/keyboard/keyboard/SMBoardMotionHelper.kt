@@ -40,6 +40,7 @@ object SMBoardMotionHelper {
     private val tmp = FloatArray(5) // tx, ty, sx, sy, rot
     private val decel = DecelerateInterpolator(1.6f)
     private val overshoot = OvershootInterpolator(1.25f)
+    private val springOvershoot = OvershootInterpolator(1.1f)
     private val savedTransitions = WeakHashMap<ViewGroup, LayoutTransition>()
     private val attachedRoots = WeakHashMap<View, Boolean>()
 
@@ -279,6 +280,53 @@ object SMBoardMotionHelper {
 
     private fun kbGroup(kb: Keyboard): Int = kb.hashCode()
 
+    private fun isIosFamily(ctx: Context): Boolean {
+        SMBoardGlassHelper.syncPrefs(ctx)
+        return SMBoardGlassHelper.isIosFamilyTheme(SMBoardGlassHelper.getCachedTheme())
+    }
+
+    /**
+     * Spring keyboard-show: slide up a short distance with a slight overshoot.
+     * Called from the existing onWindowShown hook; the system still owns the
+     * window show/hide itself, so hiding only resets the transform (below)
+     * instead of delaying the hide. iOS-family themes + panel-anim pref only.
+     */
+    @JvmStatic
+    fun onKeyboardWindowShown(root: View?) {
+        if (root == null) return
+        root.animate().cancel()
+        root.alpha = 1f
+        root.translationY = 0f
+        syncPrefs(root.context)
+        if (!cachedPanelAnim || !isIosFamily(root.context)) return
+        val d = root.resources.displayMetrics.density
+        val travel = if (root.height > 0) minOf(48f * d, root.height * 0.08f) else 32f * d
+        if (travel <= 0f) return
+        root.alpha = 0.6f
+        root.translationY = travel
+        root.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .setDuration(320L)
+            .setInterpolator(springOvershoot)
+            .withEndAction {
+                root.alpha = 1f
+                root.translationY = 0f
+            }
+            .start()
+    }
+
+    /** Hide hook: cancel any spring and restore identity so the next show is clean. */
+    @JvmStatic
+    fun onKeyboardWindowHidden(root: View?) {
+        if (root == null) return
+        root.animate().cancel()
+        root.alpha = 1f
+        root.translationY = 0f
+        root.scaleX = 1f
+        root.scaleY = 1f
+    }
+
     @JvmStatic
     fun onKeyboardSwitched(view: View, oldKb: Keyboard?, newKb: Keyboard?) {
         if (view !is MainKeyboardView || oldKb == null || newKb == null || !view.isShown) return
@@ -297,8 +345,8 @@ object SMBoardMotionHelper {
             .alpha(1f)
             .scaleX(1f)
             .scaleY(1f)
-            .setDuration(140L)
-            .setInterpolator(decel)
+            .setDuration(if (isIosFamily(view.context)) 190L else 140L)
+            .setInterpolator(if (isIosFamily(view.context)) springOvershoot else decel)
             .start()
     }
 
