@@ -45,6 +45,7 @@ object SMBoardVoiceBarHelper {
     private var imeRef: WeakReference<LatinIME>? = null
     private var waveViewRef: WeakReference<FluidWaveformView>? = null
     private var statusTextRef: WeakReference<TextView>? = null
+    private var previewTextRef: WeakReference<TextView>? = null
     private var autoHideTask: Runnable? = null
 
     private var currentInEditor: String = ""
@@ -88,6 +89,7 @@ object SMBoardVoiceBarHelper {
             autoHideTask = null
             waveViewRef = null
             statusTextRef = null
+            previewTextRef = null
             val strip = stripRef?.get() ?: return@post
             strip.findViewWithTag<View>(OVERLAY_TAG)?.let { v ->
                 (v.parent as? ViewGroup)?.removeView(v)
@@ -166,14 +168,41 @@ object SMBoardVoiceBarHelper {
                 }
             }
 
+            // Center column: partial transcript preview (appears as segments
+            // complete) above the waveform. Preview starts hidden so the
+            // waveform keeps the full height until there is text to show.
+            val preview = TextView(ctx).apply {
+                gravity = Gravity.CENTER
+                setTextColor(ColorUtils.setAlphaComponent(fg, 200))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.START
+                visibility = View.GONE
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            }
+            previewTextRef = WeakReference(preview)
+
             val wave = FluidWaveformView(ctx, isDark).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+                )
+            }
+            waveViewRef = WeakReference(wave)
+            statusTextRef = null
+
+            val center = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
                     marginStart = (4 * d).toInt()
                     marginEnd = (8 * d).toInt()
                 }
+                addView(preview)
+                addView(wave)
             }
-            waveViewRef = WeakReference(wave)
-            statusTextRef = null
 
             val doneBtn = TextView(ctx).apply {
                 text = "✓"
@@ -190,7 +219,7 @@ object SMBoardVoiceBarHelper {
             }
 
             root.addView(cancelBtn)
-            root.addView(wave)
+            root.addView(center)
             root.addView(doneBtn)
         }
     }
@@ -202,9 +231,18 @@ object SMBoardVoiceBarHelper {
         }
     }
 
+    /** Shows the accumulated partial transcript in the listening bar. */
     @JvmStatic
     fun updatePreviewText(text: String) {
-        // Intentionally kept clean so the full-width glowing waveform stays uncluttered
+        main.post {
+            val tv = previewTextRef?.get() ?: return@post
+            if (text.isBlank()) {
+                tv.visibility = View.GONE
+            } else {
+                tv.text = text
+                tv.visibility = View.VISIBLE
+            }
+        }
     }
 
     @JvmStatic
@@ -215,6 +253,7 @@ object SMBoardVoiceBarHelper {
             val ctx = strip.context
             val accent = if (isDark) 0xFFFF6961.toInt() else 0xFFE02424.toInt()
             waveViewRef = null
+            previewTextRef = null
             val tvNew = TextView(ctx).apply {
                 text = label
                 setTextColor(accent)
@@ -241,6 +280,48 @@ object SMBoardVoiceBarHelper {
             undoStack.add(rawText)
         }
         main.post { renderPostVoiceBar() }
+    }
+
+    /**
+     * Replaces text we inserted earlier with the async smart-cleanup result.
+     * Must be called on the main thread. Guarded: only replaces when the
+     * editor still ends with exactly [oldText] (ignoring trailing spaces the
+     * IME may have added); if the user typed/moved since, does nothing and
+     * returns false. On success the post-voice bar (when enabled) offers
+     * Undo back to [oldText], then [rawText], then empty.
+     */
+    @JvmStatic
+    fun applySmartReplacement(
+        ime: LatinIME,
+        oldText: String,
+        newText: String,
+        rawText: String,
+        showBar: Boolean,
+    ): Boolean {
+        if (oldText.isEmpty() || newText.isEmpty() || oldText == newText) return false
+        imeRef = WeakReference(ime)
+        val ic = ime.currentInputConnection ?: return false
+        val before = ic.getTextBeforeCursor(oldText.length + 6, 0)?.toString() ?: return false
+        val trimmedBefore = before.trimEnd()
+        val trailingSpaces = before.length - trimmedBefore.length
+        val deleteLen = when {
+            before.endsWith(oldText) -> oldText.length
+            trimmedBefore.endsWith(oldText) -> oldText.length + trailingSpaces
+            else -> return false
+        }
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(deleteLen, 0)
+        ic.commitText(newText, 1)
+        ic.endBatchEdit()
+        currentInEditor = newText
+        undoStack.clear()
+        undoStack.add("")
+        if (rawText.isNotEmpty() && rawText != oldText && rawText != newText) {
+            undoStack.add(rawText)
+        }
+        undoStack.add(oldText)
+        if (showBar) renderPostVoiceBar()
+        return true
     }
 
     private fun scheduleAutoHide(delayMs: Long = 22000L) {
