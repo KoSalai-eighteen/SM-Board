@@ -347,15 +347,20 @@ object MyanmarVoiceController {
                         val aiPair = SMBoardTranslateEngine.transcribeVoiceWithGemini(app, audio, basicOn, smartOn)
                         if (aiPair != null && aiPair.second.isNotBlank()) {
                             rawText = SMBoardVoiceCleanup.fixBurmeseSpacing(aiPair.first.ifBlank { aiPair.second })
-                            cleanedText = SMBoardVoiceCleanup.cleanAfterGemini(app, aiPair.second)
+                            // Clean up text off: insert the raw transcript.
+                            cleanedText = if (basicOn) {
+                                SMBoardVoiceCleanup.cleanAfterGemini(app, aiPair.second)
+                            } else rawText
                         }
                         if (cleanedText.isEmpty()) {
                             // Previous fallback: offline ASR on the whole clip.
                             rawText = MyanmarVoiceEngine.transcribe(app, audio).trim()
                             if (rawText.isNotEmpty()) {
-                                cleanedText = SMBoardVoiceCleanup.cleanTextOffline(
-                                    app, SMBoardVoiceCleanup.fixThoneVerbContext(rawText)
-                                )
+                                cleanedText = if (basicOn) {
+                                    SMBoardVoiceCleanup.cleanTextOffline(
+                                        app, SMBoardVoiceCleanup.fixThoneVerbContext(rawText)
+                                    )
+                                } else SMBoardVoiceCleanup.fixBurmeseSpacing(rawText)
                             }
                         }
                         insertResult(app, gen, rawText, cleanedText)
@@ -390,9 +395,12 @@ object MyanmarVoiceController {
                     val preFixedRaw = SMBoardVoiceCleanup.fixThoneVerbContext(rawText)
                     // Basic (rule) cleanup is instant: insert now, never
                     // wait for Gemma.
-                    val basicText = SMBoardVoiceCleanup.cleanTextOffline(app, preFixedRaw)
+                    // Clean up text off: raw transcript, no basic/smart.
+                    val basicText = if (basicOn) {
+                        SMBoardVoiceCleanup.cleanTextOffline(app, preFixedRaw)
+                    } else rawText
                     insertResult(app, gen, rawText, basicText) { targetIme, showBar ->
-                        if (smartOn && basicText.isNotEmpty() &&
+                        if (basicOn && smartOn && basicText.isNotEmpty() &&
                             SMBoardLocalAiEngine.isReadyAndEnabled(app)
                         ) {
                             runSmartCleanupAsync(app, targetIme, rawText, preFixedRaw, basicText, showBar)
