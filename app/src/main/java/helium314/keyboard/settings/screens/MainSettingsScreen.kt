@@ -103,14 +103,22 @@ private fun formatLanguageLabel(raw: String, compact: Boolean): String {
 }
 
 private fun formatThemeName(themeId: String): String {
-    val lower = themeId.lowercase()
-    return when {
-        lower.contains("ios27") || lower.contains("ios_27") -> "iOS 27 Glass"
-        lower.contains("liquid") -> "Liquid Clear"
-        lower.contains("xmas") || lower.contains("crimson") || lower.contains("snow") -> "Festive Glass"
-        lower.contains("obsidian") -> "Obsidian Glass"
-        lower.contains("emerald") -> "Emerald Glass"
-        lower.contains("holo") -> "Classic"
+    // Match the Appearance picker names; check specific ids before generic
+    // substrings ("liquid_glass" must not fall into the "liquid" bucket).
+    return when (themeId.lowercase()) {
+        "liquid_glass_light", "liquid_glass_dark" -> "Liquid Glass"
+        "liquid_clear_light" -> "Ultra-Clear"
+        "liquid_clear_dark" -> "Obsidian"
+        "liquid_tint_light", "liquid_tint_dark" -> "Liquid Tint"
+        "ios27_light", "ios27_dark" -> "iOS 27 Glass"
+        "ios_glass_light", "ios_glass_dark" -> "iOS Glass"
+        "ios_light" -> "iOS Light"
+        "ios_dark" -> "iOS Dark"
+        "ios_ceramic_light" -> "iOS Ceramic"
+        "ios_titanium_dark" -> "iOS Titanium"
+        "xmas_snow_light" -> "Frosted Snow"
+        "xmas_crimson_dark" -> "Festive Crimson"
+        "holo_white" -> "Holo White"
         else -> themeId.replace('_', ' ').split(' ').filter { it.isNotBlank() }
             .joinToString(" ") { part -> part.replaceFirstChar { it.uppercase() } }
     }
@@ -371,6 +379,7 @@ fun MainSettingsScreen(
                         fontSize = 34.sp,
                         lineHeight = 40.sp,
                         fontWeight = FontWeight.Bold,
+                        fontFamily = SMBoardInterFontFamily,
                         letterSpacing = (-0.6).sp,
                         modifier = Modifier.weight(1f),
                     )
@@ -444,6 +453,7 @@ fun MainSettingsScreen(
                                 fontSize = 16.sp,
                                 lineHeight = 22.sp,
                                 fontWeight = FontWeight.Medium,
+                                fontFamily = SMBoardInterFontFamily,
                                 textAlign = TextAlign.Center,
                             )
                             Spacer(Modifier.height(4.dp))
@@ -515,6 +525,7 @@ fun MainSettingsScreen(
                     fontSize = 20.sp,
                     lineHeight = 26.sp,
                     fontWeight = FontWeight.SemiBold,
+                    fontFamily = SMBoardInterFontFamily,
                     modifier = Modifier.padding(start = 6.dp, bottom = 14.dp),
                 )
                 SectionCard(title = null, colors = colors) {
@@ -571,6 +582,7 @@ fun MainSettingsScreen(
                     fontSize = 20.sp,
                     lineHeight = 26.sp,
                     fontWeight = FontWeight.SemiBold,
+                    fontFamily = SMBoardInterFontFamily,
                     modifier = Modifier.padding(start = 6.dp, bottom = 14.dp),
                 )
                 SectionCard(title = null, colors = colors) {
@@ -739,6 +751,7 @@ private fun StatusCard(
                         fontSize = 20.sp,
                         lineHeight = 25.sp,
                         fontWeight = FontWeight.SemiBold,
+                        fontFamily = SMBoardInterFontFamily,
                         modifier = Modifier.weight(1f),
                     )
                     Spacer(Modifier.width(8.dp))
@@ -774,6 +787,7 @@ private fun StatusCard(
                             fontSize = 12.sp,
                             lineHeight = 16.sp,
                             fontWeight = FontWeight.SemiBold,
+                            fontFamily = SMBoardInterFontFamily,
                         )
                     }
                 }

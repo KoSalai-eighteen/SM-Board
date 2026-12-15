@@ -279,4 +279,46 @@ object SMBoardUiHelper {
             }, 950L)
         }.start()
     }
+
+    /**
+     * iOS-family emoji/clipboard panel: translucent glass sheet with 26dp top
+     * corners and a subtle top stroke, matching the keyboard frame. The category
+     * tab strip already floats in the glass pill (applyStripPill). Non-iOS themes
+     * keep the transparent panel over the frame background.
+     */
+    fun applyPanelGlass(ctx: Context, panel: View) {
+        val theme = KeyboardTheme.resolveActiveThemeName(ctx)
+        if (!SMBoardGlassHelper.isIosFamilyTheme(theme)) {
+            panel.background = null
+            panel.clipToOutline = false
+            return
+        }
+        val d = ctx.resources.displayMetrics.density
+        val colors = Settings.getValues().mColors
+        val bg = colors.get(ColorType.MAIN_BACKGROUND)
+        val isDark = ColorUtils.calculateLuminance(bg or -0x1000000) < 0.45
+        // slightly lifted translucent fill so the sheet reads as glass over the frame
+        val base = if (isDark)
+            ColorUtils.blendARGB(bg or -0x1000000, Color.WHITE, 0.06f)
+        else
+            ColorUtils.blendARGB(bg or -0x1000000, Color.WHITE, 0.35f)
+        val fill = ColorUtils.setAlphaComponent(base, if (isDark) 242 else 238)
+        val r = 26f * d
+        panel.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+            setColor(fill)
+            setStroke(
+                (0.5f * d).toInt().coerceAtLeast(1),
+                if (isDark) 0x40FFFFFF else 0x66FFFFFF
+            )
+        }
+        panel.outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(v: View, outline: Outline) {
+                if (v.width > 0 && v.height > 0)
+                    outline.setRoundRect(0, 0, v.width, v.height + r.toInt(), r)
+            }
+        }
+        panel.clipToOutline = true
+    }
 }

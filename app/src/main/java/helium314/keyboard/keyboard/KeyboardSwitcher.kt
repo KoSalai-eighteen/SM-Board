@@ -581,6 +581,7 @@ class KeyboardSwitcher private constructor() {
                 inputView.keyboardView.keyVisualAttribute,
                 latinIME.currentInputEditorInfo, latinIME.mKeyboardActionListener
             )
+            SMBoardUiHelper.applyPanelGlass(themeContext, inputView.emojiPalettesView)
             inputView.emojiPalettesView.isGone = false
         }
 
@@ -602,6 +603,7 @@ class KeyboardSwitcher private constructor() {
                 latinIME.clipboardHistoryManager, inputView.keyboardView.keyVisualAttribute,
                 latinIME.currentInputEditorInfo, latinIME.mKeyboardActionListener
             )
+            SMBoardUiHelper.applyPanelGlass(themeContext, inputView.clipboardHistoryView)
             inputView.clipboardHistoryView.isGone = false
         }
 

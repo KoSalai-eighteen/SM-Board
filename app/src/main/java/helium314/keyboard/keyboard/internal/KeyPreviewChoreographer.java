@@ -70,6 +70,10 @@ public final class KeyPreviewChoreographer {
         // Dismiss preview
         mShowingKeyPreviewViews.remove(key);
         keyPreviewView.setTag(null);
+        keyPreviewView.animate().cancel();
+        keyPreviewView.setAlpha(1f);
+        keyPreviewView.setScaleX(1f);
+        keyPreviewView.setScaleY(1f);
         keyPreviewView.setVisibility(View.INVISIBLE);
         mFreeKeyPreviewViews.add(keyPreviewView);
     }
@@ -85,7 +89,21 @@ public final class KeyPreviewChoreographer {
     private void placeKeyPreview(Key key, KeyPreviewView keyPreviewView, KeyboardIconsSet iconsSet,
             KeyDrawParams drawParams, int fullKeyboardViewWidth, int[] originCoords) {
         keyPreviewView.setPreviewVisual(key, iconsSet, drawParams);
-        keyPreviewView.measure(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        // iOS balloon: magnified glyph + neck padding must be set before measure;
+        // legacy path resets any balloon geometry left from a previous theme
+        boolean balloon = helium314.keyboard.keyboard.SMBoardGlassHelper.prepareBalloonPreview(
+                keyPreviewView, key.getDrawWidth(), key.getHeight());
+        if (!balloon) {
+            helium314.keyboard.keyboard.SMBoardGlassHelper.clearBalloonPreview(keyPreviewView);
+            keyPreviewView.measure(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        } else {
+            // Balloon drawable has no intrinsic size: measure at the exact
+            // iOS-proportioned size prepareBalloonPreview put in min/max,
+            // otherwise the preview stretches to several times key height.
+            keyPreviewView.measure(
+                    View.MeasureSpec.makeMeasureSpec(keyPreviewView.getMinWidth(), View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(keyPreviewView.getMinHeight(), View.MeasureSpec.EXACTLY));
+        }
         mParams.setGeometry(keyPreviewView);
         int previewWidth = keyPreviewView.getMeasuredWidth();
         int previewHeight = keyPreviewView.getMeasuredHeight();
@@ -107,7 +125,12 @@ public final class KeyPreviewChoreographer {
         }
         boolean hasPopupKeys = (key.getPopupKeys() != null);
         Colors colors = Settings.getValues().mColors;
-        if (!helium314.keyboard.keyboard.SMBoardGlassHelper.applyGlassKeyPreview(keyPreviewView, previewWidth, previewHeight)) {
+        // tail points at the parent key center even when clamped at an edge
+        float tailFraction = previewWidth > 0
+                ? (key.getDrawX() + keyDrawWidth / 2f + originX - previewX) / previewWidth
+                : 0.5f;
+        if (!(balloon && helium314.keyboard.keyboard.SMBoardGlassHelper.applyBalloonPreview(keyPreviewView, tailFraction))
+                && !helium314.keyboard.keyboard.SMBoardGlassHelper.applyLegacyGlassPreview(keyPreviewView, previewWidth, previewHeight)) {
             keyPreviewView.setBackgroundResource(mParams.mPreviewBackgroundResId);
             keyPreviewView.setPreviewBackground(hasPopupKeys, keyPreviewPosition);
             colors.setBackground(keyPreviewView, ColorType.KEY_PREVIEW_BACKGROUND);
@@ -127,6 +150,14 @@ public final class KeyPreviewChoreographer {
     void showKeyPreview(final Key key, final KeyPreviewView keyPreviewView) {
         keyPreviewView.setVisibility(View.VISIBLE);
         mShowingKeyPreviewViews.put(key, keyPreviewView);
+        // iOS balloon pops in from the key: scale up from bottom-center pivot
+        if (helium314.keyboard.keyboard.SMBoardGlassHelper.isBalloonPreviewEnabled(keyPreviewView.getContext())) {
+            keyPreviewView.animate().cancel();
+            keyPreviewView.setAlpha(0.4f);
+            keyPreviewView.setScaleX(0.72f);
+            keyPreviewView.setScaleY(0.72f);
+            keyPreviewView.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(110L).start();
+        }
     }
 
 }

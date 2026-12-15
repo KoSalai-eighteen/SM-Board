@@ -6,6 +6,8 @@ import android.content.Context
 import android.graphics.Typeface
 import android.widget.TextView
 import androidx.compose.ui.text.font.FontFamily
+import androidx.core.content.res.ResourcesCompat
+import helium314.keyboard.latin.R
 import helium314.keyboard.latin.common.isEmoji
 import helium314.keyboard.latin.settings.Settings
 
@@ -66,17 +68,54 @@ object KeyboardTypeface {
         return cachedCustomFontFamily
     }
 
+    private var cachedInterRegular: Typeface? = null
+    private var cachedInterSemiBold: Typeface? = null
+    @Volatile
+    private var interLoaded = false
+
+    /** Bundled Inter (OFL, Latin subset) for iOS-family themes. */
+    private fun interTypeface(bold: Boolean): Typeface? {
+        if (!interLoaded) {
+            val context = Settings.getCurrentContext() ?: return null
+            synchronized(lock) {
+                if (!interLoaded) {
+                    cachedInterRegular = runCatching {
+                        ResourcesCompat.getFont(context, R.font.inter_regular)
+                    }.getOrNull()
+                    cachedInterSemiBold = runCatching {
+                        ResourcesCompat.getFont(context, R.font.inter_semibold)
+                    }.getOrNull()
+                    interLoaded = true
+                }
+            }
+        }
+        return if (bold) cachedInterSemiBold ?: cachedInterRegular else cachedInterRegular
+    }
+
+    private fun hasMyanmar(text: CharSequence?): Boolean {
+        if (text == null) return false
+        for (c in text) if (c.code in 0x1000..0x109F) return true
+        return false
+    }
+
     @JvmStatic
     fun resolve(
         text: CharSequence?,
         defaultTypeface: Typeface = Typeface.DEFAULT,
     ): Typeface {
         val emojiTypeface = emojiTypeface()
-        return if (emojiTypeface != null && text != null && isEmoji(text)) {
-            emojiTypeface
-        } else {
-            customTypeface() ?: defaultTypeface
+        if (emojiTypeface != null && text != null && isEmoji(text)) return emojiTypeface
+        customTypeface()?.let { return it }
+        // iOS-family themes: Inter for Latin labels. Myanmar text keeps the system
+        // font so shaping/fallback is untouched; mixed text also stays system.
+        val context = Settings.getCurrentContext()
+        if (context != null && !hasMyanmar(text)) {
+            SMBoardGlassHelper.syncPrefs(context) // throttled; keeps cached theme fresh
+            if (SMBoardGlassHelper.isIosFamilyTheme(SMBoardGlassHelper.getCachedTheme())) {
+                interTypeface(defaultTypeface.isBold)?.let { return it }
+            }
         }
+        return defaultTypeface
     }
 
     @JvmStatic
