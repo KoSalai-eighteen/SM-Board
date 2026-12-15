@@ -1,4 +1,4 @@
-name: Add SM-Board llama Build Script
+name: Fix SM-Board NDK Pipe
 
 on:
   workflow_dispatch:
@@ -7,12 +7,12 @@ permissions:
   contents: write
 
 jobs:
-  add-llama-script:
+  fix-ndk-pipe:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Write and force-track scripts/build-llama-jni.sh
+      - name: Update scripts/build-llama-jni.sh with safe NDK detection & install
         run: |
           python3 - <<'PYEOF'
           import textwrap
@@ -31,13 +31,16 @@ jobs:
                 exit 0
               fi
 
+              SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+
               NDK_DIR=""
               for cand in \
+                "${ANDROID_NDK_LATEST_HOME:-}" \
                 "${ANDROID_NDK_HOME:-}" \
                 "${ANDROID_NDK_ROOT:-}" \
-                "${ANDROID_HOME:-/usr/local/lib/android/sdk}/ndk/28.0.13004108" \
-                /usr/local/lib/android/sdk/ndk/* \
-                "${ANDROID_HOME:-/usr/local/lib/android/sdk}/ndk/"*; do
+                "$SDK_ROOT/ndk/28.0.13004108" \
+                "$SDK_ROOT"/ndk/* \
+                /usr/local/lib/android/sdk/ndk/*; do
                 if [ -n "$cand" ] && [ -f "$cand/build/cmake/android.cmake" ]; then
                   NDK_DIR="$cand"
                   break
@@ -46,9 +49,31 @@ jobs:
 
               if [ -z "$NDK_DIR" ]; then
                 echo "Installing Android NDK 28.0.13004108 via sdkmanager..."
-                SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-                yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "ndk;28.0.13004108" >/dev/null
+                SDKMGR=""
+                for m in \
+                  "$(command -v sdkmanager 2>/dev/null || true)" \
+                  "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" \
+                  "$SDK_ROOT"/cmdline-tools/*/bin/sdkmanager \
+                  "$SDK_ROOT/tools/bin/sdkmanager"; do
+                  if [ -n "$m" ] && [ -x "$m" ]; then
+                    SDKMGR="$m"
+                    break
+                  fi
+                done
+                if [ -z "$SDKMGR" ]; then
+                  echo "ERROR: sdkmanager not found under $SDK_ROOT"
+                  exit 1
+                fi
+                set +o pipefail
+                yes 2>/dev/null | "$SDKMGR" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
+                yes 2>/dev/null | "$SDKMGR" --sdk_root="$SDK_ROOT" "ndk;28.0.13004108"
+                set -o pipefail
                 NDK_DIR="$SDK_ROOT/ndk/28.0.13004108"
+              fi
+
+              if [ ! -f "$NDK_DIR/build/cmake/android.cmake" ]; then
+                echo "ERROR: Android NDK cmake toolchain missing at $NDK_DIR"
+                exit 1
               fi
               echo "Using Android NDK: $NDK_DIR"
 
@@ -102,22 +127,15 @@ jobs:
           """).lstrip("\n")
           p.write_text(script, "utf-8")
           p.chmod(0o755)
-          print("OK: wrote scripts/build-llama-jni.sh")
+          print("OK: updated scripts/build-llama-jni.sh")
           PYEOF
 
-      - name: Force-add, verify and push
+      - name: Commit and push fix
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -f scripts/build-llama-jni.sh
-          git ls-files --error-unmatch scripts/build-llama-jni.sh
-          {
-            echo "### TRACKED SCRIPT CHECK"
-            echo '```'
-            git ls-files -s scripts/build-llama-jni.sh
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
           if ! git diff --cached --quiet; then
-            git commit -m "Track scripts/build-llama-jni.sh (override gitignore) [skip ci]"
+            git commit -m "Fix NDK broken pipe in scripts/build-llama-jni.sh [skip ci]"
             git push
           fi
