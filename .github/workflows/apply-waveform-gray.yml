@@ -1,0 +1,28 @@
+name: Apply Waveform Gray Patch
+
+on:
+  push:
+    branches: [waveform-gray]
+    paths: [".github/workflows/apply-waveform-gray.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply waveform gray patch
+        run: |
+          if [ ! -f sm-board-waveform-gray.patch ]; then
+            echo "::error::sm-board-waveform-gray.patch not found at repo root on waveform-gray branch."
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git apply --whitespace=nowarn sm-board-waveform-gray.patch
+          rm sm-board-waveform-gray.patch .github/workflows/apply-waveform-gray.yml
+          git add -A
+          git commit -m "ui: neutral white/gray voice waveform (red only on mic/Done)"
+          git push
