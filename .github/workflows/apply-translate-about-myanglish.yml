@@ -1,0 +1,22 @@
+name: Apply Translate About Myanglish Patch
+on:
+  push:
+    branches: [translate-about-myanglish]
+    paths: [".github/workflows/apply-translate-about-myanglish.yml"]
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply iOS upgrade patch
+        run: |
+          if [ ! -f sm-board-translate-about-myanglish.patch ]; then echo "::error::patch not found"; exit 1; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git apply --whitespace=nowarn sm-board-translate-about-myanglish.patch
+          rm sm-board-translate-about-myanglish.patch .github/workflows/apply-translate-about-myanglish.yml
+          git add -A
+          git commit -m "ui+myanglish: iOS translate bar, iOS About, Myanglish guard+dict fixes"
+          git push
