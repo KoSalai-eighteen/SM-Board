@@ -1,0 +1,3072 @@
+diff --git a/README.md b/README.md
+index 0bc6a41..ffec295 100644
+--- a/README.md
++++ b/README.md
+@@ -12,7 +12,7 @@
+ - **Offline voice typing** — speak Burmese, get text on-device; segments appear while you talk
+ - **Clean up text** — Basic (instant rules: punctuation, numbers, English loanwords) or Smart (on-device Gemma) cleanup, with Undo
+ - **Optional Gemini voice** — bring your own API key for cloud transcription when you want extra accuracy
+-- **Translate** — Myanmar ↔ English / Thai / Chinese and Myanglish → Burmese from the keyboard
++- **Translate** — Myanmar ↔ English / Thai / Chinese / Korean / Japanese and Myanglish → Burmese / English from the keyboard
+ - **iOS-style themes** — Liquid Glass / iOS 27 light & dark, glass suggestion pill, balloon key preview, Inter font
+ - Emoji search (English + Burmese), clipboard history with pinning, one-handed mode, split keyboard, number pad
+ 
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index c719c27..c60b2ba 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -153,6 +153,9 @@ SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
+         <activity android:name="helium314.keyboard.keyboard.emoji.EmojiSearchActivity" android:exported="false"
+             android:theme="@style/TransparentActivityTheme" android:excludeFromRecents="true" android:noHistory="true"
+             android:windowSoftInputMode="adjustResize|stateAlwaysVisible" android:configChanges="orientation|screenSize"/>
++        <activity android:name="helium314.keyboard.keyboard.clipboard.ClipboardSearchActivity" android:exported="false"
++            android:theme="@style/TransparentActivityTheme" android:excludeFromRecents="true" android:noHistory="true"
++            android:windowSoftInputMode="adjustResize|stateAlwaysVisible" android:configChanges="orientation|screenSize"/>
+ 
+         <!-- Broadcast receivers -->
+         <receiver android:name="SystemBroadcastReceiver"
+diff --git a/app/src/main/java/helium314/keyboard/keyboard/SMBoardLocalAiEngine.kt b/app/src/main/java/helium314/keyboard/keyboard/SMBoardLocalAiEngine.kt
+index 52fa13e..a07bbff 100644
+--- a/app/src/main/java/helium314/keyboard/keyboard/SMBoardLocalAiEngine.kt
++++ b/app/src/main/java/helium314/keyboard/keyboard/SMBoardLocalAiEngine.kt
+@@ -140,22 +140,6 @@ object SMBoardLocalAiEngine {
+         return cleaned
+     }
+ 
+-    /** AI Rewrite with offline Gemma. Blocking; call off-main. */
+-    fun rewriteWithGemma(ctx: Context, instruction: String, inputText: String): String? {
+-        val input = inputText.trim()
+-        if (input.length < 2 || !isReadyAndEnabled(ctx)) return null
+-        if (!ensureLoaded(ctx)) return null
+-        scheduleIdleUnload()
+-        val prompt = "<start_of_turn>user\n$instruction\n\n$input<end_of_turn>\n<start_of_turn>model\n"
+-        val maxTokens = (input.length * 2 + 48).coerceIn(64, 384)
+-        val rawOut = synchronized(lock) {
+-            if (!isLoaded) return null
+-            runCatching { SMBoardLlamaBridge.nativeComplete(prompt, maxTokens) }.getOrNull()
+-        }?.trim() ?: return null
+-        val cleaned = rawOut.removePrefix("<start_of_turn>model").substringBefore("<end_of_turn>").trim()
+-        return cleaned.ifEmpty { null }
+-    }
+-
+     private fun passesSafetyGuard(raw: String, out: String): Boolean {
+         // Legitimate cleanup may grow the text: English loanwords spelled
+         // out ("video", "comment"), digits, punctuation and spacing. Allow
+diff --git a/app/src/main/java/helium314/keyboard/keyboard/SMBoardRewriteHelper.kt b/app/src/main/java/helium314/keyboard/keyboard/SMBoardRewriteHelper.kt
+deleted file mode 100644
+index a02e675..0000000
+--- a/app/src/main/java/helium314/keyboard/keyboard/SMBoardRewriteHelper.kt
++++ /dev/null
+@@ -1,326 +0,0 @@
+-// SPDX-License-Identifier: GPL-3.0-only
+-package helium314.keyboard.keyboard
+-
+-import android.content.ClipData
+-import android.content.ClipboardManager
+-import android.content.Context
+-import android.content.res.ColorStateList
+-import android.graphics.Color
+-import android.graphics.Typeface
+-import android.graphics.drawable.GradientDrawable
+-import android.os.Handler
+-import android.os.Looper
+-import android.text.TextUtils
+-import android.util.TypedValue
+-import android.view.Gravity
+-import android.view.View
+-import android.view.ViewGroup
+-import android.widget.HorizontalScrollView
+-import android.widget.ImageButton
+-import android.widget.ImageView
+-import android.widget.LinearLayout
+-import android.widget.RelativeLayout
+-import android.widget.TextView
+-import androidx.core.content.ContextCompat
+-import androidx.core.graphics.ColorUtils
+-import helium314.keyboard.event.HapticEvent
+-import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode
+-import helium314.keyboard.latin.AudioAndHapticFeedbackManager
+-import helium314.keyboard.latin.LatinIME
+-import helium314.keyboard.latin.R
+-import helium314.keyboard.latin.common.ColorType
+-import helium314.keyboard.latin.common.Colors
+-import helium314.keyboard.latin.utils.prefs
+-import java.lang.ref.WeakReference
+-import java.util.WeakHashMap
+-import java.util.concurrent.Executors
+-
+-/** Burmese AI Rewrite / Tone: toolbar sparkle opens a glass sheet over the strip. */
+-object SMBoardRewriteHelper {
+-    private const val OVERLAY_TAG = "smboard_ai_rewrite_overlay"
+-    const val PREF_ENABLED = "smboard_ai_rewrite_enabled"
+-    private val main = Handler(Looper.getMainLooper())
+-    private val exec = Executors.newSingleThreadExecutor { r -> Thread(r, "smboard-rewrite").apply { isDaemon = true } }
+-    private val savedStripHeights = WeakHashMap<ViewGroup, Int>()
+-    private val savedParentHeights = WeakHashMap<ViewGroup, Int>()
+-    private var imeRef: WeakReference<LatinIME>? = null
+-    @Volatile private var generation = 0
+-
+-    @JvmStatic fun attachIme(ime: LatinIME?) { if (ime != null) imeRef = WeakReference(ime) }
+-    fun isOpen(strip: ViewGroup) = strip.findViewWithTag<View>(OVERLAY_TAG)?.visibility == View.VISIBLE
+-
+-    fun close(strip: ViewGroup) {
+-        generation++
+-        strip.findViewWithTag<View>(OVERLAY_TAG)?.let { (it.parent as? ViewGroup)?.removeView(it) }
+-        restoreHeights(strip)
+-    }
+-
+-    fun toggle(strip: ViewGroup, colors: Colors) {
+-        if (isOpen(strip)) close(strip) else show(strip, colors)
+-    }
+-
+-    private data class Tone(val label: String, val instruction: String)
+-    private val TONES = listOf(
+-        Tone("ယဉ်ကျေး", "Rewrite the following text in polite, respectful Burmese (ယဉ်ကျေးသော မြန်မာစာ). Keep the same meaning, names, numbers and English words. Return ONLY the rewritten text, no quotes or explanation."),
+-        Tone("Casual", "Rewrite the following text in casual, friendly Burmese chat style. Keep the same meaning, names, numbers and English words. Return ONLY the rewritten text, no quotes or explanation."),
+-        Tone("Professional", "Rewrite the following text in professional, formal Burmese suitable for work or an official message. Keep the same meaning, names, numbers and English words. Return ONLY the rewritten text, no quotes or explanation."),
+-        Tone("အမှားပြင်", "Fix spelling, grammar and punctuation in the following Burmese text. Do not change the meaning, tone, names, numbers or English words. Return ONLY the corrected text, no quotes or explanation."),
+-        Tone("တိုအောင်", "Rewrite the following text much shorter in Burmese, keeping the key meaning, names, numbers and English words. Return ONLY the shorter text, no quotes or explanation."),
+-    )
+-
+-    private fun setHeight(strip: ViewGroup, dp: Int) {
+-        val d = strip.resources.displayMetrics.density
+-        val target = (dp * d).toInt()
+-        if (!savedStripHeights.containsKey(strip)) savedStripHeights[strip] = strip.layoutParams?.height ?: (44 * d).toInt()
+-        strip.layoutParams?.let { if (it.height != target) { it.height = target; strip.layoutParams = it } }
+-        val parent = strip.parent as? ViewGroup ?: return
+-        val plp = parent.layoutParams ?: return
+-        if (plp.height > 0) {
+-            val saved = savedParentHeights[parent]
+-            if (saved != null) {
+-                val h = maxOf(saved, target)
+-                if (plp.height != h) { plp.height = h; parent.layoutParams = plp }
+-            } else if (plp.height < target) {
+-                savedParentHeights[parent] = plp.height; plp.height = target; parent.layoutParams = plp
+-            }
+-        }
+-    }
+-
+-    private fun restoreHeights(strip: ViewGroup) {
+-        savedStripHeights.remove(strip)?.let { orig -> strip.layoutParams?.let { if (it.height != orig) { it.height = orig; strip.layoutParams = it } } }
+-        val parent = strip.parent as? ViewGroup ?: return
+-        savedParentHeights.remove(parent)?.let { orig -> parent.layoutParams?.let { if (it.height != orig) { it.height = orig; parent.layoutParams = it } } }
+-    }
+-
+-    private fun pill(color: Int, stroke: Int, radius: Float, strokePx: Int) = GradientDrawable().apply {
+-        shape = GradientDrawable.RECTANGLE; cornerRadius = radius; setColor(color)
+-        if (strokePx > 0) setStroke(strokePx, stroke)
+-    }
+-
+-    private fun cleanResult(raw: String, source: String): String? {
+-        var out = raw.trim()
+-        if (out.startsWith("```")) out = out.substringAfter('\n', out).substringBeforeLast("```", out).trim()
+-        if (out.length >= 2 && ((out.first() == '"' && out.last() == '"') || (out.first() == '“' && out.last() == '”'))) out = out.substring(1, out.length - 1).trim()
+-        if (out.isEmpty() || out == source) return null
+-        if (out.length > source.length * 3 + 200) return null
+-        if (Regex("(.{4,20})\\1\\1").containsMatchIn(out.replace(" ", ""))) return null
+-        return out
+-    }
+-
+-    private fun show(strip: ViewGroup, colors: Colors) {
+-        val ctx = strip.context
+-        if (!ctx.prefs().getBoolean(PREF_ENABLED, true)) return
+-        SMBoardTranslateHelper.closeTranslateBar(strip)
+-        SMBoardToolbarHelper.closeThemePicker(strip)
+-        val d = ctx.resources.displayMetrics.density
+-        val bg = colors.get(ColorType.MAIN_BACKGROUND)
+-        val dark = ColorUtils.calculateLuminance(bg or -0x1000000) < 0.45
+-        val fg = colors.get(ColorType.KEY_TEXT)
+-        val sub = ColorUtils.setAlphaComponent(fg, 165)
+-        val accent = if (dark) 0xFF0A84FF.toInt() else 0xFF007AFF.toInt()
+-        val glass = if (dark) 0x26FFFFFF else 0x59FFFFFF
+-        val strokeC = if (dark) 0x38FFFFFF else 0x24000000
+-        val pillFill = if (dark) 0x1FFFFFFF else 0x14000000
+-        val accentFill = ColorUtils.setAlphaComponent(accent, if (dark) 52 else 34)
+-        val barBg = if (Color.alpha(bg) < 210) ColorUtils.setAlphaComponent(bg, 238) else bg
+-        val strokePx = (0.8f * d).toInt().coerceAtLeast(1)
+-
+-        // Capture source: selection first, else text before cursor (last paragraph).
+-        val ic = imeRef?.get()?.currentInputConnection
+-        val selected = ic?.getSelectedText(0)?.toString()
+-        val isSelected = !selected.isNullOrBlank()
+-        val source = if (isSelected) selected!!.trim() else {
+-            val before = ic?.getTextBeforeCursor(800, 0)?.toString() ?: ""
+-            before.substringAfterLast("\n\n").trim().takeLast(600)
+-        }
+-
+-        val root = LinearLayout(ctx).apply {
+-            tag = OVERLAY_TAG; orientation = LinearLayout.VERTICAL; isClickable = true
+-            setBackgroundColor(barBg)
+-            setPadding((8 * d).toInt(), (6 * d).toInt(), (8 * d).toInt(), (6 * d).toInt())
+-            layoutParams = RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+-        }
+-        fun haptic(v: View) = AudioAndHapticFeedbackManager.getInstance()
+-            .performHapticAndAudioFeedback(KeyCode.NOT_SPECIFIED, v, HapticEvent.KEY_PRESS)
+-        fun label(text: String, size: Float, color: Int, bold: Boolean = false) = TextView(ctx).apply {
+-            this.text = text; setTextColor(color); setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
+-            if (bold) setTypeface(null, Typeface.BOLD)
+-        }
+-
+-        val header = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+-        val engineName = when {
+-            SMBoardTranslateEngine.isGeminiAudioReady(ctx) -> "✦ Gemini"
+-            SMBoardLocalAiEngine.isReadyAndEnabled(ctx) -> "Offline Gemma"
+-            else -> "Setup လိုပါတယ်"
+-        }
+-        header.addView(label("✦ AI Rewrite", 15f, fg, true))
+-        header.addView(label("  ·  $engineName", 11.5f, sub))
+-        header.addView(View(ctx).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })
+-        val closeBtn = ImageButton(ctx).apply {
+-            setImageDrawable(ContextCompat.getDrawable(ctx, R.drawable.ic_sm_tb_close)?.mutate())
+-            scaleType = ImageView.ScaleType.CENTER; imageTintList = ColorStateList.valueOf(sub)
+-            contentDescription = "Close AI Rewrite"; background = pill(pillFill, strokeC, 999f, strokePx)
+-            layoutParams = LinearLayout.LayoutParams((36 * d).toInt(), (36 * d).toInt())
+-            setOnClickListener { haptic(it); close(strip) }
+-        }
+-        header.addView(closeBtn)
+-        root.addView(header)
+-
+-        val srcView = label(if (source.isEmpty()) "စာအရင်ရိုက်ပါ၊ ဒါမှမဟုတ် စာကို select လုပ်ပါ" else source, 12.5f, sub).apply {
+-            maxLines = 2; ellipsize = TextUtils.TruncateAt.END
+-            setPadding((10 * d).toInt(), (6 * d).toInt(), (10 * d).toInt(), (6 * d).toInt())
+-            background = pill(glass, strokeC, 14f * d, strokePx)
+-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+-                .apply { topMargin = (6 * d).toInt() }
+-        }
+-        root.addView(srcView)
+-
+-        val resultView = label("", 14f, fg).apply {
+-            maxLines = 3; ellipsize = TextUtils.TruncateAt.END; visibility = View.GONE
+-            setPadding((10 * d).toInt(), (8 * d).toInt(), (10 * d).toInt(), (8 * d).toInt())
+-            background = pill(accentFill, strokeC, 14f * d, strokePx)
+-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+-                .apply { topMargin = (6 * d).toInt() }
+-        }
+-        root.addView(resultView)
+-
+-        val status = label("", 12f, accent).apply {
+-            visibility = View.GONE
+-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+-                .apply { topMargin = (4 * d).toInt() }
+-        }
+-        root.addView(status)
+-
+-        var result: String? = null
+-        var replacedWith: String? = null
+-
+-        val actions = LinearLayout(ctx).apply {
+-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (44 * d).toInt())
+-                .apply { topMargin = (6 * d).toInt() }
+-        }
+-        fun actionBtn(text: String, primary: Boolean, onClick: (View) -> Unit) = TextView(ctx).apply {
+-            this.text = text; gravity = Gravity.CENTER; maxLines = 1
+-            setTextColor(if (primary) Color.WHITE else fg)
+-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f); setTypeface(null, Typeface.BOLD)
+-            setPadding((14 * d).toInt(), 0, (14 * d).toInt(), 0)
+-            background = pill(if (primary) accent else pillFill, if (primary) accent else strokeC, 999f, if (primary) 0 else strokePx)
+-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, (40 * d).toInt())
+-                .apply { marginEnd = (8 * d).toInt() }
+-            setOnClickListener { haptic(it); onClick(it) }
+-        }
+-
+-        fun replaceInEditor(newText: String, oldText: String): Boolean {
+-            val conn = imeRef?.get()?.currentInputConnection ?: return false
+-            if (isSelected && replacedWith == null) { conn.commitText(newText, 1); return true }
+-            val before = conn.getTextBeforeCursor(oldText.length + 2, 0)?.toString() ?: ""
+-            if (!before.endsWith(oldText)) return false
+-            conn.beginBatchEdit(); conn.deleteSurroundingText(oldText.length, 0)
+-            conn.commitText(newText, 1); conn.endBatchEdit(); return true
+-        }
+-
+-        lateinit var replaceBtn: TextView
+-        lateinit var copyBtn: TextView
+-        lateinit var undoBtn: TextView
+-        replaceBtn = actionBtn("✓ Replace", true) {
+-            val r = result ?: return@actionBtn
+-            if (replaceInEditor(r, source)) {
+-                replacedWith = r
+-                replaceBtn.visibility = View.GONE; copyBtn.visibility = View.GONE; undoBtn.visibility = View.VISIBLE
+-                status.visibility = View.VISIBLE; status.setTextColor(accent); status.text = "✓ ပြောင်းပြီးပါပြီ"
+-                main.postDelayed({ if (isOpen(strip) && replacedWith == r) close(strip) }, 9000L)
+-            } else {
+-                status.visibility = View.VISIBLE; status.setTextColor(0xFFFF453A.toInt())
+-                status.text = "မူရင်းစာ ပြောင်းသွားလို့ Replace မလုပ်ပါ — Copy သုံးပါ"
+-            }
+-        }
+-        copyBtn = actionBtn("Copy", false) {
+-            val r = result ?: return@actionBtn
+-            val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+-            cm?.setPrimaryClip(ClipData.newPlainText("SM-Board AI Rewrite", r))
+-            status.visibility = View.VISIBLE; status.setTextColor(accent); status.text = "✓ Copy လုပ်ပြီးပါပြီ"
+-        }
+-        undoBtn = actionBtn("↩ Undo", false) {
+-            val r = replacedWith ?: return@actionBtn
+-            if (replaceInEditor(source, r)) {
+-                replacedWith = null
+-                undoBtn.visibility = View.GONE; replaceBtn.visibility = View.VISIBLE; copyBtn.visibility = View.VISIBLE
+-                status.text = "↩ မူရင်း ပြန်ထားပြီးပါပြီ"
+-            }
+-        }
+-        val cancelBtn = actionBtn("Cancel", false) { close(strip) }
+-        replaceBtn.visibility = View.GONE; copyBtn.visibility = View.GONE; undoBtn.visibility = View.GONE
+-        actions.addView(replaceBtn); actions.addView(copyBtn); actions.addView(undoBtn); actions.addView(cancelBtn)
+-        root.addView(actions)
+-
+-        // Tone chips
+-        val chipRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+-        val chips = mutableListOf<TextView>()
+-        fun runTone(tone: Tone, chip: TextView) {
+-            if (source.isEmpty()) return
+-            val gen = ++generation
+-            chips.forEach { it.background = pill(pillFill, strokeC, 999f, strokePx); it.setTextColor(fg) }
+-            chip.background = pill(accentFill, accent, 999f, strokePx); chip.setTextColor(accent)
+-            result = null; replacedWith = null
+-            replaceBtn.visibility = View.GONE; copyBtn.visibility = View.GONE; undoBtn.visibility = View.GONE
+-            resultView.visibility = View.GONE
+-            status.visibility = View.VISIBLE; status.setTextColor(accent)
+-            status.text = "✦ ${tone.label} ရေးနေပါတယ်..."
+-            val prompt = tone.instruction + "\n\n" + source
+-            val timeout = Runnable {
+-                if (gen == generation) {
+-                    generation++
+-                    status.setTextColor(0xFFFF453A.toInt()); status.text = "ကြာနေလို့ ရပ်လိုက်ပါတယ် — မူရင်းစာ မပြောင်းပါ"
+-                }
+-            }
+-            main.postDelayed(timeout, 30000L)
+-            exec.execute {
+-                val out = try {
+-                    SMBoardTranslateEngine.rewriteWithGemini(ctx, prompt)
+-                        ?: SMBoardLocalAiEngine.rewriteWithGemma(ctx, tone.instruction, source)
+-                } catch (_: Throwable) { null }
+-                main.post {
+-                    main.removeCallbacks(timeout)
+-                    if (gen != generation || !isOpen(strip)) return@post
+-                    val cleaned = out?.let { cleanResult(it, source) }
+-                    if (cleaned == null) {
+-                        status.setTextColor(0xFFFF453A.toInt())
+-                        status.text = if (engineName.startsWith("Setup"))
+-                            "Gemini API Key ထည့်ပါ၊ ဒါမှမဟုတ် Voice & Translate AI မှာ Smart model download လုပ်ပါ"
+-                        else "မအောင်မြင်ပါ — မူရင်းစာ မပြောင်းပါ၊ ထပ်စမ်းကြည့်ပါ"
+-                    } else {
+-                        result = cleaned
+-                        status.visibility = View.GONE
+-                        resultView.visibility = View.VISIBLE; resultView.text = cleaned
+-                        replaceBtn.visibility = View.VISIBLE; copyBtn.visibility = View.VISIBLE
+-                    }
+-                }
+-            }
+-        }
+-        for (tone in TONES) {
+-            val chip = TextView(ctx).apply {
+-                text = tone.label; gravity = Gravity.CENTER; maxLines = 1
+-                setTextColor(fg); setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f); setTypeface(null, Typeface.BOLD)
+-                setPadding((14 * d).toInt(), 0, (14 * d).toInt(), 0)
+-                background = pill(pillFill, strokeC, 999f, strokePx)
+-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, (40 * d).toInt())
+-                    .apply { marginEnd = (8 * d).toInt() }
+-                isEnabled = source.isNotEmpty(); alpha = if (source.isEmpty()) 0.45f else 1f
+-                setOnClickListener { haptic(it); runTone(tone, this) }
+-            }
+-            chips.add(chip); chipRow.addView(chip)
+-        }
+-        val chipScroll = HorizontalScrollView(ctx).apply {
+-            isHorizontalScrollBarEnabled = false
+-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (46 * d).toInt())
+-                .apply { topMargin = (6 * d).toInt() }
+-            addView(chipRow)
+-        }
+-        // Chips above actions visually: move scroll before actions
+-        root.removeView(actions); root.addView(chipScroll); root.addView(actions)
+-
+-        strip.addView(root)
+-        setHeight(strip, 216)
+-        root.alpha = 0f; root.animate().alpha(1f).setDuration(140L).start()
+-    }
+-}
+diff --git a/app/src/main/java/helium314/keyboard/keyboard/SMBoardToolbarHelper.kt b/app/src/main/java/helium314/keyboard/keyboard/SMBoardToolbarHelper.kt
+index 450f26a..2948a40 100644
+--- a/app/src/main/java/helium314/keyboard/keyboard/SMBoardToolbarHelper.kt
++++ b/app/src/main/java/helium314/keyboard/keyboard/SMBoardToolbarHelper.kt
+@@ -39,7 +39,6 @@ object SMBoardToolbarHelper {
+     private const val PREF_MIGRATED_V2 = "smboard_tb_v2_ios27"
+     private const val PREF_MIGRATED_V3 = "smboard_tb_v3_translate"
+     private const val PREF_MIGRATED_V4 = "smboard_tb_v4_myanglish"
+-    private const val PREF_MIGRATED_V5 = "smboard_tb_v5_ai_rewrite"
+     private const val THEME_OVERLAY_TAG = "smboard_theme_picker_overlay"
+ 
+     private class EditState(
+@@ -55,7 +54,6 @@ object SMBoardToolbarHelper {
+         ToolbarKey.SETTINGS -> R.drawable.ic_sm_tb_settings
+         ToolbarKey.THEME -> R.drawable.ic_sm_tb_theme
+         ToolbarKey.TRANSLATE -> R.drawable.ic_sm_tb_translate
+-        ToolbarKey.AI_REWRITE -> R.drawable.ic_sm_tb_ai_rewrite
+         ToolbarKey.MYANGLISH -> R.drawable.ic_sm_tb_myanglish
+         ToolbarKey.VOICE -> R.drawable.ic_sm_tb_voice
+         ToolbarKey.UNDO -> R.drawable.ic_sm_tb_undo
+@@ -128,7 +126,7 @@ object SMBoardToolbarHelper {
+     }
+ 
+     private fun ensureMyanglishKeyMigrated(prefs: SharedPreferences) {
+-        if (prefs.getBoolean(PREF_MIGRATED_V4, false)) { ensureAiRewriteKeyMigrated(prefs); return }
++        if (prefs.getBoolean(PREF_MIGRATED_V4, false)) return
+         if (prefs.contains(Settings.PREF_TOOLBAR_KEYS)) {
+             val raw = prefs.getString(Settings.PREF_TOOLBAR_KEYS, null)
+             if (!raw.isNullOrEmpty()) {
+@@ -146,28 +144,6 @@ object SMBoardToolbarHelper {
+             }
+         }
+         prefs.edit { putBoolean(PREF_MIGRATED_V4, true) }
+-        ensureAiRewriteKeyMigrated(prefs)
+-    }
+-
+-    private fun ensureAiRewriteKeyMigrated(prefs: SharedPreferences) {
+-        if (prefs.getBoolean(PREF_MIGRATED_V5, false)) return
+-        if (prefs.contains(Settings.PREF_TOOLBAR_KEYS)) {
+-            val raw = prefs.getString(Settings.PREF_TOOLBAR_KEYS, null)
+-            if (!raw.isNullOrEmpty()) {
+-                val sepE = Constants.Separators.ENTRY
+-                val sepK = Constants.Separators.KV
+-                val list = raw.split(sepE).toMutableList()
+-                val hasEnabled = list.any { it == "${ToolbarKey.AI_REWRITE.name}${sepK}true" }
+-                if (!hasEnabled) {
+-                    list.removeAll { it.startsWith("${ToolbarKey.AI_REWRITE.name}$sepK") }
+-                    val trIdx = list.indexOfFirst { it.startsWith("${ToolbarKey.TRANSLATE.name}$sepK") }
+-                    val insertAt = if (trIdx >= 0) trIdx + 1 else list.size.coerceAtMost(3)
+-                    list.add(insertAt, "${ToolbarKey.AI_REWRITE.name}${sepK}true")
+-                    prefs.edit { putString(Settings.PREF_TOOLBAR_KEYS, list.joinToString(sepE)) }
+-                }
+-            }
+-        }
+-        prefs.edit { putBoolean(PREF_MIGRATED_V5, true) }
+     }
+ 
+     private fun isDarkBg(colors: Colors): Boolean {
+@@ -201,22 +177,13 @@ object SMBoardToolbarHelper {
+                 AudioAndHapticFeedbackManager.getInstance()
+                     .performHapticAndAudioFeedback(KeyCode.NOT_SPECIFIED, btn, HapticEvent.KEY_PRESS)
+                 SMBoardTranslateHelper.closeTranslateBar(stripView)
+-                SMBoardRewriteHelper.close(stripView)
+                 toggleThemePicker(stripView, colors)
+                 return@setOnClickListener
+             }
+-            if (btn.tag == ToolbarKey.AI_REWRITE) {
+-                AudioAndHapticFeedbackManager.getInstance()
+-                    .performHapticAndAudioFeedback(KeyCode.NOT_SPECIFIED, btn, HapticEvent.KEY_PRESS)
+-                closeThemePicker(stripView)
+-                SMBoardRewriteHelper.toggle(stripView, colors)
+-                return@setOnClickListener
+-            }
+             if (btn.tag == ToolbarKey.TRANSLATE) {
+                 AudioAndHapticFeedbackManager.getInstance()
+                     .performHapticAndAudioFeedback(KeyCode.NOT_SPECIFIED, btn, HapticEvent.KEY_PRESS)
+                 closeThemePicker(stripView)
+-                SMBoardRewriteHelper.close(stripView)
+                 SMBoardTranslateHelper.toggleTranslateBar(stripView, colors)
+                 return@setOnClickListener
+             }
+diff --git a/app/src/main/java/helium314/keyboard/keyboard/SMBoardTranslateEngine.kt b/app/src/main/java/helium314/keyboard/keyboard/SMBoardTranslateEngine.kt
+index fafee75..332d3ee 100644
+--- a/app/src/main/java/helium314/keyboard/keyboard/SMBoardTranslateEngine.kt
++++ b/app/src/main/java/helium314/keyboard/keyboard/SMBoardTranslateEngine.kt
+@@ -64,10 +64,15 @@ object SMBoardTranslateEngine {
+     val PAIRS = listOf(
+         TranslatePair("my_th", "my", "th", "MY → TH", "မြန်မာ → ထိုင်း", "Burmese", "Thai"),
+         TranslatePair("my_en", "my", "en", "MY → EN", "မြန်မာ → English", "Burmese", "English"),
++        TranslatePair("my_ko", "my", "ko", "MY → KO", "မြန်မာ → ကိုရီးယား", "Burmese", "Korean"),
++        TranslatePair("my_ja", "my", "ja", "MY → JA", "မြန်မာ → ဂျပန်", "Burmese", "Japanese"),
+         TranslatePair("th_my", "th", "my", "TH → MY", "ထိုင်း → မြန်မာ", "Thai", "Burmese"),
+         TranslatePair("en_my", "en", "my", "EN → MY", "English → မြန်မာ", "English", "Burmese"),
++        TranslatePair("ko_my", "ko", "my", "KO → MY", "ကိုရီးယား → မြန်မာ", "Korean", "Burmese"),
++        TranslatePair("ja_my", "ja", "my", "JA → MY", "ဂျပန် → မြန်မာ", "Japanese", "Burmese"),
+         TranslatePair("my_zh", "my", "zh-CN", "MY → 中文", "မြန်မာ → တရုတ်", "Burmese", "Simplified Chinese"),
+         TranslatePair("myanglish_my", "my-Latn", "my", "abc → မြန်မာ", "Myanglish → မြန်မာ (AI)", "Romanized Burmese (Myanglish)", "Burmese Unicode"),
++        TranslatePair("myanglish_en", "my-Latn", "en", "abc → EN", "Myanglish → English", "Romanized Burmese (Myanglish)", "English"),
+     )
+ 
+     private const val RATE = 16000
+@@ -98,7 +103,13 @@ object SMBoardTranslateEngine {
+         "th_my" -> pairById("my_th")
+         "my_en" -> pairById("en_my")
+         "en_my" -> pairById("my_en")
++        "my_ko" -> pairById("ko_my")
++        "ko_my" -> pairById("my_ko")
++        "my_ja" -> pairById("ja_my")
++        "ja_my" -> pairById("my_ja")
++        // No EN → Myanglish pair exists, so swap stays on the Myanglish pair.
+         "myanglish_my" -> pairById("myanglish_my")
++        "myanglish_en" -> pairById("myanglish_en")
+         else -> pairById("my_th")
+     }
+ 
+@@ -162,12 +173,10 @@ object SMBoardTranslateEngine {
+                             val out = callGeminiText(apiKey, model, clean, srcNameEn, tgtNameEn, tgtCode, tone)
+                             TranslateResult(clean, out, tgtCode, "AI")
+                         } catch (_: Throwable) {
+-                            val out = helium314.keyboard.latin.suggestions.SMBoardMyanglishEngine.convertSentence(app, clean)
+-                            TranslateResult(clean, out, tgtCode, "Offline")
++                            myanglishOfflineResult(app, clean, tgtCode)
+                         }
+                     } else {
+-                        val out = helium314.keyboard.latin.suggestions.SMBoardMyanglishEngine.convertSentence(app, clean)
+-                        TranslateResult(clean, out, tgtCode, "Offline")
++                        myanglishOfflineResult(app, clean, tgtCode)
+                     }
+                 } else if (eng == ENGINE_GEMINI && apiKey.isNotEmpty()) {
+                     try {
+@@ -188,6 +197,20 @@ object SMBoardTranslateEngine {
+         }
+     }
+ 
++    /**
++     * Myanglish without Gemini: convert to Burmese Unicode offline first,
++     * then (for Myanglish → EN) run the fast engine my → target. The
++     * Burmese target stays fully offline as before.
++     */
++    private fun myanglishOfflineResult(ctx: Context, text: String, tgtCode: String): TranslateResult {
++        val burmese = helium314.keyboard.latin.suggestions.SMBoardMyanglishEngine.convertSentence(ctx, text)
++        return if (tgtCode == "my") {
++            TranslateResult(text, burmese, tgtCode, "Offline")
++        } else {
++            TranslateResult(text, callFastTranslate(burmese, "my", tgtCode), tgtCode, "Fast")
++        }
++    }
++
+     fun testGeminiConnection(
+         apiKey: String,
+         model: String,
+@@ -379,15 +402,6 @@ object SMBoardTranslateEngine {
+         }, "smboard-voice-trans").start()
+     }
+ 
+-    /** AI Rewrite: Gemini text completion when Gemini engine + key are set. Blocking; call off-main. */
+-    fun rewriteWithGemini(ctx: Context, prompt: String): String? {
+-        val (eng, apiKey, model) = currentConfig(ctx.applicationContext)
+-        if (eng != ENGINE_GEMINI || apiKey.isEmpty()) return null
+-        val parts = JSONArray().put(JSONObject().put("text", prompt))
+-        val out = postGemini(apiKey, model, parts, wantJson = false, temperature = 0.3).trim()
+-        return out.ifEmpty { null }
+-    }
+-
+     fun isGeminiAudioReady(ctx: Context): Boolean {
+         val (eng, key, _) = currentConfig(ctx.applicationContext)
+         return eng == ENGINE_GEMINI && key.isNotEmpty()
+@@ -568,9 +582,13 @@ object SMBoardTranslateEngine {
+         tgtCode: String,
+         tone: String,
+     ): String {
+-        val prompt = if (srcNameEn.contains("Myanglish")) {
++        val prompt = if (srcNameEn.contains("Myanglish") && tgtCode == "my") {
+             "Convert the following Romanized Burmese (Myanglish / informal Myanmar chat slang written in English letters) into natural, accurate Burmese Unicode script. " +
+                 "Preserve the exact meaning and casual/polite tone. Return ONLY the Burmese Unicode text with no quotes, explanation, or markdown.\n\n$text"
++        } else if (srcNameEn.contains("Myanglish")) {
++            "The following text is Romanized Burmese (Myanglish / informal Myanmar chat slang written in English letters). " +
++                "Understand its exact meaning and translate it into natural $tgtNameEn. " +
++                "Preserve the casual/polite tone. Return ONLY the $tgtNameEn translation with no quotes, explanation, or markdown.\n\n$text"
+         } else {
+             "Translate the following $srcNameEn text into $tgtNameEn. " +
+                 toneInstruction(tgtCode, tone) + " " +
+@@ -733,6 +751,8 @@ object SMBoardTranslateEngine {
+             langCode.startsWith("th") -> Locale("th", "TH")
+             langCode.startsWith("en") -> Locale.US
+             langCode.startsWith("zh") -> Locale.SIMPLIFIED_CHINESE
++            langCode.startsWith("ko") -> Locale.KOREAN
++            langCode.startsWith("ja") -> Locale.JAPANESE
+             langCode.startsWith("my") -> Locale("my", "MM")
+             else -> Locale.US
+         }
+diff --git a/app/src/main/java/helium314/keyboard/keyboard/SMBoardTranslateHelper.kt b/app/src/main/java/helium314/keyboard/keyboard/SMBoardTranslateHelper.kt
+index 469f1a0..32267ae 100644
+--- a/app/src/main/java/helium314/keyboard/keyboard/SMBoardTranslateHelper.kt
++++ b/app/src/main/java/helium314/keyboard/keyboard/SMBoardTranslateHelper.kt
+@@ -545,13 +545,20 @@ object SMBoardTranslateHelper {
+                 }
+                 pendingReplaceSrc = null
+                 pendingReplaceSelected = false
++                // Myanglish pairs: clipboard text is romanized, so the
++                // Myanmar-script detection below would misroute it to
++                // auto → MY. Use the selected pair as-is instead.
++                val isMyanglishPair = activePair.srcCode == "my-Latn"
+                 val isMy = SMBoardTranslateEngine.isMyanmarText(clipText)
+-                val sl = if (isMy) "my" else "auto"
+-                val tl = if (isMy) (if (activePair.tgtCode == "my") "th" else activePair.tgtCode) else "my"
+-                val sn = if (isMy) "Burmese" else "Auto-detected"
++                val sl = if (isMyanglishPair) activePair.srcCode else if (isMy) "my" else "auto"
++                val tl = if (isMyanglishPair) activePair.tgtCode
++                    else if (isMy) (if (activePair.tgtCode == "my") "th" else activePair.tgtCode) else "my"
++                val sn = if (isMyanglishPair) activePair.srcNameEn else if (isMy) "Burmese" else "Auto-detected"
+                 val tn = when (tl) {
+                     "th" -> "Thai"
+                     "en" -> "English"
++                    "ko" -> "Korean"
++                    "ja" -> "Japanese"
+                     "zh-CN" -> "Simplified Chinese"
+                     else -> "Burmese"
+                 }
+diff --git a/app/src/main/java/helium314/keyboard/keyboard/clipboard/ClipboardAdapter.kt b/app/src/main/java/helium314/keyboard/keyboard/clipboard/ClipboardAdapter.kt
+index 8bcb63d..3a58417 100644
+--- a/app/src/main/java/helium314/keyboard/keyboard/clipboard/ClipboardAdapter.kt
++++ b/app/src/main/java/helium314/keyboard/keyboard/clipboard/ClipboardAdapter.kt
+@@ -4,13 +4,18 @@ package helium314.keyboard.keyboard.clipboard
+ 
+ import android.annotation.SuppressLint
+ import android.graphics.Typeface
++import android.graphics.drawable.GradientDrawable
++import android.graphics.drawable.StateListDrawable
++import android.text.format.DateUtils
+ import android.util.TypedValue
++import android.view.HapticFeedbackConstants
+ import android.view.LayoutInflater
+ import android.view.MotionEvent
+ import android.view.View
+ import android.view.ViewGroup
+ import android.widget.ImageView
+ import android.widget.TextView
++import androidx.core.graphics.ColorUtils
+ import androidx.recyclerview.widget.RecyclerView
+ import helium314.keyboard.latin.ClipboardHistoryEntry
+ import helium314.keyboard.latin.ClipboardHistoryManager
+@@ -49,23 +54,68 @@ class ClipboardAdapter(
+             view: View
+     ) : RecyclerView.ViewHolder(view), View.OnClickListener, View.OnTouchListener, View.OnLongClickListener {
+ 
++        private val pinnedChipView: View
+         private val pinnedIconView: ImageView
++        private val pinnedLabelView: TextView
++        private val timeView: TextView
+         private val contentTextView: TextView
+         private val contentImageView: ImageView
++        private val normalBackground: StateListDrawable
++        private val pinnedBackground: StateListDrawable
+ 
+         init {
+             view.apply {
+                 setOnClickListener(this@ViewHolder)
+                 setOnTouchListener(this@ViewHolder)
+                 setOnLongClickListener(this@ViewHolder)
+-                setBackgroundResource(itemBackgroundId)
+                 isHapticFeedbackEnabled = false
+             }
+-            Settings.getValues().mColors.setBackground(view, ColorType.KEY_BACKGROUND)
++            val colors = Settings.getValues().mColors
++            val density = view.resources.displayMetrics.density
++            // iOS-like card: rounded corners, hairline border; pinned cards get
++            // an accent border so they stand out at a glance. Pressed state is
++            // the same card blended toward the text color.
++            fun cardBackground(pinned: Boolean): StateListDrawable {
++                val fill = colors.get(ColorType.KEY_BACKGROUND)
++                val pressedFill = ColorUtils.blendARGB(fill, colors.get(ColorType.KEY_TEXT), 0.12f)
++                val strokeColor = if (pinned) colors.get(ColorType.CLIPBOARD_PIN)
++                    else ColorUtils.setAlphaComponent(colors.get(ColorType.KEY_TEXT), 38)
++                val strokeWidth = ((if (pinned) 1.5f else 0.75f) * density).toInt().coerceAtLeast(1)
++                fun card(color: Int) = GradientDrawable().apply {
++                    shape = GradientDrawable.RECTANGLE
++                    cornerRadius = 14f * density
++                    setColor(color)
++                    setStroke(strokeWidth, strokeColor)
++                }
++                return StateListDrawable().apply {
++                    addState(intArrayOf(android.R.attr.state_pressed), card(pressedFill))
++                    addState(intArrayOf(), card(fill))
++                }
++            }
++            normalBackground = cardBackground(false)
++            pinnedBackground = cardBackground(true)
++            view.background = normalBackground
++
++            pinnedChipView = view.findViewById(R.id.clipboard_entry_pinned_chip)
++            // soft accent pill behind pin icon + label
++            val accent = colors.get(ColorType.CLIPBOARD_PIN)
++            pinnedChipView.background = GradientDrawable().apply {
++                shape = GradientDrawable.RECTANGLE
++                cornerRadius = 50f * density
++                setColor(ColorUtils.setAlphaComponent(accent, 38))
++            }
+             pinnedIconView = view.findViewById<ImageView>(R.id.clipboard_entry_pinned_icon).apply {
+-                visibility = View.GONE
+                 setImageResource(pinnedIconResId)
+             }
++            colors.setColor(pinnedIconView, ColorType.CLIPBOARD_PIN)
++            pinnedLabelView = view.findViewById<TextView>(R.id.clipboard_entry_pinned_label).apply {
++                typeface = itemTypeFace
++                setTextColor(accent)
++            }
++            timeView = view.findViewById<TextView>(R.id.clipboard_entry_time).apply {
++                typeface = itemTypeFace
++                setTextColor(ColorUtils.setAlphaComponent(itemTextColor, 140))
++            }
+             contentTextView = view.findViewById<TextView>(R.id.clipboard_entry_text_content).apply {
+                 typeface = itemTypeFace
+                 setTextColor(itemTextColor)
+@@ -73,8 +123,6 @@ class ClipboardAdapter(
+             }
+             contentImageView = view.findViewById(R.id.clipboard_entry_image_content)
+             clipboardLayoutParams.setItemProperties(view)
+-            val colors = Settings.getValues().mColors
+-            colors.setColor(pinnedIconView, ColorType.CLIPBOARD_PIN)
+         }
+ 
+         fun setContent(historyEntry: ClipboardHistoryEntry?) {
+@@ -85,7 +133,12 @@ class ClipboardAdapter(
+             } else {
+                 contentTextView.text = historyEntry.text?.take(1000) // truncate displayed text for performance reasons
+             }
+-            pinnedIconView.visibility = if (historyEntry.isPinned) View.VISIBLE else View.GONE
++            pinnedChipView.visibility = if (historyEntry.isPinned) View.VISIBLE else View.GONE
++            itemView.background = if (historyEntry.isPinned) pinnedBackground else normalBackground
++            timeView.text = DateUtils.getRelativeTimeSpanString(
++                historyEntry.timeStamp, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS,
++                DateUtils.FORMAT_ABBREV_RELATIVE)
++            itemView.contentDescription = contentTextView.text
+             contentImageView.visibility = if (historyEntry.filename != null) View.VISIBLE else View.GONE
+             contentTextView.visibility = if (contentTextView.text.isNullOrEmpty()) View.GONE else View.VISIBLE
+         }
+@@ -103,6 +156,7 @@ class ClipboardAdapter(
+         }
+ 
+         override fun onLongClick(view: View): Boolean {
++            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+             clipboardHistoryManager?.toggleClipPinned(view.tag as Long)
+             return true
+         }
+diff --git a/app/src/main/java/helium314/keyboard/keyboard/clipboard/ClipboardHistoryView.kt b/app/src/main/java/helium314/keyboard/keyboard/clipboard/ClipboardHistoryView.kt
+index e38a691..7b92fe1 100644
+--- a/app/src/main/java/helium314/keyboard/keyboard/clipboard/ClipboardHistoryView.kt
++++ b/app/src/main/java/helium314/keyboard/keyboard/clipboard/ClipboardHistoryView.kt
+@@ -4,14 +4,19 @@ package helium314.keyboard.keyboard.clipboard
+ 
+ import android.annotation.SuppressLint
+ import android.content.Context
++import android.content.ContextWrapper
++import android.content.Intent
++import android.graphics.drawable.GradientDrawable
+ import android.content.SharedPreferences
+ import android.util.AttributeSet
+ import android.util.TypedValue
+ import android.view.View
+ import android.view.inputmethod.EditorInfo
+ import android.widget.ImageButton
++import android.widget.ImageView
+ import android.widget.LinearLayout
+ import android.widget.TextView
++import androidx.core.graphics.ColorUtils
+ import androidx.recyclerview.widget.StaggeredGridLayoutManager
+ import helium314.keyboard.event.HapticEvent
+ import helium314.keyboard.keyboard.KeyboardActionListener
+@@ -25,6 +30,7 @@ import helium314.keyboard.keyboard.internal.KeyDrawParams
+ import helium314.keyboard.keyboard.internal.KeyVisualAttributes
+ import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode
+ import helium314.keyboard.latin.ClipboardHistoryManager
++import helium314.keyboard.latin.LatinIME
+ import helium314.keyboard.latin.R
+ import helium314.keyboard.latin.common.ColorType
+ import helium314.keyboard.latin.common.Constants
+@@ -90,6 +96,7 @@ class ClipboardHistoryView @JvmOverloads constructor(
+             pinnedIconResId = pinIconId
+         }
+         placeholderView = findViewById(R.id.clipboard_empty_view)
++        setupSearchBar(colors)
+         clipboardRecyclerView = findViewById<ClipboardHistoryRecyclerView>(R.id.clipboard_list).apply {
+             val colCount = resources.getInteger(R.integer.config_clipboard_keyboard_col_count)
+             layoutManager = StaggeredGridLayoutManager(colCount, StaggeredGridLayoutManager.VERTICAL)
+@@ -110,6 +117,33 @@ class ClipboardHistoryView @JvmOverloads constructor(
+         }
+     }
+ 
++    // iOS-style search pill; tapping opens ClipboardSearchActivity above the
++    // keyboard (same pattern as emoji search, so the keyboard can type into it)
++    private fun setupSearchBar(colors: helium314.keyboard.latin.common.Colors) {
++        val density = resources.displayMetrics.density
++        val searchBar = findViewById<View>(R.id.clipboard_search_bar)
++        searchBar.background = GradientDrawable().apply {
++            shape = GradientDrawable.RECTANGLE
++            cornerRadius = 21f * density // pill (half of 42dp height)
++            setColor(colors.get(ColorType.EMOJI_SEARCH_BACKGROUND))
++        }
++        val hintColor = ColorUtils.blendARGB(
++            colors.get(ColorType.EMOJI_SEARCH_BACKGROUND),
++            colors.get(ColorType.EMOJI_SEARCH_TEXT), 0.55f)
++        findViewById<ImageView>(R.id.clipboard_search_icon).setColorFilter(hintColor)
++        findViewById<TextView>(R.id.clipboard_search_hint).apply {
++            setTextColor(hintColor)
++            KeyboardTypeface.applyToTextView(this)
++        }
++        searchBar.setOnClickListener {
++            var ctx: Context? = context
++            while (ctx is ContextWrapper && ctx !is LatinIME) ctx = ctx.baseContext
++            if (ctx is LatinIME) ctx.launchClipboardSearch()
++            else context.startActivity(Intent(context, ClipboardSearchActivity::class.java)
++                .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK))
++        }
++    }
++
+     private fun setupClipKey(params: KeyDrawParams) {
+         clipboardAdapter.apply {
+             itemBackgroundId = keyBackgroundId
+@@ -161,8 +195,8 @@ class ClipboardHistoryView @JvmOverloads constructor(
+ 
+         placeholderView.apply {
+             KeyboardTypeface.applyToTextView(this)
+-            setTextColor(params.mTextColor)
+-            setTextSize(TypedValue.COMPLEX_UNIT_PX, params.mLabelSize.toFloat() * 2)
++            setTextColor(ColorUtils.setAlphaComponent(params.mTextColor, 160))
++            setTextSize(TypedValue.COMPLEX_UNIT_PX, params.mLabelSize.toFloat() * 1.15f)
+         }
+         clipboardRecyclerView.apply {
+             adapter = clipboardAdapter
+diff --git a/app/src/main/java/helium314/keyboard/keyboard/clipboard/ClipboardLayoutParams.kt b/app/src/main/java/helium314/keyboard/keyboard/clipboard/ClipboardLayoutParams.kt
+index 0939547..344e0ac 100644
+--- a/app/src/main/java/helium314/keyboard/keyboard/clipboard/ClipboardLayoutParams.kt
++++ b/app/src/main/java/helium314/keyboard/keyboard/clipboard/ClipboardLayoutParams.kt
+@@ -37,7 +37,10 @@ class ClipboardLayoutParams(ctx: Context) {
+         bottomRowKeyboardHeight = (defaultKeyboardHeight - bottomPadding - topPadding) / rowCount - keyVerticalGap / 2
+         // height calculation is not good enough, probably also because keyboard top padding might be off by a pixel (see KeyboardParser)
+         val offset = 1.25f * res.displayMetrics.density * sv.mKeyboardHeightScale
+-        listHeight = defaultKeyboardHeight - bottomRowKeyboardHeight - bottomPadding + offset.toInt()
++        // search pill above the list: 42dp height + 8dp top + 2dp bottom margin
++        // (see clipboard_history_view.xml) — keep total panel height unchanged
++        val searchBarHeight = (52f * res.displayMetrics.density).toInt()
++        listHeight = defaultKeyboardHeight - bottomRowKeyboardHeight - bottomPadding + offset.toInt() - searchBarHeight
+     }
+ 
+     fun setListProperties(recycler: RecyclerView) {
+diff --git a/app/src/main/java/helium314/keyboard/keyboard/clipboard/ClipboardSearchActivity.kt b/app/src/main/java/helium314/keyboard/keyboard/clipboard/ClipboardSearchActivity.kt
+new file mode 100644
+index 0000000..df00607
+--- /dev/null
++++ b/app/src/main/java/helium314/keyboard/keyboard/clipboard/ClipboardSearchActivity.kt
+@@ -0,0 +1,392 @@
++// SPDX-License-Identifier: GPL-3.0-only
++package helium314.keyboard.keyboard.clipboard
++
++import android.R.string.cancel
++import android.content.Intent
++import android.content.res.Configuration
++import android.os.Bundle
++import android.os.Handler
++import android.text.format.DateUtils
++import androidx.activity.ComponentActivity
++import androidx.activity.compose.setContent
++import androidx.activity.enableEdgeToEdge
++import androidx.compose.foundation.ExperimentalFoundationApi
++import androidx.compose.foundation.background
++import androidx.compose.foundation.border
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.combinedClickable
++import androidx.compose.foundation.interaction.MutableInteractionSource
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.ExperimentalLayoutApi
++import androidx.compose.foundation.layout.PaddingValues
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.Spacer
++import androidx.compose.foundation.layout.WindowInsets
++import androidx.compose.foundation.layout.exclude
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.safeDrawing
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.layout.windowInsetsPadding
++import androidx.compose.foundation.layout.wrapContentHeight
++import androidx.compose.foundation.lazy.LazyColumn
++import androidx.compose.foundation.lazy.items
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.foundation.text.BasicTextField
++import androidx.compose.foundation.text.KeyboardActions
++import androidx.compose.foundation.text.KeyboardOptions
++import androidx.compose.foundation.text.selection.LocalTextSelectionColors
++import androidx.compose.material3.ExperimentalMaterial3Api
++import androidx.compose.material3.Icon
++import androidx.compose.material3.IconButton
++import androidx.compose.material3.LocalTextStyle
++import androidx.compose.material3.Surface
++import androidx.compose.material3.Text
++import androidx.compose.material3.TextFieldDefaults
++import androidx.compose.runtime.CompositionLocalProvider
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableIntStateOf
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.focus.FocusRequester
++import androidx.compose.ui.focus.focusRequester
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.SolidColor
++import androidx.compose.ui.graphics.lerp
++import androidx.compose.ui.hapticfeedback.HapticFeedbackType
++import androidx.compose.ui.layout.onGloballyPositioned
++import androidx.compose.ui.platform.LocalConfiguration
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.platform.LocalDensity
++import androidx.compose.ui.platform.LocalHapticFeedback
++import androidx.compose.ui.res.painterResource
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.text.TextStyle
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.text.input.ImeAction
++import androidx.compose.ui.text.input.KeyboardType
++import androidx.compose.ui.text.input.PlatformImeOptions
++import androidx.compose.ui.text.input.TextFieldValue
++import androidx.compose.ui.text.input.VisualTransformation
++import androidx.compose.ui.text.intl.Locale
++import androidx.compose.ui.text.intl.LocaleList
++import androidx.compose.ui.text.style.TextAlign
++import androidx.compose.ui.text.style.TextDirection
++import androidx.compose.ui.text.style.TextOverflow
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++import helium314.keyboard.keyboard.KeyboardSwitcher
++import helium314.keyboard.keyboard.KeyboardTheme
++import helium314.keyboard.keyboard.KeyboardTypeface
++import helium314.keyboard.keyboard.emoji.EmojiSearchActivity
++import helium314.keyboard.latin.ClipboardHistoryEntry
++import helium314.keyboard.latin.R
++import helium314.keyboard.latin.RichInputMethodManager
++import helium314.keyboard.latin.common.ColorType
++import helium314.keyboard.latin.database.ClipboardDao
++import helium314.keyboard.latin.settings.Settings
++import helium314.keyboard.latin.utils.CloseIcon
++import helium314.keyboard.latin.utils.Log
++import helium314.keyboard.latin.utils.SearchIcon
++import java.util.Locale as JavaLocale
++import kotlin.properties.Delegates
++
++private const val TAG = "clipboard-search"
++
++/**
++ * Clipboard search sheet displayed above the keyboard, like [EmojiSearchActivity]:
++ * the keyboard types into this activity's search field, tapping a card broadcasts
++ * the clip id back to the IME, which pastes it and returns to the clipboard panel.
++ */
++class ClipboardSearchActivity : ComponentActivity() {
++    private val colors = Settings.getValues().mColors
++    private var imeOpened = false
++    private var screenHeight by Delegates.notNull<Int>()
++    private var selectedClipId: Long? = null
++    private var imeVisible = false
++    private var imeClosed = false
++    private var clips by mutableStateOf<List<ClipboardHistoryEntry>>(emptyList())
++
++    private val closer = Runnable {
++        if (!imeVisible) {
++            Log.d(TAG, "IME closed")
++            imeClosed = true
++            cancel()
++        }
++    }
++
++    @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
++    override fun onCreate(savedInstanceState: Bundle?) {
++        super.onCreate(savedInstanceState)
++        init()
++        enableEdgeToEdge()
++        setContent {
++            LocalContext.current.setTheme(KeyboardTheme.getKeyboardTheme(this).mStyleId)
++            Surface(modifier = Modifier.fillMaxSize(), color = Color(0x80000000)) {
++                var heightDp by remember { mutableStateOf(0.dp) }
++                Column(modifier = Modifier.fillMaxSize().clickable(onClick = { cancel() })
++                    .windowInsetsPadding(WindowInsets.safeDrawing.exclude(WindowInsets(bottom = heightDp))),
++                    verticalArrangement = Arrangement.Bottom
++                ) {
++                    val localDensity = LocalDensity.current
++                    var heightPx by remember { mutableIntStateOf(0) }
++                    Column(modifier = Modifier.wrapContentHeight()
++                        .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
++                        .background(Color(colors.get(ColorType.MAIN_BACKGROUND)))
++                        .clickable(false) {}.onGloballyPositioned {
++                            val bottom = it.localToScreen(Offset(0f, it.size.height.toFloat())).y.toInt()
++                            imeVisible = bottom < screenHeight - 100
++                            if (imeOpened && !imeVisible) {
++                                Handler(this@ClipboardSearchActivity.mainLooper).postDelayed(closer, 200)
++                            }
++                            if (imeOpened && !isAlphaKeyboard()) {
++                                cancel()
++                                return@onGloballyPositioned
++                            }
++                            if (imeVisible && isAlphaKeyboard()) {
++                                imeOpened = true
++                                Handler(this@ClipboardSearchActivity.mainLooper).removeCallbacks(closer)
++                            }
++                            heightPx = it.size.height
++                            heightDp = with(localDensity) { it.size.height.toDp() }
++                        }.padding(horizontal = 12.dp).padding(bottom = 10.dp)) {
++                        val fontFamily = remember { KeyboardTypeface.customFontFamily() }
++                        val haptics = LocalHapticFeedback.current
++                        // iOS-style sheet grabber
++                        Box(modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp),
++                            contentAlignment = Alignment.Center) {
++                            Box(modifier = Modifier.size(width = 36.dp, height = 5.dp)
++                                .clip(RoundedCornerShape(50))
++                                .background(Color(colors.get(ColorType.EMOJI_KEY_TEXT)).copy(alpha = 0.25f)))
++                        }
++                        Row(modifier = Modifier.fillMaxWidth().height(36.dp)) {
++                            IconButton(onClick = { cancel() }) {
++                                Icon(painter = painterResource(R.drawable.ic_arrow_back),
++                                    stringResource(R.string.spoken_description_action_previous),
++                                    tint = Color(colors.get(ColorType.EMOJI_KEY_TEXT)))
++                            }
++                            Text(text = stringResource(R.string.clipboard_search_title), fontSize = 17.sp,
++                                fontWeight = FontWeight.SemiBold,
++                                fontFamily = fontFamily,
++                                color = Color(colors.get(ColorType.EMOJI_KEY_TEXT)),
++                                modifier = Modifier.fillMaxWidth().align(Alignment.CenterVertically))
++                        }
++                        Text(text = stringResource(R.string.clipboard_search_hint), fontSize = 12.sp,
++                            fontFamily = fontFamily,
++                            color = Color(colors.get(ColorType.EMOJI_KEY_TEXT)).copy(alpha = 0.55f),
++                            modifier = Modifier.padding(start = 12.dp, bottom = 8.dp))
++
++                        val focusRequester = remember { FocusRequester() }
++                        var text by remember { mutableStateOf(TextFieldValue()) }
++                        val filtered = remember(text.text, clips) { filterClips(clips, text.text) }
++                        val listHeight = if (LocalConfiguration.current.orientation ==
++                            Configuration.ORIENTATION_LANDSCAPE) 170.dp else 300.dp
++                        if (filtered.isEmpty()) {
++                            Box(modifier = Modifier.fillMaxWidth().height(listHeight),
++                                contentAlignment = Alignment.Center) {
++                                Text(text = stringResource(
++                                        if (clips.isEmpty()) R.string.clipboard_empty
++                                        else R.string.clipboard_search_no_results),
++                                    fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center,
++                                    fontFamily = fontFamily,
++                                    color = Color(colors.get(ColorType.EMOJI_KEY_TEXT)).copy(alpha = 0.65f),
++                                    modifier = Modifier.padding(horizontal = 32.dp))
++                            }
++                        } else {
++                            LazyColumn(modifier = Modifier.fillMaxWidth().height(listHeight),
++                                verticalArrangement = Arrangement.spacedBy(8.dp),
++                                contentPadding = PaddingValues(vertical = 2.dp)) {
++                                items(filtered, key = { it.id }) { entry ->
++                                    ClipCard(entry, fontFamily,
++                                        onClick = {
++                                            selectedClipId = entry.id
++                                            finish()
++                                        },
++                                        onLongClick = {
++                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
++                                            togglePinned(entry.id)
++                                        })
++                                }
++                            }
++                        }
++                        Spacer(modifier = Modifier.height(10.dp))
++
++                        val searchBg = Color(colors.get(ColorType.EMOJI_SEARCH_BACKGROUND))
++                        val searchTextColor = Color(colors.get(ColorType.EMOJI_SEARCH_TEXT))
++                        val placeholderColor = lerp(searchBg, searchTextColor, 0.5f)
++                        val textFieldColors = TextFieldDefaults.colors().copy(
++                            focusedContainerColor = searchBg,
++                            unfocusedContainerColor = searchBg,
++                            focusedTextColor = searchTextColor,
++                            unfocusedTextColor = searchTextColor,
++                            cursorColor = searchTextColor,
++                            focusedLeadingIconColor = searchTextColor,
++                            unfocusedLeadingIconColor = searchTextColor,
++                            focusedTrailingIconColor = searchTextColor,
++                            unfocusedTrailingIconColor = searchTextColor,
++                            focusedPlaceholderColor = placeholderColor,
++                            unfocusedPlaceholderColor = placeholderColor,
++                            focusedIndicatorColor = Color.Transparent,
++                            unfocusedIndicatorColor = Color.Transparent)
++                        CompositionLocalProvider(
++                            LocalTextSelectionColors provides textFieldColors.textSelectionColors,
++                            LocalTextStyle provides LocalTextStyle.current.copy(fontFamily = fontFamily),
++                        ) {
++                            BasicTextField(
++                                value = text,
++                                modifier = Modifier.fillMaxWidth().height(42.dp).focusRequester(focusRequester),
++                                textStyle = TextStyle(fontFamily = fontFamily, textDirection = TextDirection.Content, color = textFieldColors.unfocusedTextColor),
++                                onValueChange = { text = it },
++                                enabled = true,
++                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Done,
++                                    hintLocales = LocaleList(Locale(
++                                        RichInputMethodManager.getInstance().currentSubtype.locale.toLanguageTag())),
++                                    platformImeOptions = PlatformImeOptions(
++                                        EmojiSearchActivity.encodePrivateImeOptions(
++                                            EmojiSearchActivity.PrivateImeOptions(heightPx)))),
++                                keyboardActions = KeyboardActions(onDone = {
++                                    if (text.text.isNotBlank())
++                                        filtered.firstOrNull()?.let { selectedClipId = it.id }
++                                    finish()
++                                }),
++                                singleLine = true,
++                                cursorBrush = SolidColor(textFieldColors.cursorColor)
++                            ) {
++                                TextFieldDefaults.DecorationBox(
++                                    value = text.text,
++                                    colors = textFieldColors,
++                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
++                                    shape = RoundedCornerShape(50), // pill, like settings search
++                                    visualTransformation = VisualTransformation.None,
++                                    innerTextField = it,
++                                    placeholder = { Text(stringResource(R.string.clipboard_search_placeholder), fontFamily = fontFamily) },
++                                    leadingIcon = { SearchIcon() },
++                                    trailingIcon = {
++                                        if (text.text.isEmpty()) {
++                                            Spacer(modifier = Modifier.size(36.dp))
++                                        } else {
++                                            IconButton(onClick = { text = TextFieldValue() },
++                                                modifier = Modifier.size(36.dp)) { CloseIcon(cancel) }
++                                        }
++                                    },
++                                    singleLine = true,
++                                    enabled = true,
++                                    interactionSource = MutableInteractionSource(),
++                                )
++                            }
++                        }
++                        LaunchedEffect(Unit) { focusRequester.requestFocus() }
++                    }
++                }
++            }
++        }
++    }
++
++    @OptIn(ExperimentalFoundationApi::class)
++    @androidx.compose.runtime.Composable
++    private fun ClipCard(
++        entry: ClipboardHistoryEntry,
++        fontFamily: androidx.compose.ui.text.font.FontFamily?,
++        onClick: () -> Unit,
++        onLongClick: () -> Unit
++    ) {
++        val accent = Color(colors.get(ColorType.CLIPBOARD_PIN))
++        val textColor = Color(colors.get(ColorType.KEY_TEXT))
++        Column(modifier = Modifier.fillMaxWidth()
++            .clip(RoundedCornerShape(14.dp))
++            .background(Color(colors.get(ColorType.KEY_BACKGROUND)))
++            .border(if (entry.isPinned) 1.5.dp else 0.75.dp,
++                if (entry.isPinned) accent else textColor.copy(alpha = 0.15f),
++                RoundedCornerShape(14.dp))
++            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
++            .padding(horizontal = 12.dp, vertical = 10.dp)) {
++            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
++                if (entry.isPinned) {
++                    Row(modifier = Modifier.clip(RoundedCornerShape(50))
++                        .background(accent.copy(alpha = 0.15f))
++                        .padding(horizontal = 7.dp, vertical = 2.dp),
++                        verticalAlignment = Alignment.CenterVertically) {
++                        Icon(painter = painterResource(R.drawable.ic_clipboard_pin_rounded),
++                            contentDescription = stringResource(R.string.clipboard_pinned_label),
++                            tint = accent, modifier = Modifier.size(12.dp))
++                        Text(text = stringResource(R.string.clipboard_pinned_label), fontSize = 11.sp,
++                            fontWeight = FontWeight.Bold, fontFamily = fontFamily, color = accent,
++                            modifier = Modifier.padding(start = 4.dp))
++                    }
++                }
++                Spacer(modifier = Modifier.weight(1f))
++                Text(text = DateUtils.getRelativeTimeSpanString(entry.timeStamp,
++                        System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS,
++                        DateUtils.FORMAT_ABBREV_RELATIVE).toString(),
++                    fontSize = 11.sp, fontFamily = fontFamily, color = textColor.copy(alpha = 0.55f))
++            }
++            Text(text = entry.text?.take(1000)?.takeIf { it.isNotBlank() }
++                    ?: entry.mimeTypes?.firstOrNull() ?: "",
++                fontSize = 15.sp, lineHeight = 20.sp, maxLines = 4, overflow = TextOverflow.Ellipsis,
++                fontFamily = fontFamily, color = textColor,
++                modifier = Modifier.padding(top = 4.dp))
++        }
++    }
++
++    private fun filterClips(all: List<ClipboardHistoryEntry>, query: String): List<ClipboardHistoryEntry> {
++        val tokens = query.trim().lowercase(JavaLocale.ROOT)
++            .split(Regex("\\s+")).filter { it.isNotEmpty() }
++        if (tokens.isEmpty()) return all
++        return all.filter { entry ->
++            val haystack = ((entry.text ?: "") + " " + (entry.mimeTypes?.joinToString(" ") ?: ""))
++                .lowercase(JavaLocale.ROOT)
++            tokens.all { haystack.contains(it) }
++        }
++    }
++
++    private fun togglePinned(id: Long) {
++        val dao = ClipboardDao.getInstance(this) ?: return
++        dao.togglePinned(id)
++        clips = dao.getAll().toList()
++    }
++
++    override fun onConfigurationChanged(newConfig: Configuration) {
++        super.onConfigurationChanged(newConfig)
++        init()
++        imeVisible = false
++        imeOpened = false
++    }
++
++    override fun onStop() {
++        Log.d(TAG, "search ending. Selected clip: $selectedClipId. imeClosed: $imeClosed")
++        val intent = Intent(CLIPBOARD_SEARCH_DONE_ACTION).setPackage(packageName)
++            .putExtra(EmojiSearchActivity.IME_CLOSED_KEY, imeClosed)
++        selectedClipId?.let { intent.putExtra(CLIP_ID_KEY, it) }
++        sendBroadcast(intent)
++        super.onStop()
++    }
++
++    private fun init() {
++        @Suppress("DEPRECATION")
++        screenHeight = windowManager.defaultDisplay.height
++        clips = ClipboardDao.getInstance(this)?.getAll()?.toList() ?: emptyList()
++        KeyboardSwitcher.getInstance().resetKeyboardStateToAlphabet()
++    }
++
++    private fun isAlphaKeyboard() = KeyboardSwitcher.getInstance().keyboardSwitchState !in
++        setOf(KeyboardSwitcher.KeyboardSwitchState.EMOJI, KeyboardSwitcher.KeyboardSwitchState.CLIPBOARD)
++
++    private fun cancel() {
++        finish()
++    }
++
++    companion object {
++        const val CLIPBOARD_SEARCH_DONE_ACTION: String = "CLIPBOARD_SEARCH_DONE"
++        const val CLIP_ID_KEY: String = "CLIP_ID"
++    }
++}
+diff --git a/app/src/main/java/helium314/keyboard/keyboard/emoji/EmojiSearchActivity.kt b/app/src/main/java/helium314/keyboard/keyboard/emoji/EmojiSearchActivity.kt
+index 4744929..a18f848 100644
+--- a/app/src/main/java/helium314/keyboard/keyboard/emoji/EmojiSearchActivity.kt
++++ b/app/src/main/java/helium314/keyboard/keyboard/emoji/EmojiSearchActivity.kt
+@@ -16,6 +16,8 @@ import androidx.compose.foundation.background
+ import androidx.compose.foundation.clickable
+ import androidx.compose.foundation.interaction.MutableInteractionSource
+ import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.Spacer
+ import androidx.compose.foundation.layout.Column
+ import androidx.compose.foundation.layout.ExperimentalLayoutApi
+ import androidx.compose.foundation.layout.PaddingValues
+@@ -26,9 +28,12 @@ import androidx.compose.foundation.layout.fillMaxSize
+ import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.height
+ import androidx.compose.foundation.layout.heightIn
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
+ import androidx.compose.foundation.layout.safeDrawing
+ import androidx.compose.foundation.layout.windowInsetsPadding
+ import androidx.compose.foundation.layout.wrapContentHeight
++import androidx.compose.foundation.shape.RoundedCornerShape
+ import androidx.compose.foundation.text.BasicTextField
+ import androidx.compose.foundation.text.KeyboardActions
+ import androidx.compose.foundation.text.KeyboardOptions
+@@ -50,6 +55,7 @@ import androidx.compose.runtime.remember
+ import androidx.compose.runtime.setValue
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
+ import androidx.compose.ui.focus.FocusRequester
+ import androidx.compose.ui.focus.focusRequester
+ import androidx.compose.ui.geometry.Offset
+@@ -62,6 +68,7 @@ import androidx.compose.ui.platform.LocalDensity
+ import androidx.compose.ui.res.painterResource
+ import androidx.compose.ui.res.stringResource
+ import androidx.compose.ui.text.TextRange
++import androidx.compose.ui.text.font.FontWeight
+ import androidx.compose.ui.text.TextStyle
+ import androidx.compose.ui.text.input.ImeAction
+ import androidx.compose.ui.text.input.KeyboardType
+@@ -70,6 +77,7 @@ import androidx.compose.ui.text.input.TextFieldValue
+ import androidx.compose.ui.text.input.VisualTransformation
+ import androidx.compose.ui.text.intl.Locale
+ import androidx.compose.ui.text.intl.LocaleList
++import androidx.compose.ui.text.style.TextAlign
+ import androidx.compose.ui.text.style.TextDirection
+ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.unit.sp
+@@ -128,6 +136,9 @@ class EmojiSearchActivity : ComponentActivity() {
+     private var pressedKey: Key? = null
+     private var imeVisible = false
+     private var imeClosed = false
++    // snapshot state so the empty/hint overlay recomposes when search() runs
++    private var resultCount by mutableIntStateOf(-1)
++    private var currentQuery by mutableStateOf("")
+ 
+     private val closer = Runnable {
+         if (!imeVisible) {
+@@ -152,7 +163,9 @@ class EmojiSearchActivity : ComponentActivity() {
+                 ) {
+                     val localDensity = LocalDensity.current
+                     var heightPx by remember { mutableIntStateOf(0) }
+-                    Column(modifier = Modifier.wrapContentHeight().background(Color(colors.get(ColorType.MAIN_BACKGROUND)))
++                    Column(modifier = Modifier.wrapContentHeight()
++                        .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
++                        .background(Color(colors.get(ColorType.MAIN_BACKGROUND)))
+                         .clickable(false) {}.onGloballyPositioned {
+                             val bottom = it.localToScreen(Offset(0f, it.size.height.toFloat())).y.toInt()
+                             imeVisible = bottom < screenHeight - 100
+@@ -172,39 +185,73 @@ class EmojiSearchActivity : ComponentActivity() {
+                             }
+                             heightPx = it.size.height
+                             heightDp = with(localDensity) { it.size.height.toDp() }
+-                        }) {
++                        }.padding(horizontal = 12.dp).padding(bottom = 10.dp)) {
+                         val fontFamily = remember { KeyboardTypeface.customFontFamily() }
+-                        Row(modifier = Modifier.fillMaxWidth().height(30.dp)) {
++                        // iOS-style sheet grabber
++                        Box(modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp),
++                            contentAlignment = Alignment.Center) {
++                            Box(modifier = Modifier.size(width = 36.dp, height = 5.dp)
++                                .clip(RoundedCornerShape(50))
++                                .background(Color(colors.get(ColorType.EMOJI_KEY_TEXT)).copy(alpha = 0.25f)))
++                        }
++                        Row(modifier = Modifier.fillMaxWidth().height(36.dp)) {
+                             IconButton(onClick = { cancel() }) {
+                                 Icon(painter = painterResource(R.drawable.ic_arrow_back),
+                                     stringResource(R.string.spoken_description_action_previous),
+                                     tint = Color(colors.get(ColorType.EMOJI_KEY_TEXT)))
+                             }
+-                            Text(text = stringResource(R.string.emoji_search_title), fontSize = 18.sp,
++                            Text(text = stringResource(R.string.emoji_search_title), fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                                 fontFamily = fontFamily,
+                                 color = Color(colors.get(ColorType.EMOJI_KEY_TEXT)),
+                                 modifier = Modifier.fillMaxWidth().align(Alignment.CenterVertically))
+                         }
+-                        key(emojiPageKeyboardView) {
+-                            AndroidView({ emojiPageKeyboardView }, modifier = Modifier.wrapContentHeight().fillMaxWidth())
++                        // results on a soft rounded card, with hint / empty state overlay
++                        Box(modifier = Modifier.fillMaxWidth().heightIn(min = 88.dp)
++                            .clip(RoundedCornerShape(16.dp))
++                            .background(lerp(Color(colors.get(ColorType.MAIN_BACKGROUND)),
++                                Color(colors.get(ColorType.EMOJI_SEARCH_BACKGROUND)), 0.55f).copy(alpha = 0.65f))
++                            .padding(vertical = 4.dp),
++                            contentAlignment = Alignment.Center) {
++                            key(emojiPageKeyboardView) {
++                                AndroidView({ emojiPageKeyboardView }, modifier = Modifier.wrapContentHeight().fillMaxWidth())
++                            }
++                            if (resultCount == 0) {
++                                Text(text = stringResource(
++                                        if (currentQuery.isBlank()) R.string.emoji_search_hint
++                                        else R.string.emoji_search_no_results),
++                                    fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center,
++                                    fontFamily = fontFamily,
++                                    color = Color(colors.get(ColorType.EMOJI_KEY_TEXT)).copy(alpha = 0.65f),
++                                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp))
++                            }
+                         }
++                        Spacer(modifier = Modifier.height(10.dp))
+                         val focusRequester = remember { FocusRequester() }
+                         var text by remember { mutableStateOf(TextFieldValue(searchText, selection = TextRange(searchText.length))) }
++                        val searchBg = Color(colors.get(ColorType.EMOJI_SEARCH_BACKGROUND))
++                        val searchTextColor = Color(colors.get(ColorType.EMOJI_SEARCH_TEXT))
++                        val placeholderColor = lerp(searchBg, searchTextColor, 0.5f)
+                         val textFieldColors = TextFieldDefaults.colors().copy(
+-                            unfocusedContainerColor = Color(colors.get(ColorType.EMOJI_SEARCH_BACKGROUND)),
+-                            unfocusedTextColor = Color(colors.get(ColorType.EMOJI_SEARCH_TEXT)),
+-                            cursorColor = Color(colors.get(ColorType.EMOJI_SEARCH_TEXT)),
+-                            unfocusedLeadingIconColor = Color(colors.get(ColorType.EMOJI_SEARCH_TEXT)),
+-                            unfocusedTrailingIconColor = Color(colors.get(ColorType.EMOJI_SEARCH_TEXT)),
+-                            unfocusedPlaceholderColor = lerp(Color(colors.get(ColorType.EMOJI_SEARCH_BACKGROUND)),
+-                                Color(colors.get(ColorType.EMOJI_SEARCH_TEXT)), 0.5f))
++                            focusedContainerColor = searchBg,
++                            unfocusedContainerColor = searchBg,
++                            focusedTextColor = searchTextColor,
++                            unfocusedTextColor = searchTextColor,
++                            cursorColor = searchTextColor,
++                            focusedLeadingIconColor = searchTextColor,
++                            unfocusedLeadingIconColor = searchTextColor,
++                            focusedTrailingIconColor = searchTextColor,
++                            unfocusedTrailingIconColor = searchTextColor,
++                            focusedPlaceholderColor = placeholderColor,
++                            unfocusedPlaceholderColor = placeholderColor,
++                            focusedIndicatorColor = Color.Transparent,
++                            unfocusedIndicatorColor = Color.Transparent)
+                         CompositionLocalProvider(
+                             LocalTextSelectionColors provides textFieldColors.textSelectionColors,
+                             LocalTextStyle provides LocalTextStyle.current.copy(fontFamily = fontFamily),
+                         ) {
+                             BasicTextField(
+                                 value = text,
+-                                modifier = Modifier.fillMaxWidth().heightIn(20.dp, 30.dp).focusRequester(focusRequester),
++                                modifier = Modifier.fillMaxWidth().height(42.dp).focusRequester(focusRequester),
+                                 textStyle = TextStyle(fontFamily = fontFamily, textDirection = TextDirection.Content, color = textFieldColors.unfocusedTextColor),
+                                 onValueChange = {
+                                     text = it
+@@ -229,16 +276,21 @@ class EmojiSearchActivity : ComponentActivity() {
+                                      * This is the reason for not using [androidx.compose.material3.TextField],
+                                      * which uses [TextFieldDefaults.contentPaddingWithoutLabel]
+                                      */
+-                                    contentPadding = PaddingValues(2.dp),
++                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
++                                    shape = RoundedCornerShape(50), // pill, like settings search
+                                     visualTransformation = VisualTransformation.None,
+                                     innerTextField = it,
+-                                    placeholder = { Text(stringResource(R.string.search_field_placeholder), fontFamily = fontFamily) },
++                                    placeholder = { Text(stringResource(R.string.emoji_search_placeholder), fontFamily = fontFamily) },
+                                     leadingIcon = { SearchIcon() },
+                                     trailingIcon = {
+-                                        IconButton(onClick = {
+-                                            text = TextFieldValue()
+-                                            search("")
+-                                        }) { CloseIcon(cancel) }
++                                        if (text.text.isEmpty()) {
++                                            Spacer(modifier = Modifier.size(36.dp))
++                                        } else {
++                                            IconButton(onClick = {
++                                                text = TextFieldValue()
++                                                search("")
++                                            }, modifier = Modifier.size(36.dp)) { CloseIcon(cancel) }
++                                        }
+                                     },
+                                     singleLine = true,
+                                     enabled = true,
+@@ -338,6 +390,7 @@ class EmojiSearchActivity : ComponentActivity() {
+ 
+     private fun search(text: String) {
+         initDictionaryFacilitator(this)
++        currentQuery = text
+ 
+         if (firstSearchDone && text == searchText) {
+             return
+@@ -357,17 +410,25 @@ class EmojiSearchActivity : ComponentActivity() {
+                 emojiResults.add(it.word)
+             }
+         }
++        // Collapse skin-tone variants to one key each: show the user's default
++        // tone, long-press still offers all tones via the popup spec.
++        val seenBases = HashSet<String>()
++        var shown = 0
+         emojiResults.forEach { rawEmoji ->
+-            val emoji = getEmojiDefaultVersion(rawEmoji)
+-            val popupSpec = getEmojiPopupSpec(emoji)
++            val neutral = MBoardSuggestionEngine.stripEmojiSkinTones(rawEmoji)
++            if (!seenBases.add(neutral.replace("\uFE0F", ""))) return@forEach
++            val emoji = getEmojiDefaultVersion(neutral)
++            val popupSpec = getEmojiPopupSpec(emoji) ?: getEmojiPopupSpec(neutral)
+             val keyParams = Key.KeyParams(emoji, emoji.getCode(), if (popupSpec != null) EMOJI_HINT_LABEL else null, popupSpec,
+                 Key.LABEL_FLAGS_FONT_NORMAL, keyboardParams)
+             keyParams.mAbsoluteWidth = keyWidth
+             keyParams.mAbsoluteHeight = keyHeight
+             val key = keyParams.createKey()
+             keyboard.addKeyLast(key)
++            shown++
+             if (firstKey == null) firstKey = key
+         }
++        resultCount = shown
+         emojiPageKeyboardView.invalidate()
+ 
+         searchText = text
+@@ -402,7 +463,8 @@ class EmojiSearchActivity : ComponentActivity() {
+             dictionaryFacilitator = null
+         }
+ 
+-        private fun encodePrivateImeOptions(privateImeOptions: PrivateImeOptions) =
++        // also used by ClipboardSearchActivity, which sits above the keyboard the same way
++        fun encodePrivateImeOptions(privateImeOptions: PrivateImeOptions) =
+             "$PRIVATE_IME_OPTIONS_PREFIX.${privateImeOptions.height},"
+ 
+         private fun initDictionaryFacilitator(context: Context) {
+diff --git a/app/src/main/java/helium314/keyboard/keyboard/internal/KeyboardIconsSet.kt b/app/src/main/java/helium314/keyboard/keyboard/internal/KeyboardIconsSet.kt
+index 68a9603..e986f39 100644
+--- a/app/src/main/java/helium314/keyboard/keyboard/internal/KeyboardIconsSet.kt
++++ b/app/src/main/java/helium314/keyboard/keyboard/internal/KeyboardIconsSet.kt
+@@ -160,7 +160,6 @@ class KeyboardIconsSet private constructor() {
+                     ToolbarKey.THEME -> R.drawable.ic_sm_tb_theme
+                     ToolbarKey.TRANSLATE -> R.drawable.ic_sm_tb_translate
+                     ToolbarKey.MYANGLISH -> R.drawable.ic_sm_tb_myanglish
+-                    ToolbarKey.AI_REWRITE -> R.drawable.ic_sm_tb_ai_rewrite
+                 })
+             }
+         } }
+@@ -195,7 +194,6 @@ class KeyboardIconsSet private constructor() {
+                     ToolbarKey.THEME -> R.drawable.ic_sm_tb_theme
+                     ToolbarKey.TRANSLATE -> R.drawable.ic_sm_tb_translate
+                     ToolbarKey.MYANGLISH -> R.drawable.ic_sm_tb_myanglish
+-                    ToolbarKey.AI_REWRITE -> R.drawable.ic_sm_tb_ai_rewrite
+                     ToolbarKey.VOICE -> R.drawable.sym_keyboard_voice_lxx
+                     ToolbarKey.CLIPBOARD -> R.drawable.sym_keyboard_clipboard_lxx
+                     ToolbarKey.NUMPAD -> R.drawable.sym_keyboard_numpad_key_lxx
+@@ -263,7 +261,6 @@ class KeyboardIconsSet private constructor() {
+                     ToolbarKey.THEME -> R.drawable.ic_sm_tb_theme
+                     ToolbarKey.TRANSLATE -> R.drawable.ic_sm_tb_translate
+                     ToolbarKey.MYANGLISH -> R.drawable.ic_sm_tb_myanglish
+-                    ToolbarKey.AI_REWRITE -> R.drawable.ic_sm_tb_ai_rewrite
+                     ToolbarKey.VOICE -> R.drawable.sym_keyboard_voice_rounded
+                     ToolbarKey.CLIPBOARD -> R.drawable.sym_keyboard_clipboard_rounded
+                     ToolbarKey.NUMPAD -> R.drawable.sym_keyboard_numpad_key_lxx
+diff --git a/app/src/main/java/helium314/keyboard/latin/LatinIME.java b/app/src/main/java/helium314/keyboard/latin/LatinIME.java
+index d8c57c2..b416614 100644
+--- a/app/src/main/java/helium314/keyboard/latin/LatinIME.java
++++ b/app/src/main/java/helium314/keyboard/latin/LatinIME.java
+@@ -1576,6 +1576,11 @@ public class LatinIME extends InputMethodService implements
+                           .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_MULTIPLE_TASK));
+     }
+ 
++    public void launchClipboardSearch() {
++        startActivity(new Intent().setClass(this, helium314.keyboard.keyboard.clipboard.ClipboardSearchActivity.class)
++                          .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_MULTIPLE_TASK));
++    }
++
+     public boolean isEmojiSearch() {
+         return getEmojiSearchActivityHeight() > 0;
+     }
+diff --git a/app/src/main/java/helium314/keyboard/latin/StuffReceiver.kt b/app/src/main/java/helium314/keyboard/latin/StuffReceiver.kt
+index 968c7a2..7e77a01 100644
+--- a/app/src/main/java/helium314/keyboard/latin/StuffReceiver.kt
++++ b/app/src/main/java/helium314/keyboard/latin/StuffReceiver.kt
+@@ -16,6 +16,7 @@ import android.provider.UserDictionary.Words
+ import androidx.core.content.ContextCompat
+ import helium314.keyboard.dictionarypack.DictionaryPackConstants
+ import helium314.keyboard.keyboard.KeyboardSwitcher
++import helium314.keyboard.keyboard.clipboard.ClipboardSearchActivity
+ import helium314.keyboard.keyboard.emoji.EmojiSearchActivity
+ import helium314.keyboard.latin.dictionary.ExpandableDictionaryUtils
+ import helium314.keyboard.latin.dictionary.UserBinaryDictionary
+@@ -63,6 +64,33 @@ class StuffReceiver(latinIME: LatinIME) {
+         }
+     }
+ 
++    private val clipboardSearchReceiver: BroadcastReceiver = object : BroadcastReceiver() {
++        override fun onReceive(context: Context?, intent: Intent?) {
++            if (intent?.action != ClipboardSearchActivity.CLIPBOARD_SEARCH_DONE_ACTION) return
++            // ignore the broadcast sent while the search field is still the editor
++            if (EmojiSearchActivity.decodePrivateImeOptions(latinIME.currentInputEditorInfo).height > 0) return
++            if (intent.getBooleanExtra(EmojiSearchActivity.IME_CLOSED_KEY, false)) {
++                latinIME.requestHideSelf(0)
++                return
++            }
++            val clipId = intent.getLongExtra(ClipboardSearchActivity.CLIP_ID_KEY, -1L)
++            val entry = if (clipId >= 0) runCatching {
++                latinIME.clipboardHistoryManager.getHistoryEntryContent(clipId)
++            }.getOrNull() else null
++            if (entry == null) {
++                // cancelled (or clip gone): back to the clipboard panel
++                latinIME.mHandler.postDelayed({ KeyboardSwitcher.getInstance().setClipboardKeyboard() }, 100)
++                return
++            }
++            if (entry.filename != null && context != null)
++                latinIME.mKeyboardActionListener.onContent(entry.getContentInfo(context))
++            else
++                latinIME.onTextInput(entry.text)
++            if (!Settings.getValues().mAlphaAfterClipHistoryEntry)
++                latinIME.mHandler.postDelayed({ KeyboardSwitcher.getInstance().setClipboardKeyboard() }, 100)
++        }
++    }
++
+     private var appsReceiver: BroadcastReceiver? = null
+     private var foldableObserver: FoldableObserver? = null
+     private var personalDictObserver: ContentObserver? = null
+@@ -77,6 +105,7 @@ class StuffReceiver(latinIME: LatinIME) {
+         ContextCompat.registerReceiver(context, dictionaryChangeReceiver, dictFilter, ContextCompat.RECEIVER_EXPORTED)
+ 
+         ContextCompat.registerReceiver(context, emojiSearchReceiver, IntentFilter(EmojiSearchActivity.EMOJI_SEARCH_DONE_ACTION), ContextCompat.RECEIVER_NOT_EXPORTED)
++        ContextCompat.registerReceiver(context, clipboardSearchReceiver, IntentFilter(ClipboardSearchActivity.CLIPBOARD_SEARCH_DONE_ACTION), ContextCompat.RECEIVER_NOT_EXPORTED)
+ 
+         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N)
+             context.registerReceiver(restartAfterDeviceUnlockReceiver, IntentFilter(Intent.ACTION_USER_UNLOCKED))
+@@ -95,6 +124,7 @@ class StuffReceiver(latinIME: LatinIME) {
+         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N)
+             context.unregisterReceiver(restartAfterDeviceUnlockReceiver)
+         context.unregisterReceiver(emojiSearchReceiver)
++        context.unregisterReceiver(clipboardSearchReceiver)
+         unregisterAppsReceiver(context)
+         unregisterPersonalDictObserver(context)
+         unregisterContactsObserver(context)
+diff --git a/app/src/main/java/helium314/keyboard/latin/suggestions/SuggestionStripView.kt b/app/src/main/java/helium314/keyboard/latin/suggestions/SuggestionStripView.kt
+index 19aec0d..eab2768 100644
+--- a/app/src/main/java/helium314/keyboard/latin/suggestions/SuggestionStripView.kt
++++ b/app/src/main/java/helium314/keyboard/latin/suggestions/SuggestionStripView.kt
+@@ -222,7 +222,6 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
+     /** A connection back to the input method. */
+     fun setListener(newListener: Listener, inputView: View) {
+         helium314.keyboard.keyboard.SMBoardTranslateHelper.attachIme(newListener as? helium314.keyboard.latin.LatinIME)
+-        helium314.keyboard.keyboard.SMBoardRewriteHelper.attachIme(newListener as? helium314.keyboard.latin.LatinIME)
+         listener = newListener
+         moreSuggestionsView.listener = newListener
+         moreSuggestionsView.mainKeyboardView = inputView.findViewById(R.id.keyboard_view)
+diff --git a/app/src/main/java/helium314/keyboard/latin/utils/MBoardSuggestionEngine.kt b/app/src/main/java/helium314/keyboard/latin/utils/MBoardSuggestionEngine.kt
+index 1d2deb7..0097bb0 100644
+--- a/app/src/main/java/helium314/keyboard/latin/utils/MBoardSuggestionEngine.kt
++++ b/app/src/main/java/helium314/keyboard/latin/utils/MBoardSuggestionEngine.kt
+@@ -43,7 +43,12 @@ object MBoardSuggestionEngine {
+         val emoji: String,
+         val nameLower: String,
+         val keywords: List<String>,
+-        val weight: Float
++        val weight: Float,
++        // space-free forms, so Burmese typed without spaces still matches
++        // multi-word keyword phrases (e.g. "ပြုံးမျက်နှာ" vs "ပြုံးဖြဲဖြဲ မျက်နှာ")
++        val nameCompact: String = nameLower.replace(" ", ""),
++        val keywordsCompact: List<String> = keywords.map { it.replace(" ", "") },
++        val nameWords: List<String> = nameLower.split(' ')
+     )
+ 
+     private val dictLock = Any()
+@@ -571,36 +576,99 @@ object MBoardSuggestionEngine {
+     // 4. Bilingual Emoji Search (English + Myanmar via Emoji.tsv)
+     // -------------------------------------------------------------------------
+ 
++    // Common Myanglish words -> English keywords used in Emoji.tsv, so emoji
++    // search also works when typing Burmese in Latin letters.
++    private val myanglishEmojiAliases: Map<String, List<String>> = mapOf(
++        "pyone" to listOf("smile"), "pyon" to listOf("smile"),
++        "yee" to listOf("laugh"), "yi" to listOf("laugh"),
++        "chit" to listOf("love", "heart"), "achit" to listOf("love", "heart"),
++        "athel" to listOf("heart"),
++        "pyaw" to listOf("happy"), "wannae" to listOf("sad"), "wan" to listOf("sad"),
++        "deitha" to listOf("angry"), "kyauk" to listOf("fear"),
++        "kyaung" to listOf("cat"), "khway" to listOf("dog"), "khwe" to listOf("dog"),
++        "nga" to listOf("fish"), "ngar" to listOf("fish"), "hnget" to listOf("bird"),
++        "pan" to listOf("flower"), "nay" to listOf("sun", "day"), "la" to listOf("moon"),
++        "kyal" to listOf("star"), "kye" to listOf("star"),
++        "yay" to listOf("water"), "mee" to listOf("fire"), "htee" to listOf("umbrella"),
++        "aein" to listOf("house"), "eain" to listOf("house"), "kar" to listOf("car"),
++        "thinbaw" to listOf("ship"), "htamin" to listOf("rice"),
++        "moe" to listOf("rain"), "hnin" to listOf("snow"), "lay" to listOf("wind"),
++        "myetlone" to listOf("eye"), "nar" to listOf("ear"),
++        "hnakhaung" to listOf("nose"), "let" to listOf("hand"), "lak" to listOf("hand"),
++        "ngwe" to listOf("money"), "shwe" to listOf("gold"), "sein" to listOf("diamond"),
++        "thachin" to listOf("music"), "yokeshin" to listOf("movie"),
++        "kyezu" to listOf("pray", "thanks"), "aye" to listOf("cold"), "pu" to listOf("hot"),
++        "hla" to listOf("flower"), "lha" to listOf("flower")
++    )
++
++    /** Removes skin-tone modifiers (U+1F3FB..U+1F3FF), leaving the neutral emoji. */
++    fun stripEmojiSkinTones(emoji: String): String {
++        if (emoji.none { it.code in 0xDFFB..0xDFFF }) return emoji
++        // tone modifiers are surrogate pairs D83C DFFB..DFFF; drop both halves
++        val sb = StringBuilder(emoji.length)
++        var i = 0
++        while (i < emoji.length) {
++            val c = emoji[i]
++            if (c.code == 0xD83C && i + 1 < emoji.length && emoji[i + 1].code in 0xDFFB..0xDFFF) {
++                i += 2
++            } else {
++                sb.append(c)
++                i++
++            }
++        }
++        return sb.toString()
++    }
++
+     fun searchEmojis(context: Context, query: String, maxResults: Int = 60): List<String> {
++        // drop punctuation users may type around a word (":smile:", "ပြုံး။")
+         val clean = query.trim().lowercase(Locale.ROOT)
++            .replace(Regex("[\\p{Punct}၊။]+"), " ")
++            .replace(Regex("\\s+"), " ").trim()
+         if (clean.isEmpty() || maxResults <= 0) return emptyList()
+         ensureEmojiLoaded(context.applicationContext)
+ 
+         val tokens = clean.split(' ').filter { it.isNotEmpty() }
+         if (tokens.isEmpty()) return emptyList()
++        // each token may also match via its Myanglish alias keywords (slightly lower score)
++        val tokenOptions: List<List<Pair<String, Float>>> = tokens.map { token ->
++            listOf(token to 1f) + (myanglishEmojiAliases[token]?.map { it to 0.9f } ?: emptyList())
++        }
++        val compactQuery = clean.replace(" ", "")
+ 
+         val scored = ArrayList<Pair<String, Float>>(64)
+         for (entry in emojiEntries) {
+             var totalScore = 0f
+             var matchedAll = true
+-            for (token in tokens) {
++            for (options in tokenOptions) {
+                 var best = 0f
+-                when {
+-                    entry.nameLower == token -> best = 100f
+-                    entry.nameLower.startsWith(token) -> best = 60f
+-                    entry.nameLower.contains(token) -> best = 25f
+-                }
+-                if (best < 100f) {
+-                    for (kw in entry.keywords) {
+-                        val s = when {
+-                            kw == token -> 100f
+-                            kw.startsWith(token) -> 55f
+-                            kw.contains(token) -> 20f
+-                            else -> 0f
++                for ((token, factor) in options) {
++                    var s = when {
++                        entry.nameLower == token -> 100f
++                        entry.nameLower.startsWith(token) -> 60f
++                        entry.nameWords.contains(token) -> 80f
++                        entry.nameLower.contains(token) -> 25f
++                        else -> 0f
++                    }
++                    if (s < 100f) {
++                        for (kw in entry.keywords) {
++                            val ks = when {
++                                kw == token -> 100f
++                                kw.startsWith(token) -> 55f
++                                kw.contains(token) -> 20f
++                                else -> 0f
++                            }
++                            if (ks > s) s = ks
++                            if (s >= 100f) break
+                         }
+-                        if (s > best) best = s
+-                        if (best >= 100f) break
+                     }
++                    // Burmese is often typed without spaces: also try space-free forms
++                    if (s == 0f && token.length >= 2) {
++                        if (entry.nameCompact.contains(token)) s = 30f
++                        else if (entry.keywordsCompact.any { it.contains(token) }) s = 22f
++                    }
++                    s *= factor
++                    if (s > best) best = s
++                    if (best >= 100f) break
+                 }
+                 if (best == 0f) {
+                     matchedAll = false
+@@ -608,6 +676,14 @@ object MBoardSuggestionEngine {
+                 }
+                 totalScore += best
+             }
++            // whole query typed as one space-free phrase matching a keyword phrase
++            if (!matchedAll && compactQuery.length >= 3 &&
++                (entry.nameCompact.contains(compactQuery) ||
++                    entry.keywordsCompact.any { it.contains(compactQuery) })
++            ) {
++                matchedAll = true
++                totalScore = 45f
++            }
+             if (matchedAll) {
+                 scored.add(entry.emoji to (totalScore + entry.weight * 10f))
+             }
+@@ -615,9 +691,11 @@ object MBoardSuggestionEngine {
+ 
+         scored.sortByDescending { it.second }
+         val result = ArrayList<String>(minOf(maxResults, scored.size))
++        // Emoji.tsv lists every skin-tone variant as its own row; collapse them
++        // to one result per emoji (callers apply the default tone / long-press variants)
+         val seen = HashSet<String>(maxResults * 2)
+         for ((emoji, _) in scored) {
+-            if (seen.add(emoji)) {
++            if (seen.add(stripEmojiSkinTones(emoji).replace("\uFE0F", ""))) {
+                 result.add(emoji)
+                 if (result.size >= maxResults) break
+             }
+diff --git a/app/src/main/java/helium314/keyboard/latin/utils/ToolbarUtils.kt b/app/src/main/java/helium314/keyboard/latin/utils/ToolbarUtils.kt
+index 5e82ced..b721808 100644
+--- a/app/src/main/java/helium314/keyboard/latin/utils/ToolbarUtils.kt
++++ b/app/src/main/java/helium314/keyboard/latin/utils/ToolbarUtils.kt
+@@ -96,7 +96,6 @@ fun getCodeForToolbarKey(key: ToolbarKey) = Settings.getInstance().getCustomTool
+     FLOATING -> KeyCode.TOGGLE_FLOATING_WINDOW
+     BACKGROUND_GATHERING -> KeyCode.BACKGROUND_GATHERING
+     THEME -> KeyCode.UNSPECIFIED
+-    AI_REWRITE -> KeyCode.UNSPECIFIED
+     TRANSLATE -> KeyCode.UNSPECIFIED
+     MYANGLISH -> KeyCode.UNSPECIFIED
+ }
+@@ -125,7 +124,7 @@ fun getCodeForToolbarKeyLongClick(key: ToolbarKey) = Settings.getInstance().getC
+ enum class ToolbarKey {
+     VOICE, CLIPBOARD, NUMPAD, DPAD, UNDO, REDO, SETTINGS, SELECT_ALL, SELECT_WORD, COPY, CUT, PASTE, ONE_HANDED, FLOATING, SPLIT,
+     INCOGNITO, AUTOCORRECT, CLEAR_CLIPBOARD, CLOSE_HISTORY, EMOJI, LEFT, RIGHT, UP, DOWN, WORD_LEFT, WORD_RIGHT,
+-    PAGE_UP, PAGE_DOWN, FULL_LEFT, FULL_RIGHT, PAGE_START, PAGE_END, BACKGROUND_GATHERING, THEME, TRANSLATE, MYANGLISH, AI_REWRITE
++    PAGE_UP, PAGE_DOWN, FULL_LEFT, FULL_RIGHT, PAGE_START, PAGE_END, BACKGROUND_GATHERING, THEME, TRANSLATE, MYANGLISH
+ }
+ 
+ enum class ToolbarMode {
+@@ -135,7 +134,7 @@ enum class ToolbarMode {
+ val toolbarKeyStrings = entries.associateWithTo(EnumMap(ToolbarKey::class.java)) { it.toString().lowercase(Locale.US) }
+ 
+ val defaultToolbarPref by lazy {
+-    val default = listOf(EMOJI, CLIPBOARD, TRANSLATE, AI_REWRITE, MYANGLISH, THEME, SETTINGS, VOICE, UNDO, REDO, NUMPAD, COPY, PASTE, SELECT_ALL, ONE_HANDED, FLOATING)
++    val default = listOf(EMOJI, CLIPBOARD, TRANSLATE, MYANGLISH, THEME, SETTINGS, VOICE, UNDO, REDO, NUMPAD, COPY, PASTE, SELECT_ALL, ONE_HANDED, FLOATING)
+     val others = entries.filterNot { it in default || it == CLOSE_HISTORY }
+     default.joinToString(Separators.ENTRY) { it.name + Separators.KV + true } + Separators.ENTRY +
+             others.joinToString(Separators.ENTRY) { it.name + Separators.KV + false }
+diff --git a/app/src/main/java/helium314/keyboard/settings/preferences/BackupRestorePreference.kt b/app/src/main/java/helium314/keyboard/settings/preferences/BackupRestorePreference.kt
+index b397c8d..362cc21 100644
+--- a/app/src/main/java/helium314/keyboard/settings/preferences/BackupRestorePreference.kt
++++ b/app/src/main/java/helium314/keyboard/settings/preferences/BackupRestorePreference.kt
+@@ -1,30 +1,25 @@
+ // SPDX-License-Identifier: GPL-3.0-only
+ package helium314.keyboard.settings.preferences
+ 
+-import android.content.Intent
++import android.content.Context
+ import android.content.SharedPreferences
+-import android.os.Looper
+-import android.widget.Toast
+-import androidx.activity.compose.ManagedActivityResultLauncher
+-import androidx.activity.result.ActivityResult
++import android.net.Uri
++import android.provider.UserDictionary
++import androidx.activity.compose.rememberLauncherForActivityResult
++import androidx.activity.result.contract.ActivityResultContracts
+ import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableStateOf
+-import androidx.compose.runtime.saveable.rememberSaveable
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.rememberCoroutineScope
+ import androidx.compose.runtime.setValue
+ import androidx.compose.ui.platform.LocalContext
+ import androidx.compose.ui.res.stringResource
+-import helium314.keyboard.dictionarypack.DictionaryPackConstants
+ import helium314.keyboard.keyboard.KeyboardSwitcher
+-import helium314.keyboard.keyboard.emoji.SupportedEmojis
++import helium314.keyboard.latin.BuildConfig
+ import helium314.keyboard.latin.R
+-import helium314.keyboard.latin.common.FileUtils
+-import helium314.keyboard.latin.database.Database
+ import helium314.keyboard.latin.settings.Settings
+-import helium314.keyboard.latin.utils.DeviceProtectedUtils
+-import helium314.keyboard.latin.utils.ExecutorUtils
+-import helium314.keyboard.latin.utils.LayoutUtilsCustom
+ import helium314.keyboard.latin.utils.Log
+ import helium314.keyboard.latin.utils.SubtypeSettings
+ import helium314.keyboard.latin.utils.getActivity
+@@ -32,320 +27,610 @@ import helium314.keyboard.latin.utils.prefs
+ import helium314.keyboard.latin.utils.protectedPrefs
+ import helium314.keyboard.settings.Setting
+ import helium314.keyboard.settings.SettingsActivity
+-import helium314.keyboard.settings.dialogs.ConfirmationDialog
+-import helium314.keyboard.settings.dialogs.InfoDialog
+-import helium314.keyboard.settings.filePicker
++import helium314.keyboard.settings.dialogs.SMBoardDialogStyle
++import helium314.keyboard.settings.dialogs.ThreeButtonAlertDialog
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.launch
++import kotlinx.coroutines.withContext
+ import kotlinx.serialization.json.Json
+-import java.io.File
+-import java.io.FileInputStream
+-import java.io.OutputStream
++import kotlinx.serialization.json.JsonArray
++import kotlinx.serialization.json.JsonElement
++import kotlinx.serialization.json.JsonObject
++import kotlinx.serialization.json.JsonPrimitive
++import kotlinx.serialization.json.booleanOrNull
++import kotlinx.serialization.json.contentOrNull
++import kotlinx.serialization.json.doubleOrNull
++import kotlinx.serialization.json.intOrNull
++import kotlinx.serialization.json.longOrNull
+ import java.text.SimpleDateFormat
+-import java.util.Calendar
++import java.util.Date
+ import java.util.Locale
+-import java.util.concurrent.CountDownLatch
+-import java.util.zip.ZipEntry
+-import java.util.zip.ZipInputStream
+-import java.util.zip.ZipOutputStream
+-import androidx.core.content.edit
+-import helium314.keyboard.latin.checkVersionUpgrade
+-import helium314.keyboard.latin.transferOldPinnedClips
+-import helium314.keyboard.latin.utils.IntentUtils
+ 
++/**
++ * SM-Board backup / restore as a single human-readable JSON file, picked and
++ * written through the Storage Access Framework (CreateDocument / OpenDocument),
++ * so no storage permission is needed.
++ *
++ * Included: main + protected SharedPreferences (typed), Myanglish custom
++ * shortcuts, Myanglish learning counts, and the Android user dictionary
++ * (personal / learned words with shortcut, frequency and locale).
++ *
++ * Never included, on export AND on import (so a hand-edited file cannot inject
++ * them either): the Gemini API key and any preference whose key looks like a
++ * secret / token / credential, and anything clipboard-related. Clipboard
++ * history itself lives in the app database, which is not backed up at all.
++ * Restoring therefore keeps the API key already on this device.
++ */
+ @Composable
+ fun BackupRestorePreference(setting: Setting) {
+-    var showDialog by rememberSaveable { mutableStateOf(false) }
+     val ctx = LocalContext.current
+-    var error: String? by rememberSaveable { mutableStateOf(null) }
+-    val backupLauncher = backupLauncher { error = it }
+-    val restoreLauncher = restoreLauncher { error = it }
+-    Preference(name = setting.title, onClick = { showDialog = true })
+-    if (showDialog) {
+-        ConfirmationDialog(
+-            onDismissRequest = { showDialog = false },
++    val scope = rememberCoroutineScope()
++    var showSheet by remember { mutableStateOf(false) }
++    var busy by remember { mutableStateOf(false) }
++    var pendingRestore by remember { mutableStateOf<ParsedBackup?>(null) }
++    // (title, message) for the iOS-style result alert.
++    var result by remember { mutableStateOf<Pair<String, String>?>(null) }
++
++    val exportLauncher = rememberLauncherForActivityResult(
++        ActivityResultContracts.CreateDocument("application/json")
++    ) { uri: Uri? ->
++        if (uri == null || busy) return@rememberLauncherForActivityResult
++        busy = true
++        scope.launch {
++            val outcome = withContext(Dispatchers.IO) {
++                runCatching { exportBackup(ctx, uri) }
++            }
++            busy = false
++            result = outcome.fold(
++                onSuccess = { summary ->
++                    ctx.getString(R.string.backup_done_title) to
++                        ctx.getString(R.string.backup_done_message, summary)
++                },
++                onFailure = { t ->
++                    Log.w(TAG, "backup export failed", t)
++                    ctx.getString(R.string.backup_failed_title) to
++                        ctx.getString(R.string.backup_error, t.message ?: t.javaClass.simpleName)
++                }
++            )
++        }
++    }
++
++    val importLauncher = rememberLauncherForActivityResult(
++        ActivityResultContracts.OpenDocument()
++    ) { uri: Uri? ->
++        if (uri == null || busy) return@rememberLauncherForActivityResult
++        busy = true
++        scope.launch {
++            // Read + fully validate first; nothing is applied until the user
++            // confirms the summary dialog below.
++            val outcome = withContext(Dispatchers.IO) {
++                runCatching { readAndValidateBackup(ctx, uri) }
++            }
++            busy = false
++            outcome.fold(
++                onSuccess = { pendingRestore = it },
++                onFailure = { t ->
++                    Log.w(TAG, "backup import validation failed", t)
++                    result = ctx.getString(R.string.restore_failed_title) to
++                        ctx.getString(R.string.restore_error, t.message ?: t.javaClass.simpleName)
++                }
++            )
++        }
++    }
++
++    Preference(
++        name = setting.title,
++        description = stringResource(R.string.backup_restore_summary),
++        onClick = { if (!busy) showSheet = true }
++    )
++
++    if (showSheet) {
++        ThreeButtonAlertDialog(
++            onDismissRequest = { showSheet = false },
++            style = SMBoardDialogStyle.ActionSheet,
+             title = { Text(stringResource(R.string.backup_restore_title)) },
+             content = { Text(stringResource(R.string.backup_restore_message)) },
+             confirmButtonText = stringResource(R.string.button_backup),
+             neutralButtonText = stringResource(R.string.button_restore),
+             onNeutral = {
+-                showDialog = false
+-                val intent = IntentUtils.getResolvableTypeIntent(ctx, "application/zip")
+-                    .setAction(Intent.ACTION_OPEN_DOCUMENT)
+-                restoreLauncher.launch(intent)
++                showSheet = false
++                importLauncher.launch(
++                    arrayOf("application/json", "text/plain", "application/octet-stream")
++                )
++            },
++            onConfirmed = {
++                val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
++                exportLauncher.launch("SM-Board_backup_$date.json")
++            }
++        )
++    }
++
++    pendingRestore?.let { backup ->
++        ThreeButtonAlertDialog(
++            onDismissRequest = { pendingRestore = null },
++            title = { Text(stringResource(R.string.restore_confirm_title)) },
++            content = {
++                Text(
++                    stringResource(
++                        R.string.restore_confirm_message,
++                        backup.summary(ctx)
++                    )
++                )
+             },
++            confirmButtonText = stringResource(R.string.button_restore),
+             onConfirmed = {
+-                val currentDate = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Calendar.getInstance().time)
+-                val intent = IntentUtils.getResolvableTypeIntent(ctx, "application/zip")
+-                    .setAction(Intent.ACTION_CREATE_DOCUMENT)
+-                    .putExtra(
+-                        Intent.EXTRA_TITLE,
+-                        ctx.getString(R.string.english_ime_name)
+-                            .replace(" ", "_") + "_backup_$currentDate.zip"
++                pendingRestore = null
++                busy = true
++                scope.launch {
++                    val outcome = withContext(Dispatchers.IO) {
++                        runCatching { applyBackup(ctx, backup) }
++                    }
++                    busy = false
++                    result = outcome.fold(
++                        onSuccess = { summary ->
++                            // Refresh settings UI / keyboard theme for the new prefs.
++                            runCatching { helium314.keyboard.latin.checkVersionUpgrade(ctx) }
++                            runCatching { SubtypeSettings.reloadEnabledSubtypes(ctx) }
++                            runCatching { KeyboardSwitcher.getInstance().setThemeNeedsReload() }
++                            (ctx.getActivity() as? SettingsActivity)?.prefChanged()
++                            ctx.getString(R.string.restore_done_title) to
++                                ctx.getString(R.string.restore_done_message, summary)
++                        },
++                        onFailure = { t ->
++                            Log.w(TAG, "backup restore failed", t)
++                            ctx.getString(R.string.restore_failed_title) to
++                                ctx.getString(R.string.restore_error, t.message ?: t.javaClass.simpleName)
++                        }
+                     )
+-                backupLauncher.launch(intent)
++                }
+             }
+         )
+     }
+-    if (error != null) {
+-        InfoDialog(
+-            if (error!!.startsWith("b"))
+-                stringResource(R.string.backup_error, error!!.drop(1))
+-            else stringResource(R.string.restore_error, error!!.drop(1))
+-        ) { error = null }
++
++    result?.let { (title, message) ->
++        ThreeButtonAlertDialog(
++            onDismissRequest = { result = null },
++            title = { Text(title) },
++            content = { Text(message) },
++            confirmButtonText = null,
++            cancelButtonText = stringResource(android.R.string.ok),
++            onConfirmed = { }
++        )
+     }
+ }
+ 
+-@Composable
+-private fun backupLauncher(onError: (String) -> Unit): ManagedActivityResultLauncher<Intent, ActivityResult> {
+-    val ctx = LocalContext.current
+-    return filePicker { uri ->
+-        // zip all files matching the backup patterns
+-        // essentially this is the typed words information, and user-added dictionaries
+-        val filesDir = ctx.filesDir ?: return@filePicker
+-        val filesPath = filesDir.path + File.separator
+-        val files = mutableListOf<File>()
+-        filesDir.walk().forEach { file ->
+-            val path = file.path.replace(filesPath, "")
+-            if (file.isFile && backupFilePatterns.any { path.matches(it) })
+-                files.add(file)
+-        }
+-        val protectedFilesDir = DeviceProtectedUtils.getFilesDir(ctx)
+-        val protectedFilesPath = protectedFilesDir.path + File.separator
+-        val protectedFiles = mutableListOf<File>()
+-        protectedFilesDir.walk().forEach { file ->
+-            val path = file.path.replace(protectedFilesPath, "")
+-            if (file.isFile && backupFilePatterns.any { path.matches(it) })
+-                protectedFiles.add(file)
++// ---------------------------------------------------------------------------
++// Backup format
++// ---------------------------------------------------------------------------
++
++private const val TAG = "SMBoardBackup"
++private const val BACKUP_FORMAT = "smboard-backup"
++private const val BACKUP_VERSION = 1
++private const val MAX_BACKUP_BYTES = 10 * 1024 * 1024
++private const val MAX_PREF_ENTRIES = 5_000
++private const val MAX_SHORTCUTS = 10_000
++private const val MAX_LEARNING_ENTRIES = 50_000
++private const val MAX_DICTIONARY_WORDS = 20_000
++private const val MAX_STRING_LENGTH = 100_000
++
++// Separate SharedPreferences files owned by SMBoardMyanglishEngine.
++private const val MYANGLISH_LEARNING_PREFS = "smboard_myanglish_user"
++private const val MYANGLISH_CUSTOM_PREFS = "smboard_myanglish_custom"
++
++/** Keys that must never leave (or enter) the device through a backup file. */
++private fun isExcludedKey(key: String): Boolean {
++    if (key == Settings.PREF_TRANS_GEMINI_KEY) return true
++    val k = key.lowercase(Locale.US)
++    return k.contains("api_key") || k.contains("apikey") || k.contains("api-key") ||
++        k.contains("secret") || k.contains("token") || k.contains("password") ||
++        k.contains("credential") || k.contains("gemini_key") ||
++        // Clipboard settings/history are device-local by design.
++        k.contains("clipboard")
++}
++
++private data class DictionaryWord(
++    val word: String,
++    val shortcut: String?,
++    val frequency: Int,
++    val locale: String?
++)
++
++private class ParsedBackup(
++    val preferences: Map<String, Any>,
++    val protectedPreferences: Map<String, Any>,
++    val myanglishShortcuts: Map<String, String>,
++    val myanglishLearning: Map<String, Int>,
++    val userDictionary: List<DictionaryWord>
++) {
++    fun summary(ctx: Context): String = ctx.getString(
++        R.string.backup_summary,
++        preferences.size + protectedPreferences.size,
++        myanglishShortcuts.size,
++        myanglishLearning.size,
++        userDictionary.size
++    )
++}
++
++// ---------------------------------------------------------------------------
++// Export
++// ---------------------------------------------------------------------------
++
++private fun exportBackup(ctx: Context, uri: Uri): String {
++    val backup = ParsedBackup(
++        preferences = readPrefs(ctx.prefs()),
++        protectedPreferences = readPrefs(ctx.protectedPrefs()),
++        myanglishShortcuts = readStringPrefs(ctx, MYANGLISH_CUSTOM_PREFS),
++        myanglishLearning = readIntPrefs(ctx, MYANGLISH_LEARNING_PREFS),
++        userDictionary = readUserDictionary(ctx)
++    )
++    val root = JsonObject(
++        linkedMapOf<String, JsonElement>(
++            "format" to JsonPrimitive(BACKUP_FORMAT),
++            "version" to JsonPrimitive(BACKUP_VERSION),
++            "app" to JsonPrimitive("SM-Board"),
++            "appVersion" to JsonPrimitive(BuildConfig.VERSION_NAME),
++            "exportedAt" to JsonPrimitive(
++                SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ", Locale.US).format(Date())
++            ),
++            "preferences" to prefsToJson(backup.preferences),
++            "protectedPreferences" to prefsToJson(backup.protectedPreferences),
++            "myanglishShortcuts" to JsonObject(
++                backup.myanglishShortcuts.mapValues { JsonPrimitive(it.value) }
++            ),
++            "myanglishLearning" to JsonObject(
++                backup.myanglishLearning.mapValues { JsonPrimitive(it.value) }
++            ),
++            "userDictionary" to JsonArray(backup.userDictionary.map { w ->
++                val fields = linkedMapOf<String, JsonElement>(
++                    "word" to JsonPrimitive(w.word),
++                    "frequency" to JsonPrimitive(w.frequency)
++                )
++                w.shortcut?.let { fields["shortcut"] = JsonPrimitive(it) }
++                w.locale?.let { fields["locale"] = JsonPrimitive(it) }
++                JsonObject(fields)
++            })
++        )
++    )
++    val text = Json { prettyPrint = true }
++        .encodeToString(JsonObject.serializer(), root)
++    val stream = ctx.contentResolver.openOutputStream(uri, "wt")
++        ?: throw IllegalStateException("Could not open the chosen file for writing")
++    stream.use { it.write(text.toByteArray(Charsets.UTF_8)) }
++    return backup.summary(ctx)
++}
++
++private fun readPrefs(prefs: SharedPreferences): Map<String, Any> {
++    val out = LinkedHashMap<String, Any>()
++    for ((key, value) in prefs.all) {
++        if (key == null || value == null || isExcludedKey(key)) continue
++        when (value) {
++            is Boolean, is Int, is Long, is Float, is String -> out[key] = value
++            is Set<*> -> out[key] = value.filterIsInstance<String>().toSet()
++            // Anything else is not a SharedPreferences type; skip it.
+         }
+-        val wait = CountDownLatch(1)
+-        ExecutorUtils.getBackgroundExecutor(ExecutorUtils.KEYBOARD).execute {
+-            try {
+-                ctx.getActivity()?.contentResolver?.openOutputStream(uri)?.use { os ->
+-                    // write files to zip
+-                    val zipStream = ZipOutputStream(os)
+-                    files.forEach {
+-                        val fileStream = FileInputStream(it).buffered()
+-                        zipStream.putNextEntry(ZipEntry(it.path.replace(filesPath, "")))
+-                        fileStream.copyTo(zipStream, 1024)
+-                        fileStream.close()
+-                        zipStream.closeEntry()
+-                    }
+-                    protectedFiles.forEach {
+-                        val fileStream = FileInputStream(it).buffered()
+-                        zipStream.putNextEntry(ZipEntry(it.path.replace(protectedFilesDir.path, "unprotected")))
+-                        fileStream.copyTo(zipStream, 1024)
+-                        fileStream.close()
+-                        zipStream.closeEntry()
+-                    }
+-                    val dbFile = ctx.getDatabasePath(Database.NAME)
+-                    if (dbFile.exists()) {
+-                        val fileStream = FileInputStream(dbFile).buffered()
+-                        zipStream.putNextEntry(ZipEntry(Database.NAME))
+-                        fileStream.copyTo(zipStream, 1024)
+-                        fileStream.close()
+-                        zipStream.closeEntry()
+-                    }
+-                    zipStream.putNextEntry(ZipEntry(PREFS_FILE_NAME))
+-                    settingsToJsonStream(ctx.prefs().all, zipStream)
+-                    zipStream.closeEntry()
+-                    zipStream.putNextEntry(ZipEntry(PROTECTED_PREFS_FILE_NAME))
+-                    settingsToJsonStream(ctx.protectedPrefs().all, zipStream)
+-                    zipStream.closeEntry()
+-                    zipStream.close()
+-                }
+-            } catch (t: Throwable) {
+-                onError("b" + t.message)
+-                Log.w("AdvancedScreen", "error during backup", t)
+-            } finally {
+-                wait.countDown()
++    }
++    return out
++}
++
++private fun readStringPrefs(ctx: Context, name: String): Map<String, String> =
++    ctx.getSharedPreferences(name, Context.MODE_PRIVATE).all
++        .filterKeys { it != null && !isExcludedKey(it) }
++        .mapNotNull { (k, v) -> (v as? String)?.let { k!! to it } }
++        .toMap()
++
++private fun readIntPrefs(ctx: Context, name: String): Map<String, Int> =
++    ctx.getSharedPreferences(name, Context.MODE_PRIVATE).all
++        .filterKeys { it != null && !isExcludedKey(it) }
++        .mapNotNull { (k, v) -> (v as? Int)?.let { k!! to it } }
++        .toMap()
++
++private fun readUserDictionary(ctx: Context): List<DictionaryWord> {
++    val projection = arrayOf(
++        UserDictionary.Words.WORD,
++        UserDictionary.Words.SHORTCUT,
++        UserDictionary.Words.FREQUENCY,
++        UserDictionary.Words.LOCALE
++    )
++    val words = mutableListOf<DictionaryWord>()
++    // The provider may be unavailable on some devices; a backup without the
++    // dictionary is still useful, so don't fail the whole export for it.
++    runCatching {
++        ctx.contentResolver.query(
++            UserDictionary.Words.CONTENT_URI, projection, null, null, null
++        )?.use { cursor ->
++            val wordIdx = cursor.getColumnIndex(UserDictionary.Words.WORD)
++            val shortcutIdx = cursor.getColumnIndex(UserDictionary.Words.SHORTCUT)
++            val freqIdx = cursor.getColumnIndex(UserDictionary.Words.FREQUENCY)
++            val localeIdx = cursor.getColumnIndex(UserDictionary.Words.LOCALE)
++            if (wordIdx < 0) return@use
++            while (cursor.moveToNext() && words.size < MAX_DICTIONARY_WORDS) {
++                val word = cursor.getString(wordIdx)?.takeIf { it.isNotBlank() } ?: continue
++                words.add(
++                    DictionaryWord(
++                        word = word,
++                        shortcut = if (shortcutIdx >= 0) cursor.getString(shortcutIdx)
++                            ?.takeIf { it.isNotBlank() } else null,
++                        frequency = if (freqIdx >= 0) cursor.getInt(freqIdx) else 250,
++                        locale = if (localeIdx >= 0) cursor.getString(localeIdx)
++                            ?.takeIf { it.isNotBlank() } else null
++                    )
++                )
+             }
+         }
+-        wait.await()
++    }.onFailure { Log.w(TAG, "could not read user dictionary for backup", it) }
++    return words
++}
++
++private fun prefsToJson(prefs: Map<String, Any>): JsonObject =
++    JsonObject(prefs.mapValues { (_, value) ->
++        val (type, jsonValue) = when (value) {
++            is Boolean -> "boolean" to JsonPrimitive(value)
++            is Int -> "int" to JsonPrimitive(value)
++            is Long -> "long" to JsonPrimitive(value)
++            is Float -> "float" to JsonPrimitive(value)
++            is String -> "string" to JsonPrimitive(value)
++            is Set<*> -> "stringSet" to JsonArray(
++                value.filterIsInstance<String>().sorted().map { JsonPrimitive(it) }
++            )
++            else -> "string" to JsonPrimitive(value.toString())
++        }
++        JsonObject(mapOf("type" to JsonPrimitive(type), "value" to jsonValue))
++    })
++
++// ---------------------------------------------------------------------------
++// Import: read + validate everything before anything is applied
++// ---------------------------------------------------------------------------
++
++private fun readAndValidateBackup(ctx: Context, uri: Uri): ParsedBackup {
++    val stream = ctx.contentResolver.openInputStream(uri)
++        ?: throw IllegalArgumentException("Could not open the chosen file")
++    val bytes = stream.use { input ->
++        val buffer = ByteArray(64 * 1024)
++        val out = java.io.ByteArrayOutputStream()
++        while (true) {
++            val read = input.read(buffer)
++            if (read < 0) break
++            if (out.size() + read > MAX_BACKUP_BYTES)
++                throw IllegalArgumentException("Backup file is too large")
++            out.write(buffer, 0, read)
++        }
++        out.toByteArray()
+     }
++    val root = try {
++        Json.parseToJsonElement(bytes.toString(Charsets.UTF_8)) as? JsonObject
++    } catch (t: Throwable) {
++        throw IllegalArgumentException("This is not a valid SM-Board backup file (not JSON)")
++    } ?: throw IllegalArgumentException("This is not a valid SM-Board backup file")
++
++    val format = (root["format"] as? JsonPrimitive)?.contentOrNull
++    if (format != BACKUP_FORMAT)
++        throw IllegalArgumentException("This is not an SM-Board backup file")
++    val version = (root["version"] as? JsonPrimitive)?.intOrNull
++        ?: throw IllegalArgumentException("Backup file has no version")
++    if (version < 1 || version > BACKUP_VERSION)
++        throw IllegalArgumentException(
++            "Backup version $version is not supported by this version of SM-Board"
++        )
++
++    return ParsedBackup(
++        preferences = parsePrefs(root["preferences"], "preferences"),
++        protectedPreferences = parsePrefs(root["protectedPreferences"], "protectedPreferences"),
++        myanglishShortcuts = parseStringMap(root["myanglishShortcuts"], "myanglishShortcuts", MAX_SHORTCUTS),
++        myanglishLearning = parseIntMap(root["myanglishLearning"], "myanglishLearning", MAX_LEARNING_ENTRIES),
++        userDictionary = parseUserDictionary(root["userDictionary"])
++    )
+ }
+ 
+-@Composable
+-private fun restoreLauncher(onError: (String) -> Unit): ManagedActivityResultLauncher<Intent, ActivityResult> {
+-    val ctx = LocalContext.current
+-    return filePicker { uri ->
+-        val wait = CountDownLatch(1)
+-        ExecutorUtils.getBackgroundExecutor(ExecutorUtils.KEYBOARD).execute {
+-            val restoredDb = ctx.getDatabasePath(Database.NAME + "_restored")
+-            val oldPrefs = ctx.prefs().all.toMap()
+-            val oldProtectedPrefs = ctx.protectedPrefs().all.toMap()
+-            val filesDir = ctx.filesDir!!
+-            val deviceProtectedFilesDir = DeviceProtectedUtils.getFilesDir(ctx)
+-            val filesDir2 = File(filesDir.absolutePath + "2")
+-            val deviceProtectedFilesDir2 = File(deviceProtectedFilesDir.absolutePath + "2")
+-            filesDir.renameTo(filesDir2)
+-            deviceProtectedFilesDir2.renameTo(deviceProtectedFilesDir2)
+-            try {
+-                var anyMatch = false
+-                ctx.getActivity()?.contentResolver?.openInputStream(uri)?.use { inputStream ->
+-                    ZipInputStream(inputStream).use { zip ->
+-                        var entry: ZipEntry? = zip.nextEntry
+-                        LayoutUtilsCustom.onLayoutFileChanged()
+-                        Settings.getInstance().stopListener()
+-                        while (entry != null) {
+-                            if (entry.name.startsWith("unprotected${File.separator}")) {
+-                                val adjustedName = entry.name.substringAfter("unprotected${File.separator}")
+-                                if (backupFilePatterns.any { adjustedName.matches(it) }) {
+-                                    if (!restoreEntryToDir(zip, deviceProtectedFilesDir, adjustedName)) {
+-                                        Log.w("AdvancedScreen", "skipping unsafe backup entry $adjustedName")
+-                                    }
+-                                }
+-                                anyMatch = true
+-                            } else if (backupFilePatterns.any { entry.name.matches(it) }) {
+-                                if (!restoreEntryToDir(zip, filesDir, entry.name)) {
+-                                    Log.w("AdvancedScreen", "skipping unsafe backup entry ${entry.name}")
+-                                }
+-                                anyMatch = true
+-                            } else if (entry.name == Database.NAME) {
+-                                anyMatch = true
+-                                FileUtils.copyStreamToNewFile(zip, restoredDb)
+-                            } else if (entry.name == PREFS_FILE_NAME) {
+-                                val prefLines = String(zip.readBytes()).split("\n")
+-                                val prefs = ctx.prefs()
+-                                prefs.edit { clear() }
+-                                anyMatch = true
+-                                readJsonLinesToSettings(prefLines, prefs)
+-                            } else if (entry.name == PROTECTED_PREFS_FILE_NAME) {
+-                                val prefLines = String(zip.readBytes()).split("\n")
+-                                val protectedPrefs = ctx.protectedPrefs()
+-                                protectedPrefs.edit { clear() }
+-                                readJsonLinesToSettings(prefLines, protectedPrefs)
+-                                anyMatch = true
+-                            }
+-                            zip.closeEntry()
+-                            entry = zip.nextEntry
+-                        }
+-                    }
+-                }
+-                if (!anyMatch)
+-                    throw Exception("nothing to restore in the given file")
+-
+-                Database.copyFromDb(restoredDb, ctx)
+-                filesDir2.deleteRecursively()
+-                deviceProtectedFilesDir2.deleteRecursively()
+-                if (Looper.myLooper() == null)
+-                    Looper.prepare()
+-                Toast.makeText(ctx, ctx.getString(R.string.backup_restored), Toast.LENGTH_LONG).show()
+-            } catch (t: Throwable) {
+-                filesDir.deleteRecursively()
+-                filesDir2.renameTo(filesDir)
+-                deviceProtectedFilesDir.deleteRecursively()
+-                deviceProtectedFilesDir2.renameTo(deviceProtectedFilesDir)
+-                ctx.prefs().edit {
+-                    clear()
+-                    oldPrefs.forEach { (key, value) ->
+-                        when (value) {
+-                            is String -> putString(key, value)
+-                            is Int -> putInt(key, value)
+-                            is Long -> putLong(key, value)
+-                            is Float -> putFloat(key, value)
+-                            is Boolean -> putBoolean(key, value)
+-                            is Set<*> -> putStringSet(key, value.filterIsInstance<String>().toSet())
+-                        }
+-                    }
+-                }
+-                ctx.protectedPrefs().edit {
+-                    clear()
+-                    oldProtectedPrefs.forEach { (key, value) ->
+-                        when (value) {
+-                            is String -> putString(key, value)
+-                            is Int -> putInt(key, value)
+-                            is Long -> putLong(key, value)
+-                            is Float -> putFloat(key, value)
+-                            is Boolean -> putBoolean(key, value)
+-                            is Set<*> -> putStringSet(key, value.filterIsInstance<String>().toSet())
+-                        }
+-                    }
+-                }
+-                onError("r" + t.message)
+-                Log.w("AdvancedScreen", "error during restore", t)
+-            } finally {
+-                wait.countDown()
++private fun parsePrefs(element: JsonElement?, section: String): Map<String, Any> {
++    if (element == null) return emptyMap()
++    val obj = element as? JsonObject
++        ?: throw IllegalArgumentException("Backup section \"$section\" is damaged")
++    if (obj.size > MAX_PREF_ENTRIES)
++        throw IllegalArgumentException("Backup section \"$section\" has too many entries")
++    val out = LinkedHashMap<String, Any>()
++    for ((key, entry) in obj) {
++        // Silently drop secrets/clipboard even if a file tries to smuggle them in.
++        if (key.isBlank() || isExcludedKey(key)) continue
++        val entryObj = entry as? JsonObject
++            ?: throw IllegalArgumentException("Backup entry \"$key\" is damaged")
++        val type = (entryObj["type"] as? JsonPrimitive)?.contentOrNull
++            ?: throw IllegalArgumentException("Backup entry \"$key\" has no type")
++        val value = entryObj["value"]
++            ?: throw IllegalArgumentException("Backup entry \"$key\" has no value")
++        out[key] = when (type) {
++            "boolean" -> (value as? JsonPrimitive)?.booleanOrNull
++                ?: throw IllegalArgumentException("Backup entry \"$key\" is not a boolean")
++            "int" -> (value as? JsonPrimitive)?.intOrNull
++                ?: throw IllegalArgumentException("Backup entry \"$key\" is not an integer")
++            "long" -> (value as? JsonPrimitive)?.longOrNull
++                ?: throw IllegalArgumentException("Backup entry \"$key\" is not a long")
++            "float" -> (value as? JsonPrimitive)?.doubleOrNull?.toFloat()
++                ?: throw IllegalArgumentException("Backup entry \"$key\" is not a number")
++            "string" -> ((value as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull)
++                ?.also { checkStringLength(key, it) }
++                ?: throw IllegalArgumentException("Backup entry \"$key\" is not a string")
++            "stringSet" -> {
++                val array = value as? JsonArray
++                    ?: throw IllegalArgumentException("Backup entry \"$key\" is not a string set")
++                if (array.size > MAX_PREF_ENTRIES)
++                    throw IllegalArgumentException("Backup entry \"$key\" is too large")
++                array.map { item ->
++                    ((item as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull)
++                        ?.also { checkStringLength(key, it) }
++                        ?: throw IllegalArgumentException("Backup entry \"$key\" is not a string set")
++                }.toSet()
+             }
++            else -> throw IllegalArgumentException("Backup entry \"$key\" has unknown type \"$type\"")
+         }
+-        wait.await()
+-        checkVersionUpgrade(ctx)
+-        transferOldPinnedClips(ctx)
+-        Settings.getInstance().startListener()
+-        SubtypeSettings.reloadEnabledSubtypes(ctx)
+-        val newDictBroadcast = Intent(DictionaryPackConstants.NEW_DICTIONARY_INTENT_ACTION)
+-        ctx.getActivity()?.sendBroadcast(newDictBroadcast)
+-        LayoutUtilsCustom.onLayoutFileChanged()
+-        LayoutUtilsCustom.removeMissingLayouts(ctx)
+-        (ctx.getActivity() as? SettingsActivity)?.prefChanged()
+-        SupportedEmojis.load(ctx)
+-        KeyboardSwitcher.getInstance().setThemeNeedsReload()
+     }
++    return out
+ }
+ 
+-@Suppress("UNCHECKED_CAST") // it is checked... but whatever (except string set, because can't check for that))
+-private fun settingsToJsonStream(settings: Map<String?, Any?>, out: OutputStream) {
+-    val booleans = settings.filter { it.key is String && it.value is Boolean } as Map<String, Boolean>
+-    val ints = settings.filter { it.key is String && it.value is Int } as Map<String, Int>
+-    val longs = settings.filter { it.key is String && it.value is Long } as Map<String, Long>
+-    val floats = settings.filter { it.key is String && it.value is Float } as Map<String, Float>
+-    val strings = settings.filter { it.key is String && it.value is String } as Map<String, String>
+-    val stringSets = settings.filter { it.key is String && it.value is Set<*> } as Map<String, Set<String>>
+-    // now write
+-    out.write("boolean settings\n".toByteArray())
+-    out.write(Json.encodeToString(booleans).toByteArray())
+-    out.write("\nint settings\n".toByteArray())
+-    out.write(Json.encodeToString(ints).toByteArray())
+-    out.write("\nlong settings\n".toByteArray())
+-    out.write(Json.encodeToString(longs).toByteArray())
+-    out.write("\nfloat settings\n".toByteArray())
+-    out.write(Json.encodeToString(floats).toByteArray())
+-    out.write("\nstring settings\n".toByteArray())
+-    out.write(Json.encodeToString(strings).toByteArray())
+-    out.write("\nstring set settings\n".toByteArray())
+-    out.write(Json.encodeToString(stringSets).toByteArray())
++private fun checkStringLength(key: String, value: String) {
++    if (value.length > MAX_STRING_LENGTH)
++        throw IllegalArgumentException("Backup entry \"$key\" is too large")
+ }
+ 
+-private fun readJsonLinesToSettings(list: List<String>, prefs: SharedPreferences): Boolean {
+-    val i = list.iterator()
+-    val e = prefs.edit()
++private fun parseStringMap(element: JsonElement?, section: String, max: Int): Map<String, String> {
++    if (element == null) return emptyMap()
++    val obj = element as? JsonObject
++        ?: throw IllegalArgumentException("Backup section \"$section\" is damaged")
++    if (obj.size > max)
++        throw IllegalArgumentException("Backup section \"$section\" has too many entries")
++    val out = LinkedHashMap<String, String>()
++    for ((key, value) in obj) {
++        if (key.isBlank() || isExcludedKey(key)) continue
++        val text = ((value as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull)
++            ?: throw IllegalArgumentException("Backup entry \"$key\" in \"$section\" is not a string")
++        checkStringLength(key, text)
++        if (text.isNotBlank()) out[key] = text
++    }
++    return out
++}
++
++private fun parseIntMap(element: JsonElement?, section: String, max: Int): Map<String, Int> {
++    if (element == null) return emptyMap()
++    val obj = element as? JsonObject
++        ?: throw IllegalArgumentException("Backup section \"$section\" is damaged")
++    if (obj.size > max)
++        throw IllegalArgumentException("Backup section \"$section\" has too many entries")
++    val out = LinkedHashMap<String, Int>()
++    for ((key, value) in obj) {
++        if (key.isBlank() || isExcludedKey(key)) continue
++        out[key] = (value as? JsonPrimitive)?.intOrNull
++            ?: throw IllegalArgumentException("Backup entry \"$key\" in \"$section\" is not an integer")
++    }
++    return out
++}
++
++private fun parseUserDictionary(element: JsonElement?): List<DictionaryWord> {
++    if (element == null) return emptyList()
++    val array = element as? JsonArray
++        ?: throw IllegalArgumentException("Backup section \"userDictionary\" is damaged")
++    if (array.size > MAX_DICTIONARY_WORDS)
++        throw IllegalArgumentException("Backup has too many dictionary words")
++    return array.map { item ->
++        val obj = item as? JsonObject
++            ?: throw IllegalArgumentException("A dictionary word in the backup is damaged")
++        val word = ((obj["word"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull)
++            ?.takeIf { it.isNotBlank() && it.length <= 200 }
++            ?: throw IllegalArgumentException("A dictionary word in the backup is damaged")
++        DictionaryWord(
++            word = word,
++            shortcut = ((obj["shortcut"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull)
++                ?.takeIf { it.isNotBlank() && it.length <= 200 },
++            frequency = ((obj["frequency"] as? JsonPrimitive)?.intOrNull ?: 250)
++                .coerceIn(1, 255),
++            locale = ((obj["locale"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull)
++                ?.takeIf { it.isNotBlank() && it.length <= 35 }
++        )
++    }
++}
++
++// ---------------------------------------------------------------------------
++// Import: apply (with rollback of the preference files on failure)
++// ---------------------------------------------------------------------------
++
++private fun applyBackup(ctx: Context, backup: ParsedBackup): String {
++    val prefs = ctx.prefs()
++    val protectedPrefs = ctx.protectedPrefs()
++    val customPrefs = ctx.getSharedPreferences(MYANGLISH_CUSTOM_PREFS, Context.MODE_PRIVATE)
++    val learningPrefs = ctx.getSharedPreferences(MYANGLISH_LEARNING_PREFS, Context.MODE_PRIVATE)
++
++    // Snapshots for rollback; excluded entries (Gemini key, clipboard) are
++    // preserved across the restore because they are never in the backup.
++    val snapshots = listOf(prefs, protectedPrefs, customPrefs, learningPrefs)
++        .map { it to HashMap(it.all) }
++
++    Settings.getInstance().stopListener()
+     try {
+-        while (i.hasNext()) {
+-            when (i.next()) {
+-                "boolean settings" -> Json.decodeFromString<Map<String, Boolean>>(i.next()).forEach { e.putBoolean(it.key, it.value) }
+-                "int settings" -> Json.decodeFromString<Map<String, Int>>(i.next()).forEach { e.putInt(it.key, it.value) }
+-                "long settings" -> Json.decodeFromString<Map<String, Long>>(i.next()).forEach { e.putLong(it.key, it.value) }
+-                "float settings" -> Json.decodeFromString<Map<String, Float>>(i.next()).forEach { e.putFloat(it.key, it.value) }
+-                "string settings" -> Json.decodeFromString<Map<String, String>>(i.next()).forEach { e.putString(it.key, it.value) }
+-                "string set settings" -> Json.decodeFromString<Map<String, Set<String>>>(i.next()).forEach { e.putStringSet(it.key, it.value) }
+-            }
+-        }
+-        e.apply()
+-        return true
+-    } catch (e: Exception) {
+-        return false
++        replacePrefs(prefs, backup.preferences)
++        replacePrefs(protectedPrefs, backup.protectedPreferences)
++        replaceStringPrefs(customPrefs, backup.myanglishShortcuts)
++        replaceIntPrefs(learningPrefs, backup.myanglishLearning)
++    } catch (t: Throwable) {
++        snapshots.forEach { (target, snapshot) -> runCatching { writeSnapshot(target, snapshot) } }
++        throw t
++    } finally {
++        Settings.getInstance().startListener()
+     }
++
++    // Dictionary words are merged (existing words are kept), so this step is
++    // best-effort and does not roll back the settings above.
++    val added = mergeUserDictionary(ctx, backup.userDictionary)
++    Log.i(TAG, "backup restored, $added dictionary words added")
++    return backup.summary(ctx)
++}
++
++/** Clears [prefs] and writes [values], keeping this device's excluded entries. */
++private fun replacePrefs(prefs: SharedPreferences, values: Map<String, Any>) {
++    val preserved = prefs.all.filterKeys { it != null && isExcludedKey(it) }
++    val editor = prefs.edit().clear()
++    values.forEach { (key, value) -> putValue(editor, key, value) }
++    preserved.forEach { (key, value) -> if (key != null && value != null) putValue(editor, key, value) }
++    if (!editor.commit()) throw IllegalStateException("Could not save restored settings")
++}
++
++private fun replaceStringPrefs(prefs: SharedPreferences, values: Map<String, String>) {
++    val editor = prefs.edit().clear()
++    values.forEach { (key, value) -> editor.putString(key, value) }
++    if (!editor.commit()) throw IllegalStateException("Could not save restored Myanglish shortcuts")
+ }
+ 
+-private fun restoreEntryToDir(zip: ZipInputStream, baseDir: File, entryName: String): Boolean {
+-    val file = File(baseDir, entryName)
+-    val canonicalBase = baseDir.canonicalFile
+-    val canonicalTarget = file.canonicalFile
+-    if (canonicalTarget.path != canonicalBase.path
+-        && !canonicalTarget.path.startsWith(canonicalBase.path + File.separator)
+-    ) return false
+-    FileUtils.copyStreamToNewFile(zip, file)
+-    return true
++private fun replaceIntPrefs(prefs: SharedPreferences, values: Map<String, Int>) {
++    val editor = prefs.edit().clear()
++    values.forEach { (key, value) -> editor.putInt(key, value) }
++    if (!editor.commit()) throw IllegalStateException("Could not save restored Myanglish learning")
+ }
+ 
+-private const val PREFS_FILE_NAME = "preferences.json"
+-private const val PROTECTED_PREFS_FILE_NAME = "protected_preferences.json"
+-
+-private val backupFilePatterns by lazy { listOf(
+-    "blacklists${File.separator}.*\\.txt".toRegex(),
+-    "layouts${File.separator}.*${LayoutUtilsCustom.CUSTOM_LAYOUT_PREFIX}+\\..{0,4}".toRegex(), // can't expect a period at the end, as this would break restoring older backups
+-    "dicts${File.separator}.*${File.separator}.*user\\.dict".toRegex(),
+-    "UserHistoryDictionary.*${File.separator}UserHistoryDictionary.*\\.(body|header)".toRegex(),
+-    "custom_background_image.*".toRegex(),
+-    "custom_font".toRegex(),
+-    "custom_emoji_font".toRegex(),
+-    "clipboard/.*".toRegex(),
+-) }
++private fun writeSnapshot(prefs: SharedPreferences, snapshot: Map<String?, Any?>) {
++    val editor = prefs.edit().clear()
++    snapshot.forEach { (key, value) ->
++        if (key != null && value != null) putValue(editor, key, value)
++    }
++    editor.commit()
++}
++
++private fun putValue(editor: SharedPreferences.Editor, key: String, value: Any) {
++    when (value) {
++        is Boolean -> editor.putBoolean(key, value)
++        is Int -> editor.putInt(key, value)
++        is Long -> editor.putLong(key, value)
++        is Float -> editor.putFloat(key, value)
++        is String -> editor.putString(key, value)
++        is Set<*> -> editor.putStringSet(key, value.filterIsInstance<String>().toSet())
++    }
++}
++
++private fun mergeUserDictionary(ctx: Context, words: List<DictionaryWord>): Int {
++    if (words.isEmpty()) return 0
++    val existing = HashSet<String>()
++    runCatching {
++        ctx.contentResolver.query(
++            UserDictionary.Words.CONTENT_URI,
++            arrayOf(UserDictionary.Words.WORD, UserDictionary.Words.LOCALE),
++            null, null, null
++        )?.use { cursor ->
++            val wordIdx = cursor.getColumnIndex(UserDictionary.Words.WORD)
++            val localeIdx = cursor.getColumnIndex(UserDictionary.Words.LOCALE)
++            while (wordIdx >= 0 && cursor.moveToNext()) {
++                val locale = if (localeIdx >= 0) cursor.getString(localeIdx) ?: "" else ""
++                existing.add(cursor.getString(wordIdx) + "\u0000" + locale)
++            }
++        }
++    }
++    var added = 0
++    for (word in words) {
++        if ((word.word + "\u0000" + (word.locale ?: "")) in existing) continue
++        val locale = word.locale?.let {
++            // Provider stores Locale.toString() form (en_US); addWord wants a Locale.
++            Locale.forLanguageTag(it.replace('_', '-'))
++                .takeIf { parsed -> parsed.language.isNotBlank() }
++        }
++        val ok = runCatching {
++            UserDictionary.Words.addWord(ctx, word.word, word.frequency, word.shortcut, locale)
++        }.isSuccess
++        if (ok) added++
++    }
++    return added
++}
+diff --git a/app/src/main/java/helium314/keyboard/settings/screens/MainSettingsScreen.kt b/app/src/main/java/helium314/keyboard/settings/screens/MainSettingsScreen.kt
+index 06846cd..0742ee3 100644
+--- a/app/src/main/java/helium314/keyboard/settings/screens/MainSettingsScreen.kt
++++ b/app/src/main/java/helium314/keyboard/settings/screens/MainSettingsScreen.kt
+@@ -295,7 +295,7 @@ fun MainSettingsScreen(
+                         title = "Voice & Translate AI",
+                         subtitle = voiceSubtitle,
+                         badge = "Cloud AI",
+-                        searchKeywords = "gemini api key translate thai english tts speech",
++                        searchKeywords = "gemini api key translate thai english korean japanese myanglish tts speech",
+                         onClick = onClickTranslate,
+                     ),
+                 ),
+diff --git a/app/src/main/java/helium314/keyboard/settings/screens/TranslateSettingsScreen.kt b/app/src/main/java/helium314/keyboard/settings/screens/TranslateSettingsScreen.kt
+index ef6a5c4..021e78f 100644
+--- a/app/src/main/java/helium314/keyboard/settings/screens/TranslateSettingsScreen.kt
++++ b/app/src/main/java/helium314/keyboard/settings/screens/TranslateSettingsScreen.kt
+@@ -436,32 +436,6 @@ fun TranslateSettingsScreen(onClickBack: () -> Unit) {
+ 
+             Spacer(Modifier.height(16.dp))
+ 
+-            // 0c. AI Rewrite / Tone (toolbar sparkle).
+-            val rewriteOn = remember(prefTick) {
+-                prefs.getBoolean(helium314.keyboard.keyboard.SMBoardRewriteHelper.PREF_ENABLED, true)
+-            }
+-            TrSectionTitle("AI Rewrite · စာပြန်ရေးပေးခြင်း", accentBlue, p)
+-            IosFrostedCard(p = p) {
+-                Row(
+-                    modifier = Modifier.fillMaxWidth()
+-                        .clickable { prefs.edit { putBoolean(helium314.keyboard.keyboard.SMBoardRewriteHelper.PREF_ENABLED, !rewriteOn) } }
+-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+-                    verticalAlignment = Alignment.CenterVertically,
+-                ) {
+-                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+-                        Text("✦ AI Rewrite", color = p.title, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold)
+-                        Spacer(Modifier.height(2.dp))
+-                        Text(
+-                            "Toolbar sparkle နှိပ်ပြီး ယဉ်ကျေး / Casual / Professional / အမှားပြင် / တိုအောင် ပြန်ရေးပေးသည်။ Gemini သို့မဟုတ် Offline Gemma သုံးသည်။",
+-                            color = p.subtitle, fontSize = 11.5.sp, lineHeight = 16.5.sp,
+-                        )
+-                    }
+-                    TrToggle(checked = rewriteOn, accent = accentBlue, dark = dark,
+-                        onToggle = { prefs.edit { putBoolean(helium314.keyboard.keyboard.SMBoardRewriteHelper.PREF_ENABLED, it) } })
+-                }
+-            }
+-            Spacer(Modifier.height(16.dp))
+-
+             // 1. Default Language Pair & Output Mode
+             TrSectionTitle("Language & Output · ဘာသာနှင့် စာထည့်ပုံစံ", accentBlue, p)
+             IosFrostedCard(p = p) {
+@@ -477,7 +451,21 @@ fun TranslateSettingsScreen(onClickBack: () -> Unit) {
+                     )
+                     Spacer(Modifier.height(6.dp))
+                     IosSegmentedPill(
+-                        options = listOf("TH → MY" to "th_my", "EN → MY" to "en_my"),
++                        options = listOf("MY → KO" to "my_ko", "MY → JA" to "my_ja", "abc → EN" to "myanglish_en"),
++                        selected = pairId,
++                        onSelect = { prefs.edit { putString(Settings.PREF_TRANS_PAIR, it) } },
++                        p = p,
++                    )
++                    Spacer(Modifier.height(6.dp))
++                    IosSegmentedPill(
++                        options = listOf("TH → MY" to "th_my", "EN → MY" to "en_my", "KO → MY" to "ko_my"),
++                        selected = pairId,
++                        onSelect = { prefs.edit { putString(Settings.PREF_TRANS_PAIR, it) } },
++                        p = p,
++                    )
++                    Spacer(Modifier.height(6.dp))
++                    IosSegmentedPill(
++                        options = listOf("JA → MY" to "ja_my", "abc → မြန်မာ" to "myanglish_my"),
+                         selected = pairId,
+                         onSelect = { prefs.edit { putString(Settings.PREF_TRANS_PAIR, it) } },
+                         p = p,
+@@ -669,7 +657,7 @@ fun TranslateSettingsScreen(onClickBack: () -> Unit) {
+                 ) {
+                     Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                         Text("Auto-Speak Translation", color = p.title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+-                        Text("ဘာသာပြန်ပြီးတာနဲ့ ထိုင်း/EN အသံထွက် အလိုအလျောက်ဖွင့်မည်", color = p.subtitle, fontSize = 11.5.sp)
++                        Text("ဘာသာပြန်ပြီးတာနဲ့ အသံထွက် အလိုအလျောက်ဖွင့်မည် (ထိုင်း/EN/KO/JA စသည်)", color = p.subtitle, fontSize = 11.5.sp)
+                     }
+                     TrToggle(
+                         checked = autoSpeak,
+diff --git a/app/src/main/res/drawable/ic_sm_tb_ai_rewrite.xml b/app/src/main/res/drawable/ic_sm_tb_ai_rewrite.xml
+deleted file mode 100644
+index 4211ff4..0000000
+--- a/app/src/main/res/drawable/ic_sm_tb_ai_rewrite.xml
++++ /dev/null
+@@ -1,8 +0,0 @@
+-<?xml version="1.0" encoding="utf-8"?>
+-<!-- SM-Board toolbar icon, SF Symbols style sparkles: 22dp, 24 viewport, thin stroke. -->
+-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:width="22dp" android:height="22dp"
+-    android:viewportWidth="24" android:viewportHeight="24">
+-    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M10.5,3.5 C11,7 12.5,8.5 16,9 C12.5,9.5 11,11 10.5,14.5 C10,11 8.5,9.5 5,9 C8.5,8.5 10,7 10.5,3.5 Z" />
+-    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M17.5,13.5 C17.8,15.7 18.8,16.7 21,17 C18.8,17.3 17.8,18.3 17.5,20.5 C17.2,18.3 16.2,17.3 14,17 C16.2,16.7 17.2,15.7 17.5,13.5 Z" />
+-</vector>
+diff --git a/app/src/main/res/layout/clipboard_entry_key.xml b/app/src/main/res/layout/clipboard_entry_key.xml
+index cde5a17..3c595f0 100644
+--- a/app/src/main/res/layout/clipboard_entry_key.xml
++++ b/app/src/main/res/layout/clipboard_entry_key.xml
+@@ -2,45 +2,81 @@
+ <!--
+     SPDX-License-Identifier: GPL-3.0-only
+ -->
++<!-- Clipboard card: pin chip + time on top row, content below.
++     Background (rounded, pinned accent border) is set in ClipboardAdapter. -->
+ <LinearLayout
+         xmlns:android="http://schemas.android.com/apk/res/android"
+         android:layout_width="match_parent"
+         android:layout_height="wrap_content"
+-        android:orientation="horizontal">
+-
+-    <ImageView
+-            android:id="@+id/clipboard_entry_pinned_icon"
+-            android:contentDescription="@string/clipboard_history_pinned_first"
+-            android:layout_width="@dimen/config_clipboard_pinned_icon_size"
+-            android:layout_height="@dimen/config_clipboard_pinned_icon_size"
+-            android:layout_marginVertical="8dp"
+-            android:layout_marginStart="4dp"/>
++        android:orientation="vertical"
++        android:paddingHorizontal="12dp"
++        android:paddingTop="8dp"
++        android:paddingBottom="10dp"
++        android:hapticFeedbackEnabled="false"
++        android:soundEffectsEnabled="false">
+ 
+-    <!-- Provide audio and haptic feedback by ourselves based on the keyboard settings.
+-         We just need to ignore the system's audio and haptic feedback settings. -->
+     <LinearLayout
+-        android:layout_width="0dp"
+-        android:layout_weight="1"
++        android:layout_width="match_parent"
+         android:layout_height="wrap_content"
+-        android:layout_marginTop="4dp"
+-        android:layout_marginBottom="6dp"
+-        android:layout_marginHorizontal="8dp"
+-        android:hapticFeedbackEnabled="false"
+-        android:soundEffectsEnabled="false"
+-        android:orientation="vertical">
+-        <ImageView
+-            android:id="@+id/clipboard_entry_image_content"
++        android:orientation="horizontal"
++        android:gravity="center_vertical">
++
++        <!-- pinned chip, shown only for pinned clips -->
++        <LinearLayout
++            android:id="@+id/clipboard_entry_pinned_chip"
+             android:layout_width="wrap_content"
+             android:layout_height="wrap_content"
+-            android:layout_gravity="center_horizontal"
+-            android:adjustViewBounds="true"
+-            android:visibility="gone"/>
++            android:orientation="horizontal"
++            android:gravity="center_vertical"
++            android:paddingHorizontal="7dp"
++            android:paddingVertical="2dp"
++            android:visibility="gone">
++
++            <ImageView
++                android:id="@+id/clipboard_entry_pinned_icon"
++                android:contentDescription="@string/clipboard_pinned_label"
++                android:layout_width="12dp"
++                android:layout_height="12dp"/>
++
++            <TextView
++                android:id="@+id/clipboard_entry_pinned_label"
++                android:layout_width="wrap_content"
++                android:layout_height="wrap_content"
++                android:layout_marginStart="4dp"
++                android:text="@string/clipboard_pinned_label"
++                android:textSize="11sp"
++                android:textStyle="bold"/>
++        </LinearLayout>
++
++        <View
++            android:layout_width="0dp"
++            android:layout_weight="1"
++            android:layout_height="1dp"/>
++
+         <TextView
+-            android:id="@+id/clipboard_entry_text_content"
+-            android:layout_width="match_parent"
++            android:id="@+id/clipboard_entry_time"
++            android:layout_width="wrap_content"
+             android:layout_height="wrap_content"
+-            android:ellipsize="end"
+-            android:maxLines="4"/>
++            android:textSize="11sp"/>
+     </LinearLayout>
+ 
++    <!-- Provide audio and haptic feedback by ourselves based on the keyboard settings.
++         We just need to ignore the system's audio and haptic feedback settings. -->
++    <ImageView
++        android:id="@+id/clipboard_entry_image_content"
++        android:layout_width="wrap_content"
++        android:layout_height="wrap_content"
++        android:layout_gravity="center_horizontal"
++        android:layout_marginTop="4dp"
++        android:adjustViewBounds="true"
++        android:visibility="gone"/>
++    <TextView
++        android:id="@+id/clipboard_entry_text_content"
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content"
++        android:layout_marginTop="4dp"
++        android:ellipsize="end"
++        android:lineSpacingMultiplier="1.15"
++        android:maxLines="5"/>
++
+ </LinearLayout>
+diff --git a/app/src/main/res/layout/clipboard_history_view.xml b/app/src/main/res/layout/clipboard_history_view.xml
+index 75b7b16..bb902c0 100644
+--- a/app/src/main/res/layout/clipboard_history_view.xml
++++ b/app/src/main/res/layout/clipboard_history_view.xml
+@@ -4,7 +4,6 @@
+ -->
+ <helium314.keyboard.keyboard.clipboard.ClipboardHistoryView
+     xmlns:android="http://schemas.android.com/apk/res/android"
+-    xmlns:tools="http://schemas.android.com/tools"
+     android:layout_width="match_parent"
+     android:layout_height="wrap_content"
+     android:layout_gravity="bottom"
+@@ -13,6 +12,37 @@
+     android:background="@android:color/transparent"
+     style="?attr/clipboardHistoryViewStyle">
+ 
++    <!-- iOS-style search pill; tapping opens ClipboardSearchActivity above the keyboard -->
++    <LinearLayout
++        android:id="@+id/clipboard_search_bar"
++        android:layout_width="match_parent"
++        android:layout_height="42dp"
++        android:layout_marginHorizontal="12dp"
++        android:layout_marginTop="8dp"
++        android:layout_marginBottom="2dp"
++        android:gravity="center_vertical"
++        android:orientation="horizontal"
++        android:paddingHorizontal="12dp"
++        android:clickable="true"
++        android:focusable="true"
++        android:contentDescription="@string/clipboard_search_title">
++
++        <ImageView
++            android:id="@+id/clipboard_search_icon"
++            android:layout_width="20dp"
++            android:layout_height="20dp"
++            android:src="@drawable/sym_keyboard_search_lxx"
++            android:contentDescription="@null" />
++
++        <TextView
++            android:id="@+id/clipboard_search_hint"
++            android:layout_width="wrap_content"
++            android:layout_height="wrap_content"
++            android:layout_marginStart="8dp"
++            android:text="@string/clipboard_search_placeholder"
++            android:textSize="15sp" />
++    </LinearLayout>
++
+     <FrameLayout
+         android:layout_width="match_parent"
+         android:layout_height="wrap_content">
+@@ -22,9 +52,11 @@
+             android:layout_width="wrap_content"
+             android:layout_height="wrap_content"
+             android:layout_gravity="center"
++            android:gravity="center"
++            android:lineSpacingMultiplier="1.3"
++            android:paddingHorizontal="32dp"
+             android:visibility="invisible"
+-            android:text="¯\\_(ツ)_/¯"
+-            tools:ignore="HardcodedText" />
++            android:text="@string/clipboard_empty" />
+ 
+         <helium314.keyboard.keyboard.clipboard.ClipboardHistoryRecyclerView
+             android:id="@+id/clipboard_list"
+diff --git a/app/src/main/res/values-my/strings.xml b/app/src/main/res/values-my/strings.xml
+index 87081a1..7b4c393 100644
+--- a/app/src/main/res/values-my/strings.xml
++++ b/app/src/main/res/values-my/strings.xml
+@@ -194,4 +194,13 @@
+     <string name="autospace_after_punctuation">ပုဒ်ဖြတ်ပုဒ်ရပ်ပြီးနောက် အလိုအလျောက်စာလုံးခြား တစ်နေရာစာထည့်သွင်းမည်</string>
+     <string name="autospace_after_punctuation_summary">ဝေါဟာရအသစ်ရိုက်နှိပ်ပြီး ပုဒ်ဖြတ်ပုဒ်ရပ်ချပြီးနောက် အလိုအလျောက်စာလုံးခြားထည့်သွင်းမည်</string>
+     <string name="autospace_after_suggestion">အကြံပြုချက်ကိုရွေးချယ်ပြီးနောက် အလိုအလျောက်စာလုံးခြားထည့်မည်</string>
++    <string name="emoji_search_placeholder">အီမိုဂျီ ရှာရန်</string>
++    <string name="emoji_search_hint">English၊ မြန်မာ သို့မဟုတ် Myanglish ဖြင့် ရှာနိုင်ပါတယ်\nအသားအရောင်ရွေးရန် အီမိုဂျီကို ကြာကြာဖိပါ</string>
++    <string name="emoji_search_no_results">အီမိုဂျီ မတွေ့ပါ\nEnglish၊ မြန်မာ သို့မဟုတ် Myanglish စကားလုံးအခြားတစ်ခုဖြင့် စမ်းကြည့်ပါ</string>
++    <string name="clipboard_search_title">ကူးယူထားသည်များ ရှာရန်</string>
++    <string name="clipboard_search_placeholder">ကူးယူထားသည်များ ရှာရန်</string>
++    <string name="clipboard_empty">ကူးယူထားသည်များ မရှိသေးပါ\nတစ်ခုခုကို ကူးယူလိုက်ပါက ဒီနေရာမှာ ပေါ်လာပါမယ်</string>
++    <string name="clipboard_search_no_results">မတွေ့ပါ\nစကားလုံးအခြားတစ်ခုဖြင့် စမ်းကြည့်ပါ</string>
++    <string name="clipboard_search_hint">ကပ်ရန် နှိပ်ပါ · အထူးမှတ်သားရန် ကြာကြာဖိပါ</string>
++    <string name="clipboard_pinned_label">မှတ်သားထား</string>
+ </resources>
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index c62aa65..6a9f276 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -231,17 +231,37 @@
+     <!-- "delete_swipe" option to delete entire words by swiping. -->
+     <string name="delete_swipe_words">Words</string>
+     <!-- Preferences item and dialog title for backup and restore -->
+-    <string name="backup_restore_title">Backup and restore</string>
++    <string name="backup_restore_title">Backup &amp; Restore</string>
++    <!-- Summary under the backup and restore preferences item -->
++    <string name="backup_restore_summary">Settings, Myanglish shortcuts &amp; learned words to a JSON file</string>
+     <!-- Message for backup and restore dialog -->
+-    <string name="backup_restore_message">Save or load from file. Warning: restore will overwrite existing data</string>
++    <string name="backup_restore_message">Export your settings, Myanglish shortcuts and learning, and personal dictionary words to a JSON file, or restore them from one. Your Gemini API key and clipboard history are never included.</string>
+     <!-- Error message for backup -->
+     <string name="backup_error">Backup error: %s</string>
+     <!-- Error message for restore, %s is replaced by the error message -->
+     <string name="restore_error">Error restoring the backup: %s</string>
+     <!-- backup button -->
+-    <string name="button_backup">Backup</string>
++    <string name="button_backup">Export Backup</string>
+     <!-- restore button -->
+     <string name="button_restore">Restore</string>
++    <!-- Counts shown in backup/restore dialogs -->
++    <string name="backup_summary">%1$d settings, %2$d Myanglish shortcuts, %3$d learned entries and %4$d dictionary words</string>
++    <!-- Title when a backup was exported successfully -->
++    <string name="backup_done_title">Backup Saved</string>
++    <!-- Message when a backup was exported successfully, %s is the backup summary -->
++    <string name="backup_done_message">Saved %s. Keep the file somewhere safe — anyone with it can restore these settings.</string>
++    <!-- Title when exporting a backup failed -->
++    <string name="backup_failed_title">Backup Failed</string>
++    <!-- Title of the restore confirmation dialog -->
++    <string name="restore_confirm_title">Restore Backup?</string>
++    <!-- Restore confirmation message, %s is the backup summary -->
++    <string name="restore_confirm_message">This file contains %s. Restoring replaces your current settings, Myanglish shortcuts and learning. Dictionary words are added without deleting existing ones. Your Gemini API key and clipboard history stay as they are on this device.</string>
++    <!-- Title when a backup was restored successfully -->
++    <string name="restore_done_title">Restore Complete</string>
++    <!-- Message when a backup was restored successfully, %s is the backup summary -->
++    <string name="restore_done_message">Restored %s. Please restart SM-Board (switch to another keyboard and back, or reopen the app) so Myanglish learning and all settings take full effect.</string>
++    <!-- Title when restoring a backup failed -->
++    <string name="restore_failed_title">Restore Failed</string>
+     <!-- Message when backup is restored successfully -->
+     <string name="backup_restored">Backup restored</string>
+     <!-- Preferences item for format for timestamp keycode -->
+@@ -1004,6 +1024,24 @@ New dictionary:
+     <string name="emoji_search_title">Search emoji</string>
+     <!-- Placeholder text for search field -->
+     <string name="search_field_placeholder">Search</string>
++    <!-- Placeholder text for emoji search field -->
++    <string name="emoji_search_placeholder">Search emoji</string>
++    <!-- Hint shown in emoji search before typing -->
++    <string name="emoji_search_hint">Search in English, မြန်မာ or Myanglish\nLong-press an emoji for skin tones</string>
++    <!-- Empty state in emoji search when nothing matches -->
++    <string name="emoji_search_no_results">No emoji found\nTry another word in English, မြန်မာ or Myanglish</string>
++    <!-- Clipboard search title bar text -->
++    <string name="clipboard_search_title">Search clipboard</string>
++    <!-- Placeholder text for clipboard search field -->
++    <string name="clipboard_search_placeholder">Search clipboard</string>
++    <!-- Empty state in clipboard panel when there is no history -->
++    <string name="clipboard_empty">No clipboard history yet\nCopy something and it will appear here</string>
++    <!-- Empty state in clipboard search when nothing matches -->
++    <string name="clipboard_search_no_results">No clips found\nTry another word</string>
++    <!-- Hint shown in clipboard search: how to pin -->
++    <string name="clipboard_search_hint">Tap a clip to paste · Long-press to pin or unpin</string>
++    <!-- Label on pinned clipboard cards -->
++    <string name="clipboard_pinned_label">Pinned</string>
+     <!-- Button to show later -->
+     <string name="ask_later">Ask me later</string>
+     <!-- Switch to toggle suggestions when using the spell checker -->
+@@ -1348,7 +1386,6 @@ New dictionary:
+     <string name="smboard_rounded_corners_summary">Curve the top corners of the keyboard like iOS</string>
+     <!-- new strings should go above the section for gesture data gathering -->
+     <string name="toolbar_key_translate">Translate</string>
+-    <string name="toolbar_key_ai_rewrite">AI Rewrite</string>
+     <string name="myanglish">Myanglish (abc→မြန်မာ)</string>
+     <string name="toolbar_key_myanglish">Myanglish (abc→မြန်မာ)</string>
+     <string name="smboard_myanglish_space_convert">Myanglish Spacebar convert</string>
