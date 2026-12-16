@@ -1,0 +1,23 @@
+name: Apply Voice Fast TT Layout Patch
+on:
+  push:
+    branches: [voice-fast-tt-layout]
+    paths: [".github/workflows/apply-voice-fast-tt-layout.yml"]
+permissions:
+  contents: write
+jobs:
+  apply:
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply voice fast TT layout patch
+        run: |
+          if [ ! -f sm-board-voice-fast-tt-layout.patch ]; then echo "::error::patch not found"; exit 1; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git apply --whitespace=nowarn sm-board-voice-fast-tt-layout.patch
+          rm sm-board-voice-fast-tt-layout.patch .github/workflows/apply-voice-fast-tt-layout.yml
+          git add -A
+          git commit -m "voice+layout: faster composing voice + Myanmar TT Style layout"
+          git push
