@@ -1,0 +1,91 @@
+From ed02fadfc1b968c4d252e15d192f4118dcd26e7e Mon Sep 17 00:00:00 2001
+From: Muse <Muse@local>
+Date: Wed, 16 Dec 2026 07:33:33 +0000
+Subject: [PATCH] layout: TT Style bottom comma key, no inherited long-press
+ popups
+
+---
+ .../keyboard_parser/KeyboardParser.kt         | 36 ++++++++++++-------
+ 1 file changed, 23 insertions(+), 13 deletions(-)
+
+diff --git a/app/src/main/java/helium314/keyboard/keyboard/internal/keyboard_parser/KeyboardParser.kt b/app/src/main/java/helium314/keyboard/keyboard/internal/keyboard_parser/KeyboardParser.kt
+index 26863f6..7fe09cc 100644
+--- a/app/src/main/java/helium314/keyboard/keyboard/internal/keyboard_parser/KeyboardParser.kt
++++ b/app/src/main/java/helium314/keyboard/keyboard/internal/keyboard_parser/KeyboardParser.kt
+@@ -39,7 +39,7 @@ import kotlin.math.roundToInt
+  */
+ class KeyboardParser(private val params: KeyboardParams, private val context: Context) {
+     private val isIphoneLayout = context.prefs().getBoolean(Settings.PREF_IPHONE_LAYOUT, Defaults.PREF_IPHONE_LAYOUT)
+-    // Myanmar TT Style layout: own bottom row (၁၂၃, globe, space, ၊/။, return)
++    // Myanmar TT Style layout: own bottom row (၁၂၃, ၊, ဝ/္, space, ရ/။, return)
+     private val isMyanmarTtStyle = params.mId.element.isAlphabet &&
+             params.mId.subtype.mainLayoutName == "myanmar_tt_style"
+     private val defaultLabelFlags = when {
+@@ -298,42 +298,52 @@ class KeyboardParser(private val params: KeyboardParams, private val context: Co
+             val newComma = baseKeys.last()[0]
+             functionalKeysBottom.replaceFirst(
+                 { it.label == KeyLabel.COMMA || it.groupId == KeyData.GROUP_COMMA},
+-                { newComma.copy(newGroupId = 1, newType = newComma.type, newLabelFlags = it.labelFlags or newComma.labelFlags) }
++                // TT Style ဝ/္ and ရ/။ are plain letter keys: no inherited
++                // comma/period popup sets (huge punctuation grid on long-press),
++                // only the popups defined in the layout itself
++                { newComma.copy(newGroupId = if (isMyanmarTtStyle) KeyData.GROUP_NO_DEFAULT_POPUP else 1, newType = newComma.type, newLabelFlags = it.labelFlags or newComma.labelFlags) }
+             )
+             val newPeriod = baseKeys.last()[1]
+             functionalKeysBottom.replaceFirst(
+                 { it.label == KeyLabel.PERIOD || it.groupId == KeyData.GROUP_PERIOD},
+-                { newPeriod.copy(newGroupId = 2, newType = newPeriod.type, newLabelFlags = it.labelFlags or newPeriod.labelFlags) }
++                { newPeriod.copy(newGroupId = if (isMyanmarTtStyle) KeyData.GROUP_NO_DEFAULT_POPUP else 2, newType = newPeriod.type, newLabelFlags = it.labelFlags or newPeriod.labelFlags) }
+             )
+             baseKeys.removeAt(baseKeys.lastIndex)
+         }
+         // iPhone Layout: clean bottom row on alphabet & symbol layouts.
+-        // Myanmar TT Style keeps its own bottom row instead: ၁၂၃, globe, ဝ,
++        // Myanmar TT Style keeps its own bottom row instead: ၁၂၃, ၊, ဝ,
+         // space, ရ, return (the ဝ/ရ keys come from the layout's last row
+-        // above, shifted: ္/။); only emoji/dpad keys are dropped there.
++        // above, shifted: ္/။, and ၊ stays in shift too); emoji/dpad and
++        // the duplicate globe/language-switch key are dropped there (the
++        // system globe already sits in the bar below the keyboard).
+         if (isMyanmarTtStyle) {
+             functionalKeysBottom.removeAll {
+-                it.label == KeyLabel.DPAD || it.label == "emoji"
++                it.label == KeyLabel.DPAD || it.label == "emoji" ||
++                it.label == KeyLabel.LANGUAGE_SWITCH
+             }
+             // label the symbol key with Myanmar digits, keeping its code
+             functionalKeysBottom.replaceFirst(
+                 { it.label == KeyLabel.SYMBOL_ALPHA },
+                 { it.copy(newType = KeyType.FUNCTION, newCode = KeyCode.SYMBOL_ALPHA, newLabel = "၁၂၃") }
+             )
+-            // globe key sits in the bottom row (after ၁၂၃, before ဝ),
+-            // even when the iPhone bottom bar also shows one below
+-            if (functionalKeysBottom.none { it.label == KeyLabel.LANGUAGE_SWITCH }) {
+-                val commaIdx = functionalKeysBottom.indexOfFirst {
+-                    it.label == KeyLabel.COMMA || it.groupId == KeyData.GROUP_COMMA || it.groupId == 1
++            // ၊ key sits in the bottom row (after ၁၂၃, before ဝ/္),
++            // with no inherited popup keys of its own
++            if (functionalKeysBottom.none { it.label == "၊" }) {
++                val waIdx = functionalKeysBottom.indexOfFirst {
++                    it.label == "ဝ" || it.label == "္" ||
++                    it.label == KeyLabel.COMMA || it.groupId == KeyData.GROUP_COMMA
+                 }
+                 val spaceIdx = functionalKeysBottom.indexOfFirst { it.label == KeyLabel.SPACE }
+                 val insertIdx = when {
+-                    commaIdx >= 0 -> commaIdx
++                    waIdx >= 0 -> waIdx
+                     spaceIdx >= 0 -> spaceIdx
+                     else -> -1
+                 }
+                 if (insertIdx >= 0)
+-                    functionalKeysBottom.add(insertIdx, TextKeyData(label = KeyLabel.LANGUAGE_SWITCH))
++                    functionalKeysBottom.add(insertIdx, TextKeyData(
++                        label = "၊",
++                        groupId = KeyData.GROUP_NO_DEFAULT_POPUP,
++                    ))
+             }
+         } else if (isIphoneLayout && params.mId.element.isAlphaOrSymbol) {
+             functionalKeysBottom.removeAll {
+-- 
+2.43.0
+
