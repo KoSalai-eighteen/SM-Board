@@ -1,0 +1,23 @@
+name: Apply AI Rewrite Patch
+on:
+  push:
+    branches: [ai-rewrite]
+    paths: [".github/workflows/apply-ai-rewrite.yml"]
+permissions:
+  contents: write
+jobs:
+  apply:
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply AI rewrite patch
+        run: |
+          if [ ! -f sm-board-ai-rewrite.patch ]; then echo "::error::patch not found"; exit 1; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git apply --whitespace=nowarn sm-board-ai-rewrite.patch
+          rm sm-board-ai-rewrite.patch .github/workflows/apply-ai-rewrite.yml
+          git add -A
+          git commit -m "feat: Burmese AI Rewrite tone sheet"
+          git push
