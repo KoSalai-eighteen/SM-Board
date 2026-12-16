@@ -26,7 +26,7 @@
         "popup": {
           "relevant": [
             {
-              "label": "ဝ"
+              "label": "ဋ"
             },
             {
               "label": "၂"
@@ -35,7 +35,7 @@
         }
       },
       "upper": {
-        "label": "ဝ"
+        "label": "ဋ"
       }
     },
     {
@@ -45,7 +45,7 @@
         "popup": {
           "relevant": [
             {
-              "label": "ဣ"
+              "label": "ဌ"
             },
             {
               "label": "၃"
@@ -54,7 +54,7 @@
         }
       },
       "upper": {
-        "label": "ဣ"
+        "label": "ဌ"
       }
     },
     {
@@ -64,18 +64,7 @@
         "popup": {
           "relevant": [
             {
-              "label": "၎"
-            },
-            {
-              "$": "multi_text_key",
-              "label": "၎င်း",
-              "codePoints": [
-                4174,
-                4100,
-                4154,
-                4152
-              ],
-              "labelFlags": 49280
+              "label": "ဍ"
             },
             {
               "label": "၄"
@@ -84,7 +73,7 @@
         }
       },
       "upper": {
-        "label": "၎"
+        "label": "ဍ"
       }
     },
     {
@@ -94,7 +83,7 @@
         "popup": {
           "relevant": [
             {
-              "label": "ဤ"
+              "label": "ဎ"
             },
             {
               "label": "၅"
@@ -103,7 +92,7 @@
         }
       },
       "upper": {
-        "label": "ဤ"
+        "label": "ဎ"
       }
     },
     {
@@ -113,116 +102,10 @@
         "popup": {
           "relevant": [
             {
-              "label": "၌"
-            },
-            {
-              "label": "၆"
-            }
-          ]
-        }
-      },
-      "upper": {
-        "label": "၌"
-      }
-    },
-    {
-      "$": "case_selector",
-      "lower": {
-        "label": "က",
-        "popup": {
-          "relevant": [
-            {
-              "label": "ဥ"
-            },
-            {
-              "label": "၇"
-            }
-          ]
-        }
-      },
-      "upper": {
-        "label": "ဥ"
-      }
-    },
-    {
-      "$": "case_selector",
-      "lower": {
-        "label": "င",
-        "popup": {
-          "relevant": [
-            {
-              "label": "၍"
-            },
-            {
-              "label": "၈"
-            },
-            {
-              "$": "multi_text_key",
-              "label": "င်္",
-              "codePoints": [
-                4100,
-                4154,
-                4153
-              ],
-              "labelFlags": 49280
-            }
-          ]
-        }
-      },
-      "upper": {
-        "label": "၍"
-      }
-    },
-    {
-      "$": "case_selector",
-      "lower": {
-        "label": "သ",
-        "popup": {
-          "relevant": [
-            {
-              "label": "ဿ"
-            },
-            {
-              "label": "၉"
-            }
-          ]
-        }
-      },
-      "upper": {
-        "label": "ဿ"
-      }
-    },
-    {
-      "$": "case_selector",
-      "lower": {
-        "label": "စ",
-        "popup": {
-          "relevant": [
-            {
               "label": "ဏ"
             },
             {
-              "label": "၀"
-            },
-            {
-              "$": "multi_text_key",
-              "label": "ဏ္ဍ",
-              "codePoints": [
-                4111,
-                4153,
-                4109
-              ],
-              "labelFlags": 49280
-            },
-            {
-              "$": "multi_text_key",
-              "label": "ဏ္ဌ",
-              "codePoints": [
-                4111,
-                4153,
-                4108
-              ],
-              "labelFlags": 49280
+              "label": "၆"
             }
           ]
         }
@@ -234,17 +117,87 @@
     {
       "$": "case_selector",
       "lower": {
+        "label": "က",
+        "popup": {
+          "relevant": [
+            {
+              "label": "ဦ"
+            },
+            {
+              "label": "၇"
+            }
+          ]
+        }
+      },
+      "upper": {
+        "label": "ဦ"
+      }
+    },
+    {
+      "$": "case_selector",
+      "lower": {
+        "label": "င",
+        "popup": {
+          "relevant": [
+            {
+              "label": "ဿ"
+            },
+            {
+              "label": "၈"
+            }
+          ]
+        }
+      },
+      "upper": {
+        "label": "ဿ"
+      }
+    },
+    {
+      "$": "case_selector",
+      "lower": {
+        "label": "သ",
+        "popup": {
+          "relevant": [
+            {
+              "label": "ဂ"
+            },
+            {
+              "label": "၉"
+            }
+          ]
+        }
+      },
+      "upper": {
+        "label": "ဂ"
+      }
+    },
+    {
+      "$": "case_selector",
+      "lower": {
+        "label": "စ",
+        "popup": {
+          "relevant": [
+            {
+              "label": "ဃ"
+            },
+            {
+              "label": "၀"
+            }
+          ]
+        }
+      },
+      "upper": {
+        "label": "ဃ"
+      }
+    },
+    {
+      "$": "case_selector",
+      "lower": {
         "label": "ဟ",
         "popup": {
           "relevant": [
             {
               "label": "ဧ"
-            },
-            {
-              "label": "ဩ"
-            },
-            {
-              "label": "ဪ"
             }
           ]
         }
@@ -263,15 +216,6 @@
           "relevant": [
             {
               "label": "ဗ"
-            },
-            {
-              "$": "multi_text_key",
-              "label": "ော",
-              "codePoints": [
-                4145,
-                4140
-              ],
-              "labelFlags": 49280
             }
           ]
         }
@@ -287,22 +231,13 @@
         "popup": {
           "relevant": [
             {
-              "label": "ှ"
-            },
-            {
-              "$": "multi_text_key",
-              "label": "ျှ",
-              "codePoints": [
-                4155,
-                4158
-              ],
-              "labelFlags": 49280
+              "label": "ွ"
             }
           ]
         }
       },
       "upper": {
-        "label": "ှ"
+        "label": "ွ"
       }
     },
     {
@@ -313,9 +248,6 @@
           "relevant": [
             {
               "label": "ဳ"
-            },
-            {
-              "label": "ီ"
             }
           ]
         }
@@ -332,9 +264,6 @@
           "relevant": [
             {
               "label": "ဴ"
-            },
-            {
-              "label": "ိ"
             }
           ]
         }
@@ -350,58 +279,11 @@
         "popup": {
           "relevant": [
             {
-              "label": "ါ"
-            },
-            {
-              "label": "ဦ"
-            }
-          ]
-        }
-      },
-      "upper": {
-        "label": "ါ"
-      }
-    },
-    {
-      "$": "case_selector",
-      "lower": {
-        "label": "ူ",
-        "popup": {
-          "relevant": [
-            {
-              "label": "ဓ"
-            },
-            {
-              "label": "ဎ"
-            },
-            {
-              "label": "ု"
-            }
-          ]
-        }
-      },
-      "upper": {
-        "label": "ဓ"
-      }
-    },
-    {
-      "$": "case_selector",
-      "lower": {
-        "label": "ဲ",
-        "popup": {
-          "relevant": [
-            {
-              "label": "ြ"
-            },
-            {
-              "label": "ဵ"
-            },
-            {
               "$": "multi_text_key",
-              "label": "ြှ",
+              "label": "ုံ",
               "codePoints": [
-                4156,
-                4158
+                4143,
+                4150
               ],
               "labelFlags": 49280
             }
@@ -409,7 +291,13 @@
         }
       },
       "upper": {
-        "label": "ြ"
+        "$": "multi_text_key",
+        "label": "ုံ",
+        "codePoints": [
+          4143,
+          4150
+        ],
+        "labelFlags": 49280
       }
     },
     {
@@ -419,38 +307,7 @@
         "popup": {
           "relevant": [
             {
-              "label": "ဍ"
-            },
-            {
-              "$": "multi_text_key",
-              "label": "ုံ",
-              "codePoints": [
-                4143,
-                4150
-              ],
-              "labelFlags": 49280
-            },
-            {
-              "label": "ူ"
-            }
-          ]
-        }
-      },
-      "upper": {
-        "label": "ဍ"
-      }
-    },
-    {
-      "$": "case_selector",
-      "lower": {
-        "label": "့",
-        "popup": {
-          "relevant": [
-            {
               "label": "ံ"
-            },
-            {
-              "label": "်"
             }
           ]
         }
@@ -462,12 +319,9 @@
     {
       "$": "case_selector",
       "lower": {
-        "label": "း",
+        "label": "ူ",
         "popup": {
           "relevant": [
-            {
-              "label": "ဂ"
-            },
             {
               "label": "္"
             }
@@ -475,7 +329,83 @@
         }
       },
       "upper": {
-        "label": "ဂ"
+        "label": "္"
+      }
+    },
+    {
+      "$": "case_selector",
+      "lower": {
+        "label": "ဲ",
+        "popup": {
+          "relevant": [
+            {
+              "$": "multi_text_key",
+              "label": "၎င်း",
+              "codePoints": [
+                4174,
+                4100,
+                4154,
+                4152
+              ],
+              "labelFlags": 49280
+            }
+          ]
+        }
+      },
+      "upper": {
+        "$": "multi_text_key",
+        "label": "၎င်း",
+        "codePoints": [
+          4174,
+          4100,
+          4154,
+          4152
+        ],
+        "labelFlags": 49280
+      }
+    },
+    {
+      "$": "case_selector",
+      "lower": {
+        "label": "့",
+        "popup": {
+          "relevant": [
+            {
+              "$": "multi_text_key",
+              "label": "္ဒ",
+              "codePoints": [
+                4154,
+                4109
+              ],
+              "labelFlags": 49280
+            }
+          ]
+        }
+      },
+      "upper": {
+        "$": "multi_text_key",
+        "label": "္ဒ",
+        "codePoints": [
+          4154,
+          4109
+        ],
+        "labelFlags": 49280
+      }
+    },
+    {
+      "$": "case_selector",
+      "lower": {
+        "label": "း",
+        "popup": {
+          "relevant": [
+            {
+              "label": "ဩ"
+            }
+          ]
+        }
+      },
+      "upper": {
+        "label": "ဩ"
       }
     },
     {
@@ -485,28 +415,13 @@
         "popup": {
           "relevant": [
             {
-              "label": "်"
-            },
-            {
-              "label": "ဎ"
-            },
-            {
-              "label": "္"
-            },
-            {
-              "$": "multi_text_key",
-              "label": "္ဒ",
-              "codePoints": [
-                4153,
-                4114
-              ],
-              "labelFlags": 49280
+              "label": "ဓ"
             }
           ]
         }
       },
       "upper": {
-        "label": "်"
+        "label": "ဓ"
       }
     }
   ],
@@ -519,9 +434,6 @@
           "relevant": [
             {
               "label": "ဇ"
-            },
-            {
-              "label": "ဍ"
             }
           ]
         }
@@ -538,9 +450,6 @@
           "relevant": [
             {
               "label": "ဌ"
-            },
-            {
-              "label": "ဋ"
             }
           ]
         }
@@ -556,16 +465,13 @@
         "popup": {
           "relevant": [
             {
-              "label": "ဃ"
-            },
-            {
-              "label": "ဎ"
+              "label": "ယ"
             }
           ]
         }
       },
       "upper": {
-        "label": "ဃ"
+        "label": "ယ"
       }
     },
     {
@@ -591,13 +497,13 @@
         "popup": {
           "relevant": [
             {
-              "label": "ယ"
+              "label": "ဗ"
             }
           ]
         }
       },
       "upper": {
-        "label": "ယ"
+        "label": "ဗ"
       }
     },
     {
@@ -619,17 +525,11 @@
     {
       "$": "case_selector",
       "lower": {
-        "label": "ရ",
+        "label": "ါ",
         "popup": {
           "relevant": [
             {
               "label": "၏"
-            },
-            {
-              "label": "ဩ"
-            },
-            {
-              "label": "ဪ"
             }
           ]
         }
@@ -641,75 +541,54 @@
     {
       "$": "case_selector",
       "lower": {
-        "label": "ွ",
+        "label": "ယ",
         "popup": {
           "relevant": [
             {
-              "$": "multi_text_key",
-              "label": "ွှ",
-              "codePoints": [
-                4157,
-                4158
-              ],
-              "labelFlags": 49280
-            },
-            {
-              "label": "ှ"
+              "label": "ရ"
             }
           ]
         }
       },
       "upper": {
-        "$": "multi_text_key",
-        "label": "ွှ",
-        "codePoints": [
-          4157,
-          4158
-        ],
-        "labelFlags": 49280
+        "label": "ရ"
       }
     }
   ],
   [
     {
-      "label": "၊",
-      "popup": {
-        "relevant": [
-          {
-            "label": ","
-          },
-          {
-            "label": "?"
-          },
-          {
-            "label": "!"
-          }
-        ]
+      "$": "case_selector",
+      "lower": {
+        "label": "ဝ",
+        "popup": {
+          "relevant": [
+            {
+              "label": "ွ"
+            }
+          ]
+        }
+      },
+      "upper": {
+        "label": "ွ"
       }
     },
     {
-      "label": "။",
-      "popup": {
-        "relevant": [
-          {
-            "label": "."
-          },
-          {
-            "label": ","
-          },
-          {
-            "label": "?"
-          },
-          {
-            "label": "!"
-          },
-          {
-            "label": ":"
-          },
-          {
-            "label": ";"
-          }
-        ]
+      "$": "case_selector",
+      "lower": {
+        "label": "၊",
+        "popup": {
+          "relevant": [
+            {
+              "label": "။"
+            },
+            {
+              "label": "။"
+            }
+          ]
+        }
+      },
+      "upper": {
+        "label": "။"
       }
     }
   ]

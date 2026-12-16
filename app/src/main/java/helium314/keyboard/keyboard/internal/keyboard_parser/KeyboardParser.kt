@@ -43,7 +43,7 @@ class KeyboardParser(private val params: KeyboardParams, private val context: Co
     private val isMyanmarTtStyle = params.mId.element.isAlphabet &&
             params.mId.subtype.mainLayoutName == "myanmar_tt_style"
     private val defaultLabelFlags = when {
-        params.mId.element.isAlphabet -> if (isIphoneLayout && params.mId.locale.language != "my")
+        params.mId.element.isAlphabet -> if (isMyanmarTtStyle || (isIphoneLayout && params.mId.locale.language != "my"))
             params.mLocaleKeyboardInfos.labelFlags or Key.LABEL_FLAGS_DISABLE_HINT_LABEL
         else
             params.mLocaleKeyboardInfos.labelFlags
@@ -308,9 +308,9 @@ class KeyboardParser(private val params: KeyboardParams, private val context: Co
             baseKeys.removeAt(baseKeys.lastIndex)
         }
         // iPhone Layout: clean bottom row on alphabet & symbol layouts.
-        // Myanmar TT Style keeps its own bottom row instead: ၁၂၃, ၊, globe,
-        // space, ။, return (the ၊/။ keys come from the layout's last row
-        // above); only emoji/dpad keys are dropped there.
+        // Myanmar TT Style keeps its own bottom row instead: ၁၂၃, globe, ဝ,
+        // space, ၊, return (the ဝ/၊ keys come from the layout's last row
+        // above, shifted: ွ/။); only emoji/dpad keys are dropped there.
         if (isMyanmarTtStyle) {
             functionalKeysBottom.removeAll {
                 it.label == KeyLabel.DPAD || it.label == "emoji"
@@ -320,14 +320,20 @@ class KeyboardParser(private val params: KeyboardParams, private val context: Co
                 { it.label == KeyLabel.SYMBOL_ALPHA },
                 { it.copy(newType = KeyType.FUNCTION, newCode = KeyCode.SYMBOL_ALPHA, newLabel = "၁၂၃") }
             )
-            // globe key: insert if the language-switch setting left it out,
-            // unless the iPhone bottom bar already shows a globe below
-            val bottomBarGlobe = context.prefs().getBoolean(
-                Settings.PREF_IPHONE_BOTTOM_BAR, Defaults.PREF_IPHONE_BOTTOM_BAR)
-            if (!bottomBarGlobe && functionalKeysBottom.none { it.label == KeyLabel.LANGUAGE_SWITCH }) {
+            // globe key sits in the bottom row (after ၁၂၃, before ဝ),
+            // even when the iPhone bottom bar also shows one below
+            if (functionalKeysBottom.none { it.label == KeyLabel.LANGUAGE_SWITCH }) {
+                val commaIdx = functionalKeysBottom.indexOfFirst {
+                    it.label == KeyLabel.COMMA || it.groupId == KeyData.GROUP_COMMA || it.groupId == 1
+                }
                 val spaceIdx = functionalKeysBottom.indexOfFirst { it.label == KeyLabel.SPACE }
-                if (spaceIdx >= 0)
-                    functionalKeysBottom.add(spaceIdx, TextKeyData(label = KeyLabel.LANGUAGE_SWITCH))
+                val insertIdx = when {
+                    commaIdx >= 0 -> commaIdx
+                    spaceIdx >= 0 -> spaceIdx
+                    else -> -1
+                }
+                if (insertIdx >= 0)
+                    functionalKeysBottom.add(insertIdx, TextKeyData(label = KeyLabel.LANGUAGE_SWITCH))
             }
         } else if (isIphoneLayout && params.mId.element.isAlphaOrSymbol) {
             functionalKeysBottom.removeAll {
