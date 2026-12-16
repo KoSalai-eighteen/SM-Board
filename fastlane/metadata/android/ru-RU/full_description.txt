@@ -1,5 +1,5 @@
 HeliBoard это клавиатура с открытым исходным кодом, обеспечивающая приватность, основанная на AOSP / OpenBoard.
-Не использует Интернет и, таким образом, на 100% автономна.
+Typing and offline voice work on your device. Optional cloud features (Fast Translate via Google/MyMemory, Gemini with your own API key) send text or audio to those services only when you use them.
 
 Возможности:
 <ul>

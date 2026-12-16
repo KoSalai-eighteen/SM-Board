@@ -1,5 +1,5 @@
 HeliBoard — це клавіатура з відкритим вихідним кодом, заснована на AOSP / OpenBoard.
-Не використовує дозволу на доступ до мережі, а отже є на 100% автономною.
+Typing and offline voice work on your device. Optional cloud features (Fast Translate via Google/MyMemory, Gemini with your own API key) send text or audio to those services only when you use them.
 
 Функції:
 <ul>

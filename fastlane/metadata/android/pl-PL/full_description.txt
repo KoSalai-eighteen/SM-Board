@@ -1,5 +1,5 @@
 HeliBoard to dbająca o prywatność klawiatura typu open source, oparta na AOSP / OpenBoard.
-Nie korzysta z uprawnień do internetu, więc jest w 100% offline.
+Typing and offline voice work on your device. Optional cloud features (Fast Translate via Google/MyMemory, Gemini with your own API key) send text or audio to those services only when you use them.
 
 Funkcje:
 <ul>

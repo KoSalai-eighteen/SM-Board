@@ -1,5 +1,5 @@
 HeliBoard er lyklaborð sem verndar persónuleg gögn, byggt á AOSP / OpenBoard.
-Notar ekki heimildir fyrir internet og er þannig 100% ónettengt.
+Typing and offline voice work on your device. Optional cloud features (Fast Translate via Google/MyMemory, Gemini with your own API key) send text or audio to those services only when you use them.
 
 Eiginleikar:
 <ul>

@@ -1,5 +1,5 @@
 HeliBoard is een privacybewust open-source toetsenbord, gebaseerd op AOSP / OpenBoard.
-Het verlangt geen netwerkrechten en is dus 100% offline.
+Typing and offline voice work on your device. Optional cloud features (Fast Translate via Google/MyMemory, Gemini with your own API key) send text or audio to those services only when you use them.
 
 Kenmerken:
 <ul>

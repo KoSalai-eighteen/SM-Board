@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 12+ backup rules (cloud backup + device-to-device transfer).
+
+  Excluded, in both cloud backup and device transfer:
+  - The default SharedPreferences file. It holds the user's Gemini API key
+    (smboard_trans_gemini_key) in plaintext, and backup rules can only
+    exclude whole files, not single keys. Settings are still restorable via
+    the in-app Backup/Restore JSON export (which never contains the key).
+  - All databases: the only database (heliboard.db) holds clipboard history
+    and gesture data.
+  - Clipboard history files (files/clipboard/, files/temp_clip).
+  - Downloaded models (files/mspeech/ voice model, files/local_ai/ Gemma
+    model): large and re-downloadable, no point backing them up.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="dev.smboard.keyboard_preferences.xml" />
+        <exclude domain="sharedpref" path="dev.smboard.keyboard.debug_preferences.xml" />
+        <exclude domain="database" path="." />
+        <exclude domain="file" path="clipboard/" />
+        <exclude domain="file" path="temp_clip" />
+        <exclude domain="file" path="mspeech/" />
+        <exclude domain="file" path="local_ai/" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="dev.smboard.keyboard_preferences.xml" />
+        <exclude domain="sharedpref" path="dev.smboard.keyboard.debug_preferences.xml" />
+        <exclude domain="database" path="." />
+        <exclude domain="file" path="clipboard/" />
+        <exclude domain="file" path="temp_clip" />
+        <exclude domain="file" path="mspeech/" />
+        <exclude domain="file" path="local_ai/" />
+    </device-transfer>
+</data-extraction-rules>

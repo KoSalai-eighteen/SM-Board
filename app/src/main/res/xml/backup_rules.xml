@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Pre-Android-12 Auto Backup rules. Same exclusions as
+  data_extraction_rules.xml; see that file for the rationale. In short: the
+  default SharedPreferences file contains the user's Gemini API key and
+  backup rules cannot exclude single keys, so the whole file is excluded
+  (settings restore is covered by the in-app Backup/Restore JSON export).
+  Databases (clipboard history), clipboard files, and downloaded models
+  (mspeech/, local_ai/) are excluded too.
+-->
+<full-backup-content>
+    <exclude domain="sharedpref" path="dev.smboard.keyboard_preferences.xml" />
+    <exclude domain="sharedpref" path="dev.smboard.keyboard.debug_preferences.xml" />
+    <exclude domain="database" path="." />
+    <exclude domain="file" path="clipboard/" />
+    <exclude domain="file" path="temp_clip" />
+    <exclude domain="file" path="mspeech/" />
+    <exclude domain="file" path="local_ai/" />
+</full-backup-content>

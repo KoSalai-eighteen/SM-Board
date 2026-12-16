@@ -17,3 +17,11 @@ tools/*.txt
 *.sh
 app/src/main/assets/mspeech/freococo.onnx
 app/src/main/jniLibs/arm64-v8a/libsmboard_llama.so
+*.keystore
+*.jks
+*.p12
+*.aab
+*.apk
+.env*
+keystore.properties
+release.keystore

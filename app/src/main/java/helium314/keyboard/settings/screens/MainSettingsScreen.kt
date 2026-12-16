@@ -216,19 +216,22 @@ fun MainSettingsScreen(
         "${formatThemeName(themeId)} · iPhone Layout"
     }
 
-    val voiceSubtitle = remember(prefTick) {
+    // Badge is only shown when voice actually goes to the cloud: Gemini
+    // engine selected AND an API key present. Offline modes get no badge.
+    val (voiceSubtitle, voiceBadge) = remember(prefTick) {
         val transEngine = prefs.getString(Settings.PREF_TRANS_ENGINE, Defaults.PREF_TRANS_ENGINE) ?: Defaults.PREF_TRANS_ENGINE
         val hasGeminiKey = !prefs.getString(Settings.PREF_TRANS_GEMINI_KEY, Defaults.PREF_TRANS_GEMINI_KEY).isNullOrBlank()
-        if (transEngine == "gemini" && hasGeminiKey) {
-            "Gemini Voice · 18 Languages"
-        } else if (helium314.keyboard.keyboard.SMBoardLocalAiEngine.isReadyAndEnabled(ctx)) {
-            "Offline AI (Gemma) · 18 Languages"
-        } else {
-            "Offline Voice · 18 Languages"
+        when {
+            transEngine == "gemini" && hasGeminiKey ->
+                "Gemini Voice · Translate MY·EN·TH·KO·JA" to "Cloud AI"
+            helium314.keyboard.keyboard.SMBoardLocalAiEngine.isReadyAndEnabled(ctx) ->
+                "Offline AI (Gemma) · Translate MY·EN·TH·KO·JA" to null
+            else ->
+                "Offline Voice · Translate MY·EN·TH·KO·JA" to null
         }
     }
 
-    val sections = remember(rowLangSubtitle, appearanceSubtitle, voiceSubtitle) {
+    val sections = remember(rowLangSubtitle, appearanceSubtitle, voiceSubtitle, voiceBadge) {
         listOf(
             SettingsSectionModel(
                 header = "GENERAL",
@@ -294,7 +297,7 @@ fun MainSettingsScreen(
                         gradEnd = Color(0xFFD6005A),
                         title = "Voice & Translate AI",
                         subtitle = voiceSubtitle,
-                        badge = "Cloud AI",
+                        badge = voiceBadge,
                         searchKeywords = "gemini api key translate thai english korean japanese myanglish tts speech",
                         onClick = onClickTranslate,
                     ),
@@ -317,7 +320,7 @@ fun MainSettingsScreen(
                         gradStart = Color(0xFF8E8E93),
                         gradEnd = Color(0xFF636366),
                         title = "About",
-                        subtitle = "Version ${BuildConfig.VERSION_NAME} · Privacy · Offline",
+                        subtitle = "Version ${BuildConfig.VERSION_NAME} · Open Source · Privacy",
                         searchKeywords = "version info license privacy offline",
                         onClick = onClickAbout,
                     ),

@@ -1,5 +1,5 @@
 HeliBoard 是基于 AOSP / OpenBoard 的注重隐私的开源键盘。
-不使用互联网权限，因此 100% 离线。
+Typing and offline voice work on your device. Optional cloud features (Fast Translate via Google/MyMemory, Gemini with your own API key) send text or audio to those services only when you use them.
 
 功能：
 <ul>

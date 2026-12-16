@@ -1,5 +1,5 @@
 A HeliBoard egy adatvédelem-tudatos, nyílt forráskódú billentyűzet, amely az AOSP / OpenBoard alapjain nyugszik.
-Nem használ internet-hozzáférést, így 100%-ban offline működik.
+Typing and offline voice work on your device. Optional cloud features (Fast Translate via Google/MyMemory, Gemini with your own API key) send text or audio to those services only when you use them.
 
 Funkciók:
 <ul>
