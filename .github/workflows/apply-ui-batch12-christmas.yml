@@ -1,0 +1,23 @@
+name: Apply UI Batch12 Christmas Patch
+on:
+  push:
+    branches: [ui-batch12-christmas]
+    paths: [".github/workflows/apply-ui-batch12-christmas.yml"]
+permissions:
+  contents: write
+jobs:
+  apply:
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply UI batch12 christmas patch
+        run: |
+          if [ ! -f sm-board-ui-batch12-christmas.patch ]; then echo "::error::patch not found"; exit 1; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git apply --whitespace=nowarn sm-board-ui-batch12-christmas.patch
+          rm sm-board-ui-batch12-christmas.patch .github/workflows/apply-ui-batch12-christmas.yml
+          git add -A
+          git commit -m "ui: batch1+2 polish and Christmas Glass theme"
+          git push
