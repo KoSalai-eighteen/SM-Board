@@ -436,6 +436,32 @@ fun TranslateSettingsScreen(onClickBack: () -> Unit) {
 
             Spacer(Modifier.height(16.dp))
 
+            // 0c. AI Rewrite / Tone (toolbar sparkle).
+            val rewriteOn = remember(prefTick) {
+                prefs.getBoolean(helium314.keyboard.keyboard.SMBoardRewriteHelper.PREF_ENABLED, true)
+            }
+            TrSectionTitle("AI Rewrite · စာပြန်ရေးပေးခြင်း", accentBlue, p)
+            IosFrostedCard(p = p) {
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .clickable { prefs.edit { putBoolean(helium314.keyboard.keyboard.SMBoardRewriteHelper.PREF_ENABLED, !rewriteOn) } }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                        Text("✦ AI Rewrite", color = p.title, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            "Toolbar sparkle နှိပ်ပြီး ယဉ်ကျေး / Casual / Professional / အမှားပြင် / တိုအောင် ပြန်ရေးပေးသည်။ Gemini သို့မဟုတ် Offline Gemma သုံးသည်။",
+                            color = p.subtitle, fontSize = 11.5.sp, lineHeight = 16.5.sp,
+                        )
+                    }
+                    TrToggle(checked = rewriteOn, accent = accentBlue, dark = dark,
+                        onToggle = { prefs.edit { putBoolean(helium314.keyboard.keyboard.SMBoardRewriteHelper.PREF_ENABLED, it) } })
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+
             // 1. Default Language Pair & Output Mode
             TrSectionTitle("Language & Output · ဘာသာနှင့် စာထည့်ပုံစံ", accentBlue, p)
             IosFrostedCard(p = p) {

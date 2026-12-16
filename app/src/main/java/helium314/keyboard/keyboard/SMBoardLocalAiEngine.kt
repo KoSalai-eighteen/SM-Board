@@ -140,6 +140,22 @@ object SMBoardLocalAiEngine {
         return cleaned
     }
 
+    /** AI Rewrite with offline Gemma. Blocking; call off-main. */
+    fun rewriteWithGemma(ctx: Context, instruction: String, inputText: String): String? {
+        val input = inputText.trim()
+        if (input.length < 2 || !isReadyAndEnabled(ctx)) return null
+        if (!ensureLoaded(ctx)) return null
+        scheduleIdleUnload()
+        val prompt = "<start_of_turn>user\n$instruction\n\n$input<end_of_turn>\n<start_of_turn>model\n"
+        val maxTokens = (input.length * 2 + 48).coerceIn(64, 384)
+        val rawOut = synchronized(lock) {
+            if (!isLoaded) return null
+            runCatching { SMBoardLlamaBridge.nativeComplete(prompt, maxTokens) }.getOrNull()
+        }?.trim() ?: return null
+        val cleaned = rawOut.removePrefix("<start_of_turn>model").substringBefore("<end_of_turn>").trim()
+        return cleaned.ifEmpty { null }
+    }
+
     private fun passesSafetyGuard(raw: String, out: String): Boolean {
         // Legitimate cleanup may grow the text: English loanwords spelled
         // out ("video", "comment"), digits, punctuation and spacing. Allow

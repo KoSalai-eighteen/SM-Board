@@ -379,6 +379,15 @@ object SMBoardTranslateEngine {
         }, "smboard-voice-trans").start()
     }
 
+    /** AI Rewrite: Gemini text completion when Gemini engine + key are set. Blocking; call off-main. */
+    fun rewriteWithGemini(ctx: Context, prompt: String): String? {
+        val (eng, apiKey, model) = currentConfig(ctx.applicationContext)
+        if (eng != ENGINE_GEMINI || apiKey.isEmpty()) return null
+        val parts = JSONArray().put(JSONObject().put("text", prompt))
+        val out = postGemini(apiKey, model, parts, wantJson = false, temperature = 0.3).trim()
+        return out.ifEmpty { null }
+    }
+
     fun isGeminiAudioReady(ctx: Context): Boolean {
         val (eng, key, _) = currentConfig(ctx.applicationContext)
         return eng == ENGINE_GEMINI && key.isNotEmpty()
