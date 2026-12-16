@@ -1,0 +1,23 @@
+name: Apply Release 2.3.0 Patch
+on:
+  push:
+    branches: [release-2.3.0]
+    paths: [".github/workflows/apply-release-2.3.0.yml"]
+permissions:
+  contents: write
+jobs:
+  apply:
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply release 2.3.0 patch
+        run: |
+          if [ ! -f sm-board-release-2.3.0.patch ]; then echo "::error::patch not found"; exit 1; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git apply --whitespace=nowarn sm-board-release-2.3.0.patch
+          rm sm-board-release-2.3.0.patch .github/workflows/apply-release-2.3.0.yml
+          git add -A
+          git commit -m "release: v2.3.0 prep, voice model download, privacy fixes"
+          git push
