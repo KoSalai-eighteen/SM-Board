@@ -409,7 +409,7 @@ fun SettingsRow(
                     lineHeight = 18.sp,
                     fontWeight = FontWeight.Normal,
                         fontFamily = SMBoardInterFontFamily,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(bottom = 1.dp),
                 )

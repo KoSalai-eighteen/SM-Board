@@ -11,14 +11,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,21 +33,41 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
 import helium314.keyboard.keyboard.internal.KeyboardIconsSet
-import helium314.keyboard.latin.utils.ExpandButton
 import helium314.keyboard.latin.utils.dpToPx
+import helium314.keyboard.settings.screens.SMBoardDimens
+import helium314.keyboard.settings.screens.SMBoardGlyph
+import helium314.keyboard.settings.screens.SMBoardGlyphIcon
+import helium314.keyboard.settings.screens.SMBoardInterFontFamily
+import helium314.keyboard.settings.screens.rememberSMBoardColors
+import helium314.keyboard.settings.screens.smBoardRow
 
 @Composable
 fun WithSmallTitle(
     description: String,
     content: @Composable () -> Unit,
 ) {
+    val colors = rememberSMBoardColors()
     Column {
-        Text(description, style = MaterialTheme.typography.titleSmall)
+        Text(
+            text = description.uppercase(),
+            color = colors.sectionHeader,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.SemiBold,
+            fontFamily = SMBoardInterFontFamily,
+            letterSpacing = 0.7.sp,
+            modifier = Modifier.padding(
+                start = SMBoardDimens.sectionHeaderStartInset,
+                bottom = 8.dp,
+            ),
+        )
         content()
     }
 }
@@ -61,13 +79,9 @@ fun ActionRow(
     verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
     content: @Composable RowScope.() -> Unit
 ) {
-    val clickableModifier = if (onClick != null) Modifier.clickable(onClick = onClick)
-    else Modifier
+    val colors = rememberSMBoardColors()
     Row(
-        modifier = modifier
-            .then(clickableModifier)
-            .fillMaxWidth()
-            .heightIn(min = 44.dp),
+        modifier = modifier.smBoardRow(colors, onClick = onClick),
         verticalAlignment = verticalAlignment,
         content = content
     )
@@ -117,24 +131,37 @@ fun <T>DropDownField(
     itemContent: @Composable (T) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val colors = rememberSMBoardColors()
     Box(
         Modifier.clickable { expanded = !expanded }
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(start = 8.dp, bottom = 4.dp)
+            modifier = Modifier.padding(
+                start = SMBoardDimens.rowHorizontalPadding,
+                end = SMBoardDimens.rowHorizontalPadding,
+                top = SMBoardDimens.rowVerticalPadding,
+                bottom = SMBoardDimens.rowVerticalPadding,
+            )
         ) {
             Box(Modifier.weight(1f)) {
                 itemContent(selectedItem)
             }
-            ExpandButton(items.size > 1) { expanded = !expanded }
+            if (items.size > 1)
+                SMBoardGlyphIcon(
+                    glyph = SMBoardGlyph.CHEVRON_RIGHT,
+                    tint = colors.chevron,
+                    size = 14.dp,
+                )
             if (extraButton != null)
                 extraButton()
         }
     }
     DropdownMenu(
         expanded = expanded,
-        onDismissRequest = { expanded = false }
+        onDismissRequest = { expanded = false },
+        shape = RoundedCornerShape(SMBoardDimens.cardRadius),
+        containerColor = colors.card,
     ) {
         items.forEach {
             DropdownMenuItem(

@@ -5,7 +5,6 @@ import android.content.Intent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -13,30 +12,35 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import helium314.keyboard.compat.locale
 import helium314.keyboard.dictionarypack.DictionaryPackConstants
-import helium314.keyboard.latin.dictionary.Dictionary
 import helium314.keyboard.latin.R
-import helium314.keyboard.latin.dictionary.ReadOnlyBinaryDictionary
+import helium314.keyboard.latin.RichInputMethodManager
 import helium314.keyboard.latin.common.LocaleUtils.constructLocale
 import helium314.keyboard.latin.common.LocaleUtils.localizedDisplayName
+import helium314.keyboard.latin.dictionary.Dictionary
+import helium314.keyboard.latin.dictionary.DictionaryInfoUtils
+import helium314.keyboard.latin.dictionary.ReadOnlyBinaryDictionary
+import helium314.keyboard.latin.makedict.CombinedInputOutput
+import helium314.keyboard.latin.makedict.DictIO
 import helium314.keyboard.latin.makedict.DictionaryHeader
 import helium314.keyboard.latin.utils.ScriptUtils.script
 import helium314.keyboard.latin.utils.SubtypeSettings
 import helium314.keyboard.latin.utils.locale
 import helium314.keyboard.settings.DropDownField
 import helium314.keyboard.settings.WithSmallTitle
+import helium314.keyboard.settings.screens.SMBoardDimens
+import helium314.keyboard.settings.screens.SMBoardInterFontFamily
+import helium314.keyboard.settings.screens.destructive
+import helium314.keyboard.settings.screens.rememberSMBoardColors
 import java.io.File
 import java.util.Locale
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalResources
-import helium314.keyboard.latin.RichInputMethodManager
-import helium314.keyboard.latin.dictionary.DictionaryInfoUtils
-import helium314.keyboard.latin.makedict.CombinedInputOutput
-import helium314.keyboard.latin.makedict.DictIO
 
 @Composable
 fun NewDictionaryDialog(
@@ -72,6 +76,7 @@ fun NewDictionaryDialog(
         val cacheDir = DictionaryInfoUtils.getCacheDirectoryForLocale(locale, ctx)
         val dictFile = File(cacheDir, header.mIdString.substringBefore(":") + "_" + DictionaryInfoUtils.USER_DICTIONARY_SUFFIX)
         val type = header.mIdString.substringBefore(":")
+        val colors = rememberSMBoardColors()
         val info = header.info(LocalConfiguration.current.locale())
         ThreeButtonAlertDialog(
             onDismissRequest = { onDismissRequest(); cachedFile.delete() },
@@ -89,9 +94,17 @@ fun NewDictionaryDialog(
             },
             confirmButtonText = stringResource(if (dictFile.exists()) R.string.replace_dictionary else android.R.string.ok),
             title = { Text(stringResource(R.string.add_new_dictionary_title)) },
+            style = SMBoardDialogStyle.ActionSheet,
             content = {
-                Column {
-                    Text(info, Modifier.padding(bottom = 10.dp))
+                Column(Modifier.padding(horizontal = SMBoardDimens.rowHorizontalPadding)) {
+                    Text(
+                        info,
+                        color = colors.subtitle,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        fontFamily = SMBoardInterFontFamily,
+                        modifier = Modifier.padding(bottom = 10.dp),
+                    )
                     WithSmallTitle(stringResource(R.string.button_select_language)) {
                         DropDownField(
                             selectedItem = locale,
@@ -101,19 +114,31 @@ fun NewDictionaryDialog(
                     }
                     if (locale.script() != dictLocale.script()) {
                         // whatever, still allow it if the user wants
-                        HorizontalDivider()
+                        HorizontalDivider(
+                            thickness = SMBoardDimens.separatorThickness,
+                            color = colors.separator,
+                        )
                         Text(
                             stringResource(R.string.dictionary_file_wrong_script),
-                            color = MaterialTheme.colorScheme.error,
+                            color = colors.destructive,
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                            fontFamily = SMBoardInterFontFamily,
                             modifier = Modifier.padding(bottom = 8.dp, top = 4.dp)
                         )
                     }
                     if (dictFile.exists()) {
                         val oldInfo = DictionaryInfoUtils.getDictionaryFileHeaderOrNull(dictFile)?.info(LocalConfiguration.current.locale())
-                        HorizontalDivider()
+                        HorizontalDivider(
+                            thickness = SMBoardDimens.separatorThickness,
+                            color = colors.separator,
+                        )
                         Text(
                             stringResource(R.string.replace_dictionary_message, type, oldInfo ?: "(no info)", info),
-                            color = MaterialTheme.colorScheme.error,
+                            color = colors.destructive,
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                            fontFamily = SMBoardInterFontFamily,
                             modifier = Modifier.padding(top = 4.dp)
                         )
                     }

@@ -3,14 +3,8 @@ package helium314.keyboard.settings.screens
 
 import android.content.Context
 import android.content.Intent
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,27 +19,26 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
-import helium314.keyboard.latin.dictionary.Dictionary
 import helium314.keyboard.latin.R
 import helium314.keyboard.latin.common.Links
 import helium314.keyboard.latin.common.LocaleUtils
 import helium314.keyboard.latin.common.LocaleUtils.localizedDisplayName
 import helium314.keyboard.latin.common.splitOnWhitespace
+import helium314.keyboard.latin.dictionary.Dictionary
 import helium314.keyboard.latin.dictionary.DictionaryInfoUtils
 import helium314.keyboard.latin.dictionary.getDictionaryLocales
 import helium314.keyboard.latin.utils.IntentUtils
 import helium314.keyboard.latin.utils.SubtypeSettings
+import helium314.keyboard.latin.utils.Theme
 import helium314.keyboard.latin.utils.htmlToAnnotated
 import helium314.keyboard.latin.utils.locale
+import helium314.keyboard.latin.utils.previewDark
 import helium314.keyboard.latin.utils.withHtmlLink
 import helium314.keyboard.settings.SearchScreen
-import helium314.keyboard.latin.utils.Theme
 import helium314.keyboard.settings.dialogs.ConfirmationDialog
 import helium314.keyboard.settings.dialogs.DictionaryDialog
 import helium314.keyboard.settings.dictionaryFilePicker
 import helium314.keyboard.settings.initPreview
-import helium314.keyboard.latin.utils.previewDark
 import java.io.File
 import java.util.Locale
 
@@ -60,6 +53,7 @@ fun DictionaryScreen(
     val dictionaryLocales = listOf<Locale?>(null) + getDictionaryLocales(ctx).sortedWith(comparer)
     var selectedLocale: Locale? by remember { mutableStateOf(null) }
     var showAddDictDialog by remember { mutableStateOf(false) }
+    val colors = rememberSMBoardColors()
     val dictPicker = dictionaryFilePicker(selectedLocale)
     SearchScreen(
         onClickBack = onClickBack,
@@ -76,34 +70,33 @@ fun DictionaryScreen(
             if (locale == null) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier
-                        .clickable { showAddDictDialog = true }
-                        .padding(vertical = 4.dp, horizontal = 16.dp)
-                        .fillMaxWidth()
+                    modifier = Modifier.smBoardRow(colors, onClick = { showAddDictDialog = true })
                 ) {
-                    Text(
-                        stringResource(R.string.add_new_dictionary_title),
+                    SMBoardRowTexts(
+                        title = stringResource(R.string.add_new_dictionary_title),
+                        colors = colors,
                     )
-                    Icon(painterResource(R.drawable.ic_plus), stringResource(R.string.add_new_dictionary_title))
+                    Icon(
+                        painterResource(R.drawable.ic_plus),
+                        stringResource(R.string.add_new_dictionary_title),
+                        tint = colors.accentBlue,
+                    )
                 }
             } else {
-                Column(
-                    Modifier
-                        .clickable { selectedLocale = locale }
-                        .padding(vertical = 6.dp, horizontal = 16.dp)
-                        .fillMaxWidth()
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.smBoardRow(colors, onClick = { selectedLocale = locale })
                 ) {
                     val (dicts, hasInternal) = getUserAndInternalDictionaries(ctx, locale)
                     val types = dicts.mapTo(mutableListOf()) { it.name.substringBefore("_${DictionaryInfoUtils.USER_DICTIONARY_SUFFIX}") }
                     if (hasInternal && !types.contains(Dictionary.TYPE_MAIN))
                         types.add(0, stringResource(R.string.internal_dictionary_summary))
-                    Text(locale.localizedDisplayName(LocalResources.current))
-                    Text(
-                        types.joinToString(", "),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    SMBoardRowTexts(
+                        title = locale.localizedDisplayName(LocalResources.current),
+                        colors = colors,
+                        subtitle = types.joinToString(", "),
                     )
+                    SMBoardChevron(colors)
                 }
             }
         }

@@ -5,19 +5,20 @@ import android.content.ContentResolver
 import android.content.Context
 import android.database.Cursor
 import android.provider.UserDictionary
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
@@ -30,11 +31,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import helium314.keyboard.latin.R
 import helium314.keyboard.latin.common.LocaleUtils.localizedDisplayName
 import helium314.keyboard.settings.DropDownField
@@ -49,15 +52,15 @@ fun PersonalDictionaryScreen(
 ) {
     val words = getAll(locale, LocalContext.current)
     var selectedWord: Word? by remember { mutableStateOf(null) }
+    val colors = rememberSMBoardColors()
     SearchScreen(
         onClickBack = onClickBack,
         title = {
             Column {
                 Text(stringResource(R.string.edit_personal_dictionary))
-                Text(
+                SMBoardHeaderSubtitle(
                     locale.getLocaleDisplayNameForUserDictSettings(LocalContext.current),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    colors,
                 )
             }
         },
@@ -69,18 +72,20 @@ fun PersonalDictionaryScreen(
         itemContent = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { selectedWord = it }
-                    .padding(vertical = 6.dp, horizontal = 16.dp)
+                modifier = Modifier.smBoardRow(colors, onClick = { selectedWord = it })
             ) {
-                Column {
-                    Text(it.word, style = MaterialTheme.typography.bodyLarge)
-                    val details = if (it.shortcut == null) it.weight.toString() else "${it.weight}  |  ${it.shortcut}"
-                    Text(details, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Icon(painterResource(R.drawable.ic_edit), stringResource(R.string.user_dict_settings_edit_dialog_title))
+                val details = if (it.shortcut == null) it.weight.toString() else "${it.weight}  |  ${it.shortcut}"
+                SMBoardRowTexts(
+                    title = it.word,
+                    colors = colors,
+                    subtitle = details,
+                )
+                Spacer(Modifier.width(12.dp))
+                Icon(
+                    painterResource(R.drawable.ic_edit),
+                    stringResource(R.string.user_dict_settings_edit_dialog_title),
+                    tint = colors.chevron,
+                )
             }
         }
     )
@@ -89,9 +94,19 @@ fun PersonalDictionaryScreen(
     }
     ExtendedFloatingActionButton(
         onClick = { selectedWord = Word("", null, null) },
-        text = { Text(stringResource(R.string.user_dict_add_word_button)) },
-        icon = { Icon(painter = painterResource(R.drawable.ic_edit), stringResource(R.string.user_dict_add_word_button)) },
-        modifier = Modifier.wrapContentSize(Alignment.BottomEnd).padding(all = 12.dp)
+        text = {
+            Text(
+                stringResource(R.string.user_dict_add_word_button),
+                fontSize = 15.sp,
+                fontFamily = SMBoardInterFontFamily,
+            )
+        },
+        icon = { Icon(painter = painterResource(R.drawable.ic_plus), stringResource(R.string.user_dict_add_word_button)) },
+        shape = RoundedCornerShape(999.dp),
+        containerColor = colors.accentBlue,
+        contentColor = Color.White,
+        modifier = Modifier.wrapContentSize(Alignment.BottomEnd)
+            .padding(end = SMBoardDimens.screenHorizontal, bottom = 16.dp)
             .then(Modifier.safeDrawingPadding())
     )
 }
@@ -99,6 +114,7 @@ fun PersonalDictionaryScreen(
 @Composable
 private fun EditWordDialog(word: Word, locale: Locale?, onDismissRequest: () -> Unit) {
     val ctx = LocalContext.current
+    val colors = rememberSMBoardColors()
     val focusRequester = remember { FocusRequester() }
     var newWord by remember { mutableStateOf(word) }
     var newLocale by remember { mutableStateOf(locale) }
@@ -125,8 +141,10 @@ private fun EditWordDialog(word: Word, locale: Locale?, onDismissRequest: () -> 
                 Text(stringResource(R.string.user_dict_settings_edit_dialog_title))
                 Text(
                     locale.getLocaleDisplayNameForUserDictSettings(ctx),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = colors.subtitle,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    fontFamily = SMBoardInterFontFamily,
                 )
             }
         },
@@ -138,6 +156,8 @@ private fun EditWordDialog(word: Word, locale: Locale?, onDismissRequest: () -> 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextField(
                     value = newWord.word,
+                    shape = SMBoardFieldShape,
+                    colors = smBoardTextFieldColors(colors),
                     onValueChange = { newWord = newWord.copy(word = it) },
                     modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
                     singleLine = true,
@@ -150,9 +170,18 @@ private fun EditWordDialog(word: Word, locale: Locale?, onDismissRequest: () -> 
                     }
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.user_dict_settings_add_shortcut_option_name), Modifier.fillMaxWidth(0.3f))
+                    Text(
+                        stringResource(R.string.user_dict_settings_add_shortcut_option_name),
+                        color = colors.title,
+                        fontSize = 15.sp,
+                        lineHeight = 20.sp,
+                        fontFamily = SMBoardInterFontFamily,
+                        modifier = Modifier.fillMaxWidth(0.3f),
+                    )
                     TextField(
                         value = newWord.shortcut ?: "",
+                        shape = SMBoardFieldShape,
+                        colors = smBoardTextFieldColors(colors),
                         onValueChange = { newWord = newWord.copy(shortcut = it.ifBlank { null }) },
                         label = { Text(stringResource(R.string.user_dict_settings_add_shortcut_hint))},
                         modifier = Modifier.weight(1f),
@@ -160,10 +189,19 @@ private fun EditWordDialog(word: Word, locale: Locale?, onDismissRequest: () -> 
                     )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.user_dict_settings_add_weight_value), Modifier.fillMaxWidth(0.3f))
+                    Text(
+                        stringResource(R.string.user_dict_settings_add_weight_value),
+                        color = colors.title,
+                        fontSize = 15.sp,
+                        lineHeight = 20.sp,
+                        fontFamily = SMBoardInterFontFamily,
+                        modifier = Modifier.fillMaxWidth(0.3f),
+                    )
                     TextField(
-                        newWord.weight?.toString() ?: "",
-                        {
+                        value = newWord.weight?.toString() ?: "",
+                        shape = SMBoardFieldShape,
+                        colors = smBoardTextFieldColors(colors),
+                        onValueChange = {
                             if (it.isBlank())
                                 newWord = newWord.copy(weight = null)
                             else if ((it.toIntOrNull() ?: -1) in 0..255)
@@ -176,7 +214,14 @@ private fun EditWordDialog(word: Word, locale: Locale?, onDismissRequest: () -> 
                     )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.user_dict_settings_add_locale_option_name), Modifier.fillMaxWidth(0.3f))
+                    Text(
+                        stringResource(R.string.user_dict_settings_add_locale_option_name),
+                        color = colors.title,
+                        fontSize = 15.sp,
+                        lineHeight = 20.sp,
+                        fontFamily = SMBoardInterFontFamily,
+                        modifier = Modifier.fillMaxWidth(0.3f),
+                    )
                     DropDownField(
                         items = getSpecificallySortedLocales(locale),
                         selectedItem = newLocale,
@@ -188,7 +233,10 @@ private fun EditWordDialog(word: Word, locale: Locale?, onDismissRequest: () -> 
                 if (!wordValid)
                     Text(
                         stringResource(R.string.user_dict_word_already_present, newLocale.getLocaleDisplayNameForUserDictSettings(ctx)),
-                        color = MaterialTheme.colorScheme.error
+                        color = colors.destructive,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        fontFamily = SMBoardInterFontFamily,
                     )
             }
         }

@@ -5,13 +5,19 @@
  */
 package helium314.keyboard.settings.dialogs
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -24,6 +30,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -40,12 +48,33 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import helium314.keyboard.latin.utils.Theme
 import helium314.keyboard.latin.utils.previewDark
+import helium314.keyboard.settings.screens.SMBoardColors
+import helium314.keyboard.settings.screens.SMBoardDimens
+import helium314.keyboard.settings.screens.SMBoardInterFontFamily
+import helium314.keyboard.settings.screens.destructive
+import helium314.keyboard.settings.screens.rememberSMBoardColors
+
+/** Presentation of [ThreeButtonAlertDialog]. */
+enum class SMBoardDialogStyle {
+    /** Centered iOS alert; for confirmations and text input. */
+    Alert,
+
+    /**
+     * Bottom-anchored iOS action sheet: content card with the confirm/neutral
+     * actions as full-width rows and Cancel in its own card below. For
+     * pickers (list, slider, color, reorder) where the content is a control
+     * rather than a message.
+     */
+    ActionSheet,
+}
 
 /**
- * iOS-style alert: centered title/message, full-width button rows separated
- * by hairline dividers. Same API and callback semantics as before:
- * confirm runs [onConfirmed] then [onDismissRequest]; cancel dismisses;
- * neutral only runs [onNeutral].
+ * iOS-style alert / action sheet on the SM-Board design tokens (card radius,
+ * card background and border, separator, accent, Inter): centered
+ * title/message for alerts, left-aligned content for sheets, full-width
+ * button rows separated by hairline dividers. Same API and callback
+ * semantics as before: confirm runs [onConfirmed] then [onDismissRequest];
+ * cancel dismisses; neutral only runs [onNeutral].
  */
 @Composable
 fun ThreeButtonAlertDialog(
@@ -61,113 +90,211 @@ fun ThreeButtonAlertDialog(
     cancelButtonText: String = stringResource(android.R.string.cancel),
     neutralButtonText: String? = null,
     reducePadding: Boolean = false,
+    style: SMBoardDialogStyle = SMBoardDialogStyle.Alert,
     properties: DialogProperties = DialogProperties()
 ) {
-    val dark = isSystemInDarkTheme()
-    val bg = if (dark) Color(0xFF1C1C1E).copy(alpha = 0.92f) else Color.White.copy(alpha = 0.94f)
-    val titleColor = if (dark) Color.White else Color.Black
-    val messageColor = if (dark) Color(0xFFAEAEB2) else Color(0xFF6E6E73)
-    val accent = if (dark) Color(0xFF0A84FF) else Color(0xFF007AFF)
-    val divider = if (dark) Color(0xFF38383A) else Color(0xFFC6C6C8)
-    val destructive = confirmButtonText?.let {
+    val colors = rememberSMBoardColors()
+    val sheet = style == SMBoardDialogStyle.ActionSheet
+    fun isDestructive(text: String?): Boolean = text?.let {
         val t = it.lowercase()
         listOf("delete", "remove", "reset", "clear", "erase").any { word -> t.contains(word) }
     } == true
 
+    @Composable
+    fun headerAndContent() {
+        // Sheet content is full-bleed so picker rows/divider/press highlight
+        // span the card; sheet callers pad their own non-row content.
+        val horizontalPadding = if (reducePadding) 8.dp else SMBoardDimens.rowHorizontalPadding
+        Column(
+            modifier = Modifier.padding(
+                top = if (reducePadding) 10.dp else 18.dp,
+                bottom = if (reducePadding) 8.dp else 14.dp
+            ),
+            horizontalAlignment = if (sheet) Alignment.Start else Alignment.CenterHorizontally,
+        ) {
+            title?.let {
+                CompositionLocalProvider(
+                    LocalTextStyle provides TextStyle(
+                        color = colors.title,
+                        fontSize = 17.sp,
+                        lineHeight = 22.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = SMBoardInterFontFamily,
+                        textAlign = TextAlign.Center,
+                    ),
+                    LocalContentColor provides colors.title,
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                start = horizontalPadding,
+                                end = horizontalPadding,
+                                bottom = if (content != null) 4.dp else 0.dp,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) { title() }
+                }
+            }
+            content?.let {
+                CompositionLocalProvider(
+                    LocalTextStyle provides TextStyle(
+                        color = if (sheet) colors.title else colors.subtitle,
+                        fontSize = if (sheet) 15.sp else 13.sp,
+                        lineHeight = if (sheet) 20.sp else 18.sp,
+                        fontFamily = SMBoardInterFontFamily,
+                        textAlign = if (sheet) TextAlign.Start else TextAlign.Center,
+                    ),
+                    LocalContentColor provides if (sheet) colors.title else colors.subtitle,
+                ) {
+                    val maxHeight = if (sheet) 560.dp else 520.dp
+                    val contentModifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = maxHeight)
+                        .then(
+                            if (sheet) Modifier
+                            else Modifier.padding(horizontal = horizontalPadding)
+                        )
+                    if (scrollContent) {
+                        val scrollState = rememberScrollState()
+                        Box(contentModifier.verticalScroll(scrollState)) { content() }
+                    } else {
+                        Box(contentModifier) { content() }
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    fun actionButtons(includeCancel: Boolean) {
+        if (confirmButtonText != null) {
+            HorizontalDivider(
+                thickness = SMBoardDimens.separatorThickness,
+                color = colors.separator,
+            )
+            IosAlertButton(
+                text = confirmButtonText,
+                color = if (isDestructive(confirmButtonText)) colors.destructive else colors.accentBlue,
+                fontWeight = FontWeight.SemiBold,
+                enabled = checkOk(),
+                colors = colors,
+                sheet = sheet,
+                onClick = { onConfirmed(); onDismissRequest() },
+            )
+        }
+        if (neutralButtonText != null) {
+            HorizontalDivider(
+                thickness = SMBoardDimens.separatorThickness,
+                color = colors.separator,
+            )
+            IosAlertButton(
+                text = neutralButtonText,
+                color = if (isDestructive(neutralButtonText)) colors.destructive else colors.accentBlue,
+                fontWeight = FontWeight.Normal,
+                enabled = true,
+                colors = colors,
+                sheet = sheet,
+                onClick = onNeutral,
+            )
+        }
+        if (includeCancel) {
+            HorizontalDivider(
+                thickness = SMBoardDimens.separatorThickness,
+                color = colors.separator,
+            )
+            IosAlertButton(
+                text = cancelButtonText,
+                color = colors.accentBlue,
+                fontWeight = FontWeight.Normal,
+                enabled = true,
+                colors = colors,
+                sheet = sheet,
+                onClick = onDismissRequest,
+            )
+        }
+    }
+
     Dialog(
         onDismissRequest = onDismissRequest,
-        properties = properties
+        properties = if (sheet) DialogProperties(
+            dismissOnBackPress = properties.dismissOnBackPress,
+            dismissOnClickOutside = properties.dismissOnClickOutside,
+            securePolicy = properties.securePolicy,
+            usePlatformDefaultWidth = false,
+        ) else properties
     ) {
-        Box(
-            modifier = modifier.widthIn(min = 280.dp, max = 560.dp),
-            propagateMinConstraints = true
-        ) {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = bg,
-                contentColor = titleColor,
-            ) {
-                Column {
-                    Column(
-                        modifier = Modifier.padding(
-                            start = if (reducePadding) 8.dp else 16.dp,
-                            end = if (reducePadding) 8.dp else 16.dp,
-                            top = if (reducePadding) 10.dp else 18.dp,
-                            bottom = if (reducePadding) 8.dp else 14.dp
-                        ),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        title?.let {
-                            CompositionLocalProvider(
-                                LocalTextStyle provides TextStyle(
-                                    color = titleColor,
-                                    fontSize = 17.sp,
-                                    lineHeight = 22.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    textAlign = TextAlign.Center,
-                                ),
-                                LocalContentColor provides titleColor,
-                            ) {
-                                Box(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(bottom = if (content != null) 4.dp else 0.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) { title() }
-                            }
-                        }
-                        content?.let {
-                            CompositionLocalProvider(
-                                LocalTextStyle provides TextStyle(
-                                    color = messageColor,
-                                    fontSize = 13.sp,
-                                    lineHeight = 18.sp,
-                                    textAlign = TextAlign.Center,
-                                ),
-                                LocalContentColor provides messageColor,
-                            ) {
-                                if (scrollContent) {
-                                    val scrollState = rememberScrollState()
-                                    Box(
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .heightIn(max = 420.dp)
-                                            .verticalScroll(scrollState)
-                                    ) { content() }
-                                } else {
-                                    Box(Modifier.fillMaxWidth().heightIn(max = 520.dp)) { content() }
-                                }
-                            }
-                        }
-                    }
-                    if (confirmButtonText != null) {
-                        HorizontalDivider(thickness = 0.5.dp, color = divider)
-                        IosAlertButton(
-                            text = confirmButtonText,
-                            color = if (destructive) Color(0xFFFF453A) else accent,
-                            fontWeight = FontWeight.SemiBold,
-                            enabled = checkOk(),
-                            onClick = { onConfirmed(); onDismissRequest() },
-                        )
-                    }
-                    if (neutralButtonText != null) {
-                        HorizontalDivider(thickness = 0.5.dp, color = divider)
-                        IosAlertButton(
-                            text = neutralButtonText,
-                            color = accent,
-                            fontWeight = FontWeight.Normal,
-                            enabled = true,
-                            onClick = onNeutral,
-                        )
-                    }
-                    HorizontalDivider(thickness = 0.5.dp, color = divider)
-                    IosAlertButton(
-                        text = cancelButtonText,
-                        color = accent,
-                        fontWeight = FontWeight.Normal,
-                        enabled = true,
+        if (sheet) {
+            // The sheet window fills the screen for bottom anchoring, so
+            // tap-outside-to-dismiss is handled by the scrim box itself;
+            // the sheet column consumes clicks so taps on the card don't dismiss.
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
                         onClick = onDismissRequest,
-                    )
+                    ),
+                contentAlignment = Alignment.BottomCenter,
+            ) {
+                Column(
+                    modifier = modifier
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {},
+                        )
+                        .fillMaxWidth()
+                        .widthIn(max = 560.dp)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(SMBoardDimens.stepCardRadius),
+                        color = colors.card,
+                        contentColor = colors.title,
+                        border = BorderStroke(0.5.dp, colors.cardBorder),
+                    ) {
+                        Column {
+                            headerAndContent()
+                            actionButtons(includeCancel = false)
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Surface(
+                        shape = RoundedCornerShape(SMBoardDimens.stepCardRadius),
+                        color = colors.card,
+                        contentColor = colors.title,
+                        border = BorderStroke(0.5.dp, colors.cardBorder),
+                    ) {
+                        IosAlertButton(
+                            text = cancelButtonText,
+                            color = colors.accentBlue,
+                            fontWeight = FontWeight.SemiBold,
+                            enabled = true,
+                            colors = colors,
+                            sheet = true,
+                            onClick = onDismissRequest,
+                        )
+                    }
+                }
+            }
+        } else {
+            Box(
+                modifier = modifier.widthIn(min = 280.dp, max = 560.dp),
+                propagateMinConstraints = true
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(SMBoardDimens.cardRadius),
+                    color = colors.card,
+                    contentColor = colors.title,
+                    border = BorderStroke(0.5.dp, colors.cardBorder),
+                ) {
+                    Column {
+                        headerAndContent()
+                        actionButtons(includeCancel = true)
+                    }
                 }
             }
         }
@@ -180,14 +307,25 @@ private fun IosAlertButton(
     color: Color,
     fontWeight: FontWeight,
     enabled: Boolean,
+    colors: SMBoardColors,
+    sheet: Boolean,
     onClick: () -> Unit,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(44.dp)
+            .height(if (sheet) 54.dp else 44.dp)
+            .background(if (pressed && enabled) colors.pressHighlight else Color.Transparent)
             .alpha(if (enabled) 1f else 0.4f)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -196,6 +334,7 @@ private fun IosAlertButton(
             fontSize = 17.sp,
             lineHeight = 22.sp,
             fontWeight = fontWeight,
+            fontFamily = SMBoardInterFontFamily,
             textAlign = TextAlign.Center,
         )
     }
@@ -211,6 +350,21 @@ private fun Preview() {
             content = { Text("hello") },
             title = { Text("title") },
             neutralButtonText = "Default"
+        )
+    }
+}
+
+@Preview
+@Composable
+private fun PreviewActionSheet() {
+    Theme(previewDark) {
+        ThreeButtonAlertDialog(
+            onDismissRequest = {},
+            onConfirmed = { },
+            content = { Text("picker content") },
+            title = { Text("title") },
+            neutralButtonText = "Default",
+            style = SMBoardDialogStyle.ActionSheet,
         )
     }
 }

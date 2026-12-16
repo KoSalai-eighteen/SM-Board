@@ -31,20 +31,21 @@ object SMBoardSnowHelper {
     @Volatile private var lastSyncMs: Long = 0L
     private var lastFrameMs: Long = 0L
 
-    private val flakes: Array<Flake> = Array(26) { i ->
+    // Subtle snowfall: fewer, smaller, slower, fainter flakes so keys stay readable.
+    private val flakes: Array<Flake> = Array(20) { i ->
         val f = (i + 1).toFloat()
         val x0 = ((i * 37 + 13) % 100) / 100f
         val y0 = ((i * 53 + 7) % 100) / 100f
-        val fg = i >= 20
+        val fg = i >= 16
         Flake(
             x = x0,
             y = y0,
-            radiusDp = if (fg) (1.2f + (i % 3) * 0.45f) else (1.4f + (i % 4) * 0.55f),
-            speed = if (fg) (0.065f + (i % 3) * 0.018f) else (0.042f + (i % 5) * 0.014f),
+            radiusDp = if (fg) (1.0f + (i % 3) * 0.35f) else (1.15f + (i % 4) * 0.4f),
+            speed = if (fg) (0.05f + (i % 3) * 0.014f) else (0.032f + (i % 5) * 0.011f),
             driftAmp = 0.008f + (i % 4) * 0.004f,
             driftFreq = 0.8f + (i % 3) * 0.35f,
             phase = (f * 1.17f) % (2f * PI.toFloat()),
-            alpha = if (fg) (55 + (i % 3) * 18) else (95 + (i % 4) * 24),
+            alpha = if (fg) (38 + (i % 3) * 13) else (66 + (i % 4) * 17),
             foreground = fg,
         )
     }
@@ -86,7 +87,9 @@ object SMBoardSnowHelper {
         lastFrameMs = now
 
         val d = view.resources.displayMetrics.density
-        val isLightSnow = SMBoardGlassHelper.getCachedTheme() == KeyboardTheme.THEME_XMAS_SNOW_LIGHT
+        val cached = SMBoardGlassHelper.getCachedTheme()
+        val isLightSnow = cached == KeyboardTheme.THEME_XMAS_SNOW_LIGHT
+            || cached == KeyboardTheme.THEME_XMAS_GLASS_LIGHT
         val tSec = (now % 100000L) / 1000f
 
         for (fl in flakes) {
@@ -100,9 +103,9 @@ object SMBoardSnowHelper {
             val py = fl.y * h
             val r = fl.radiusDp * d
             if (isLightSnow) {
-                haloPaint.color = Color.argb((fl.alpha * 0.42f).roundToInt(), 110, 165, 224)
+                haloPaint.color = Color.argb((fl.alpha * 0.38f).roundToInt(), 120, 175, 150)
                 canvas.drawCircle(px, py, r * 1.45f, haloPaint)
-                paint.color = Color.argb((fl.alpha + 40).coerceAtMost(230), 255, 255, 255)
+                paint.color = Color.argb((fl.alpha + 55).coerceAtMost(210), 255, 255, 255)
                 canvas.drawCircle(px, py, r, paint)
             } else {
                 haloPaint.color = Color.argb((fl.alpha * 0.30f).roundToInt(), 255, 232, 236)
@@ -121,7 +124,9 @@ object SMBoardSnowHelper {
         val h = view.height.toFloat()
         if (w <= 10f || h <= 10f) return
         val d = view.resources.displayMetrics.density
-        val isLightSnow = SMBoardGlassHelper.getCachedTheme() == KeyboardTheme.THEME_XMAS_SNOW_LIGHT
+        val cached = SMBoardGlassHelper.getCachedTheme()
+        val isLightSnow = cached == KeyboardTheme.THEME_XMAS_SNOW_LIGHT
+            || cached == KeyboardTheme.THEME_XMAS_GLASS_LIGHT
         val tSec = (SystemClock.uptimeMillis() % 100000L) / 1000f
 
         for (fl in flakes) {
@@ -130,7 +135,7 @@ object SMBoardSnowHelper {
             val py = fl.y * h
             val r = fl.radiusDp * d
             if (isLightSnow) {
-                paint.color = Color.argb((fl.alpha * 0.85f).roundToInt(), 155, 200, 242)
+                paint.color = Color.argb((fl.alpha * 0.85f).roundToInt(), 150, 195, 170)
             } else {
                 paint.color = Color.argb(fl.alpha, 255, 255, 255)
             }

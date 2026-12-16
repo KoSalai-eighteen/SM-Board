@@ -125,35 +125,69 @@ private val VISUAL_THEME_CARDS = listOf(
         id = "xmas_auto",
         title = "Xmas Auto",
         isSplitAuto = true,
-        leftBg = Color(0xFFDCEAF8),
-        leftKey = Color(0xFFFFFFFF),
-        leftFn = Color(0xFFCBE0F5),
-        leftText = Color(0xFF101926),
-        rightBg = Color(0xFF520812),
-        rightKey = Color(0xFF8C2332),
-        rightFn = Color(0xFF6D1522),
+        leftBg = Color(0xFFE4EFE7),
+        leftKey = Color(0xFFFFFEF9),
+        leftFn = Color(0xFFCFE0D4),
+        leftText = Color(0xFF14231C),
+        rightBg = Color(0xFF4A0E1A),
+        rightKey = Color(0xFF9A2A3C),
+        rightFn = Color(0xFF701B29),
         rightText = Color(0xFFFFFFFF),
-        accent = Color(0xFFE02424),
+        accent = Color(0xFFC1272D),
     ),
     VisualThemeCardData(
         id = KeyboardTheme.THEME_XMAS_SNOW_LIGHT,
         title = "Frosted Snow",
         isSplitAuto = false,
-        leftBg = Color(0xFFDCEAF8),
-        leftKey = Color(0xFFFFFFFF),
-        leftFn = Color(0xFFCBE0F5),
-        leftText = Color(0xFF101926),
-        accent = Color(0xFFE02424),
+        leftBg = Color(0xFFE4EFE7),
+        leftKey = Color(0xFFFFFEF9),
+        leftFn = Color(0xFFCFE0D4),
+        leftText = Color(0xFF14231C),
+        accent = Color(0xFFC1272D),
     ),
     VisualThemeCardData(
         id = KeyboardTheme.THEME_XMAS_CRIMSON_DARK,
         title = "Festive Crimson",
         isSplitAuto = false,
-        leftBg = Color(0xFF520812),
-        leftKey = Color(0xFF8C2332),
-        leftFn = Color(0xFF6D1522),
+        leftBg = Color(0xFF4A0E1A),
+        leftKey = Color(0xFF9A2A3C),
+        leftFn = Color(0xFF701B29),
         leftText = Color(0xFFFFFFFF),
-        accent = Color(0xFF1D8F4E),
+        accent = Color(0xFF1E9E57),
+    ),
+    VisualThemeCardData(
+        id = "xmas_glass_auto",
+        title = "Christmas Glass",
+        isSplitAuto = true,
+        leftBg = Color(0xFFDCEEE2),
+        leftKey = Color(0xFFFFFDF5),
+        leftFn = Color(0xFFC4DCCB),
+        leftText = Color(0xFF10231A),
+        rightBg = Color(0xFF0B2E22),
+        rightKey = Color(0xFF1B5440),
+        rightFn = Color(0xFF113C2D),
+        rightText = Color(0xFFF7F3E8),
+        accent = Color(0xFFD9A441),
+    ),
+    VisualThemeCardData(
+        id = KeyboardTheme.THEME_XMAS_GLASS_LIGHT,
+        title = "Christmas Glass Light",
+        isSplitAuto = false,
+        leftBg = Color(0xFFDCEEE2),
+        leftKey = Color(0xFFFFFDF5),
+        leftFn = Color(0xFFC4DCCB),
+        leftText = Color(0xFF10231A),
+        accent = Color(0xFFB91C2E),
+    ),
+    VisualThemeCardData(
+        id = KeyboardTheme.THEME_XMAS_GLASS_DARK,
+        title = "Christmas Glass Dark",
+        isSplitAuto = false,
+        leftBg = Color(0xFF0B2E22),
+        leftKey = Color(0xFF1B5440),
+        leftFn = Color(0xFF113C2D),
+        leftText = Color(0xFFF7F3E8),
+        accent = Color(0xFFD9A441),
     ),
     VisualThemeCardData(
         id = "ios27_auto",
@@ -359,6 +393,7 @@ fun AppearanceScreen(
         dayNightMode && dayTheme == KeyboardTheme.THEME_LIQUID_GLASS_LIGHT && nightTheme == KeyboardTheme.THEME_LIQUID_GLASS_DARK -> "liquid_glass_auto"
         dayNightMode && dayTheme == KeyboardTheme.THEME_LIQUID_CLEAR_LIGHT && nightTheme == KeyboardTheme.THEME_LIQUID_CLEAR_DARK -> "ultra_auto"
         dayNightMode && dayTheme == KeyboardTheme.THEME_XMAS_SNOW_LIGHT && nightTheme == KeyboardTheme.THEME_XMAS_CRIMSON_DARK -> "xmas_auto"
+        dayNightMode && dayTheme == KeyboardTheme.THEME_XMAS_GLASS_LIGHT && nightTheme == KeyboardTheme.THEME_XMAS_GLASS_DARK -> "xmas_glass_auto"
         !dayNightMode -> dayTheme
         else -> ""
     }
@@ -393,6 +428,11 @@ fun AppearanceScreen(
                     putBoolean(Settings.PREF_THEME_DAY_NIGHT, true)
                     putString(Settings.PREF_THEME_COLORS, KeyboardTheme.THEME_XMAS_SNOW_LIGHT)
                     putString(Settings.PREF_THEME_COLORS_NIGHT, KeyboardTheme.THEME_XMAS_CRIMSON_DARK)
+                }
+                "xmas_glass_auto" -> {
+                    putBoolean(Settings.PREF_THEME_DAY_NIGHT, true)
+                    putString(Settings.PREF_THEME_COLORS, KeyboardTheme.THEME_XMAS_GLASS_LIGHT)
+                    putString(Settings.PREF_THEME_COLORS_NIGHT, KeyboardTheme.THEME_XMAS_GLASS_DARK)
                 }
                 else -> {
                     putBoolean(Settings.PREF_THEME_DAY_NIGHT, false)

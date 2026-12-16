@@ -106,6 +106,7 @@ private fun formatThemeName(themeId: String): String {
     // Match the Appearance picker names; check specific ids before generic
     // substrings ("liquid_glass" must not fall into the "liquid" bucket).
     return when (themeId.lowercase()) {
+        "xmas_glass_light", "xmas_glass_dark" -> "Christmas Glass"
         "liquid_glass_light", "liquid_glass_dark" -> "Liquid Glass"
         "liquid_clear_light" -> "Ultra-Clear"
         "liquid_clear_dark" -> "Obsidian"

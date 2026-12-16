@@ -71,6 +71,7 @@ object SMBoardGlassHelper {
     @JvmStatic
     fun isChristmasTheme(name: String): Boolean =
         name == KeyboardTheme.THEME_XMAS_SNOW_LIGHT || name == KeyboardTheme.THEME_XMAS_CRIMSON_DARK
+            || name == KeyboardTheme.THEME_XMAS_GLASS_LIGHT || name == KeyboardTheme.THEME_XMAS_GLASS_DARK
 
     @JvmStatic
     fun getCachedTheme(): String = cachedTheme
@@ -88,12 +89,14 @@ object SMBoardGlassHelper {
         KeyboardTheme.THEME_LIQUID_TINT_LIGHT, KeyboardTheme.THEME_LIQUID_TINT_DARK,
         KeyboardTheme.THEME_LIQUID_GLASS_LIGHT, KeyboardTheme.THEME_LIQUID_GLASS_DARK,
         KeyboardTheme.THEME_IOS_CERAMIC_LIGHT, KeyboardTheme.THEME_IOS_TITANIUM_DARK,
-        KeyboardTheme.THEME_XMAS_SNOW_LIGHT, KeyboardTheme.THEME_XMAS_CRIMSON_DARK -> true
+        KeyboardTheme.THEME_XMAS_SNOW_LIGHT, KeyboardTheme.THEME_XMAS_CRIMSON_DARK,
+        KeyboardTheme.THEME_XMAS_GLASS_LIGHT, KeyboardTheme.THEME_XMAS_GLASS_DARK -> true
         else -> false
     }
 
     fun isDarkThemeName(name: String): Boolean = when (name) {
         KeyboardTheme.THEME_XMAS_CRIMSON_DARK,
+        KeyboardTheme.THEME_XMAS_GLASS_DARK,
         KeyboardTheme.THEME_LIQUID_CLEAR_DARK,
         KeyboardTheme.THEME_LIQUID_TINT_DARK,
         KeyboardTheme.THEME_IOS_TITANIUM_DARK,
@@ -107,6 +110,8 @@ object SMBoardGlassHelper {
     fun isIos27RadiusTheme(name: String): Boolean = when (name) {
         KeyboardTheme.THEME_XMAS_SNOW_LIGHT,
         KeyboardTheme.THEME_XMAS_CRIMSON_DARK,
+        KeyboardTheme.THEME_XMAS_GLASS_LIGHT,
+        KeyboardTheme.THEME_XMAS_GLASS_DARK,
         KeyboardTheme.THEME_LIQUID_CLEAR_LIGHT,
         KeyboardTheme.THEME_LIQUID_CLEAR_DARK,
         KeyboardTheme.THEME_LIQUID_TINT_LIGHT,
@@ -197,26 +202,68 @@ object SMBoardGlassHelper {
         val fnFrac = (0.44f + op * 0.38f).coerceAtMost(0.90f)
 
         return when (themeName) {
+            // Frosted Snow: warm pine-tinted snow (was cold blue), sage functional
+            // keys with clearer separation, deep holly-red return key.
             KeyboardTheme.THEME_XMAS_SNOW_LIGHT -> DefaultColors(
                 themeStyle, hasBorders,
-                0xFFE02424.toInt(),
-                withAlpha(0xDCEAF8, (bgFracClear + 0.06f).coerceAtMost(0.92f)),
-                withAlpha(0xFFFFFF, (keyFrac + 0.06f).coerceAtMost(0.96f)),
-                withAlpha(0xCBE0F5, (fnFrac + 0.06f).coerceAtMost(0.92f)),
-                withAlpha(0xFFFFFF, (keyFrac + 0.06f).coerceAtMost(0.96f)),
-                0xFF101926.toInt(),
-                0x99536982.toInt(),
+                0xFFC1272D.toInt(),
+                withAlpha(0xE4EFE7, (bgFracClear + 0.08f).coerceAtMost(0.93f)),
+                withAlpha(0xFFFEF9, (keyFrac + 0.08f).coerceAtMost(0.97f)),
+                withAlpha(0xCFE0D4, (fnFrac + 0.08f).coerceAtMost(0.93f)),
+                withAlpha(0xFFFEF9, (keyFrac + 0.08f).coerceAtMost(0.97f)),
+                0xFF14231C.toInt(),
+                0x995A6E62.toInt(),
+                suggestionText = 0xFF14231C.toInt(),
+                spaceBarText = 0x995A6E62.toInt(),
+                gesture = 0xFFC1272D.toInt(),
                 keyboardBackground = backgroundImage, grayActionKey = false, keyRadiusDp = 9f, stripPill = true,
             )
+            // Festive Crimson: keys lifted and functional keys separated from the
+            // background, brighter pine-green return, warm cream strip text.
             KeyboardTheme.THEME_XMAS_CRIMSON_DARK -> DefaultColors(
                 themeStyle, hasBorders,
-                0xFF1D8F4E.toInt(),
-                withAlpha(0x520812, (bgFracClear + 0.22f).coerceAtMost(0.96f)),
-                withAlpha(0x8C2332, (keyFrac + 0.08f).coerceAtMost(0.94f)),
-                withAlpha(0x6D1522, (fnFrac + 0.08f).coerceAtMost(0.92f)),
-                withAlpha(0x8C2332, (keyFrac + 0.08f).coerceAtMost(0.94f)),
+                0xFF1E9E57.toInt(),
+                withAlpha(0x4A0E1A, (bgFracClear + 0.24f).coerceAtMost(0.96f)),
+                withAlpha(0x9A2A3C, (keyFrac + 0.10f).coerceAtMost(0.95f)),
+                withAlpha(0x701B29, (fnFrac + 0.10f).coerceAtMost(0.93f)),
+                withAlpha(0x9A2A3C, (keyFrac + 0.10f).coerceAtMost(0.95f)),
                 0xFFFFF7F8.toInt(),
-                0x99E5BAC0.toInt(),
+                0x99F0C4CC.toInt(),
+                suggestionText = 0xFFFFF3E4.toInt(),
+                spaceBarText = 0x99F0C4CC.toInt(),
+                gesture = 0xFFD9A441.toInt(),
+                keyboardBackground = backgroundImage, grayActionKey = false, keyRadiusDp = 9f, stripPill = true,
+            )
+            // Christmas Glass Light: mint-snow glass, warm-white keys, sage
+            // functional keys, holly-red return, gold gesture trail.
+            KeyboardTheme.THEME_XMAS_GLASS_LIGHT -> DefaultColors(
+                themeStyle, hasBorders,
+                0xFFB91C2E.toInt(),
+                withAlpha(0xDCEEE2, (bgFracClear + 0.04f).coerceAtMost(0.92f)),
+                withAlpha(0xFFFDF5, (keyFrac + 0.05f).coerceAtMost(0.96f)),
+                withAlpha(0xC4DCCB, (fnFrac + 0.05f).coerceAtMost(0.92f)),
+                withAlpha(0xFFFDF5, (keyFrac + 0.05f).coerceAtMost(0.96f)),
+                0xFF10231A.toInt(),
+                0x9955705F.toInt(),
+                suggestionText = 0xFF10231A.toInt(),
+                spaceBarText = 0x9955705F.toInt(),
+                gesture = 0xFFC9972B.toInt(),
+                keyboardBackground = backgroundImage, grayActionKey = false, keyRadiusDp = 9f, stripPill = true,
+            )
+            // Christmas Glass Dark: deep pine glass, green keys, darker functional
+            // keys, holly-red return, cream text, gold gesture trail.
+            KeyboardTheme.THEME_XMAS_GLASS_DARK -> DefaultColors(
+                themeStyle, hasBorders,
+                0xFFC1272D.toInt(),
+                withAlpha(0x0B2E22, (bgFracClear + 0.24f).coerceAtMost(0.96f)),
+                withAlpha(0x1B5440, (keyFrac + 0.08f).coerceAtMost(0.95f)),
+                withAlpha(0x113C2D, (fnFrac + 0.08f).coerceAtMost(0.93f)),
+                withAlpha(0x1B5440, (keyFrac + 0.08f).coerceAtMost(0.95f)),
+                0xFFF7F3E8.toInt(),
+                0x99BFD8C6.toInt(),
+                suggestionText = 0xFFFFF6E0.toInt(),
+                spaceBarText = 0x99BFD8C6.toInt(),
+                gesture = 0xFFD9A441.toInt(),
                 keyboardBackground = backgroundImage, grayActionKey = false, keyRadiusDp = 9f, stripPill = true,
             )
             KeyboardTheme.THEME_LIQUID_CLEAR_LIGHT -> DefaultColors(
@@ -489,8 +536,10 @@ object SMBoardGlassHelper {
         val theme = cachedTheme
         val dark = isDarkThemeName(theme)
         val fillColor = when (theme) {
-            KeyboardTheme.THEME_XMAS_CRIMSON_DARK -> 0xF28E2130.toInt()
-            KeyboardTheme.THEME_XMAS_SNOW_LIGHT -> 0xF2F0F7FF.toInt()
+            KeyboardTheme.THEME_XMAS_CRIMSON_DARK -> 0xF2952A3C.toInt()
+            KeyboardTheme.THEME_XMAS_SNOW_LIGHT -> 0xF2F7FBF6.toInt()
+            KeyboardTheme.THEME_XMAS_GLASS_DARK -> 0xF21B5440.toInt()
+            KeyboardTheme.THEME_XMAS_GLASS_LIGHT -> 0xF2F4FBF2.toInt()
             KeyboardTheme.THEME_LIQUID_CLEAR_DARK -> 0xF0252832.toInt()
             else -> if (dark) 0xF23B3E47.toInt() else 0xF2FFFFFF.toInt()
         }
@@ -541,8 +590,10 @@ object SMBoardGlassHelper {
     }
 
     private fun popupPillFillColor(): Int = when (cachedTheme) {
-        KeyboardTheme.THEME_XMAS_CRIMSON_DARK -> 0xF28E2130.toInt()
-        KeyboardTheme.THEME_XMAS_SNOW_LIGHT -> 0xF2F0F7FF.toInt()
+        KeyboardTheme.THEME_XMAS_CRIMSON_DARK -> 0xF2952A3C.toInt()
+        KeyboardTheme.THEME_XMAS_SNOW_LIGHT -> 0xF2F7FBF6.toInt()
+        KeyboardTheme.THEME_XMAS_GLASS_DARK -> 0xF21B5440.toInt()
+        KeyboardTheme.THEME_XMAS_GLASS_LIGHT -> 0xF2F4FBF2.toInt()
         KeyboardTheme.THEME_LIQUID_CLEAR_DARK -> 0xF0252832.toInt()
         else -> if (isDarkThemeName(cachedTheme)) 0xF23B3E47.toInt() else 0xF2FFFFFF.toInt()
     }
@@ -577,6 +628,9 @@ object SMBoardGlassHelper {
         val r = rect.height() / 2f
         fillPaint.color = when {
             cachedTheme == KeyboardTheme.THEME_XMAS_CRIMSON_DARK -> 0xFFB03A4B.toInt()
+            cachedTheme == KeyboardTheme.THEME_XMAS_GLASS_DARK -> 0xFF2E7D5B.toInt()
+            cachedTheme == KeyboardTheme.THEME_XMAS_GLASS_LIGHT -> 0xFFCFE6D6.toInt()
+            cachedTheme == KeyboardTheme.THEME_XMAS_SNOW_LIGHT -> 0xFFDCEADF.toInt()
             dark -> 0xFF55585F.toInt()
             else -> 0xFFD9E4F5.toInt()
         }
