@@ -105,16 +105,24 @@ object SMBoardUiHelper {
         val colors = Settings.getValues().mColors
         val bg = colors.get(ColorType.MAIN_BACKGROUND)
         val isDark = ColorUtils.calculateLuminance(bg or -0x1000000) < 0.45
+        // Christmas themes: denser pill fill so suggestion text stays readable
+        // over the festive background and falling snow.
+        val themeName = KeyboardTheme.resolveActiveThemeName(ctx)
+        val pillAlpha = if (SMBoardGlassHelper.isChristmasTheme(themeName)) 184 else 153
         val fill = if (isDark)
-            ColorUtils.setAlphaComponent(colors.get(ColorType.KEY_BACKGROUND) or -0x1000000, 153)
+            ColorUtils.setAlphaComponent(colors.get(ColorType.KEY_BACKGROUND) or -0x1000000, pillAlpha)
         else
-            ColorUtils.setAlphaComponent(Color.WHITE, 153)
+            ColorUtils.setAlphaComponent(Color.WHITE, pillAlpha)
+        val stroke = if (themeName == KeyboardTheme.THEME_XMAS_GLASS_DARK)
+            ColorUtils.setAlphaComponent(0xFFD9A441.toInt(), 89)
+        else
+            ColorUtils.setAlphaComponent(Color.WHITE, 46)
         val radius = 22f * d
         stripContainer.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = radius
             setColor(fill)
-            setStroke((0.5f * d).toInt().coerceAtLeast(1), ColorUtils.setAlphaComponent(Color.WHITE, 46))
+            setStroke((0.5f * d).toInt().coerceAtLeast(1), stroke)
         }
         stripContainer.outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(v: View, outline: Outline) {

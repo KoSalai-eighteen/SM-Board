@@ -357,8 +357,10 @@ object SMBoardToolbarHelper {
     private data class Swatch(val id: String, val outer: Int, val inner: Int, val label: String)
 
     private val SWATCHES = listOf(
-        Swatch(KeyboardTheme.THEME_XMAS_SNOW_LIGHT, 0xFFDCEAF8.toInt(), 0xFFE02424.toInt(), "Frosted Snow"),
-        Swatch(KeyboardTheme.THEME_XMAS_CRIMSON_DARK, 0xFF520812.toInt(), 0xFF1D8F4E.toInt(), "Festive Crimson"),
+        Swatch(KeyboardTheme.THEME_XMAS_SNOW_LIGHT, 0xFFE4EFE7.toInt(), 0xFFC1272D.toInt(), "Frosted Snow"),
+        Swatch(KeyboardTheme.THEME_XMAS_CRIMSON_DARK, 0xFF4A0E1A.toInt(), 0xFF1E9E57.toInt(), "Festive Crimson"),
+        Swatch(KeyboardTheme.THEME_XMAS_GLASS_LIGHT, 0xFFDCEEE2.toInt(), 0xFFB91C2E.toInt(), "Christmas Glass Light"),
+        Swatch(KeyboardTheme.THEME_XMAS_GLASS_DARK, 0xFF0B2E22.toInt(), 0xFFD9A441.toInt(), "Christmas Glass Dark"),
         Swatch(KeyboardTheme.THEME_LIQUID_CLEAR_LIGHT, 0xFFDCEBFF.toInt(), 0xFFFFFFFF.toInt(), "Ultra-Clear Glass"),
         Swatch(KeyboardTheme.THEME_LIQUID_CLEAR_DARK, 0xFF090A0D.toInt(), 0xFF2D3038.toInt(), "Ultra Obsidian"),
         Swatch(KeyboardTheme.THEME_LIQUID_TINT_LIGHT, 0xFFC5DCFF.toInt(), 0xFF007AFF.toInt(), "Liquid Tinted Light"),

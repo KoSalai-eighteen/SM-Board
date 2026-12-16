@@ -25,24 +25,27 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import helium314.keyboard.keyboard.KeyboardSwitcher
 import helium314.keyboard.latin.R
+import helium314.keyboard.latin.utils.CloseIcon
 import helium314.keyboard.latin.utils.LayoutType
 import helium314.keyboard.latin.utils.LayoutUtilsCustom
 import helium314.keyboard.latin.utils.Log
 import helium314.keyboard.latin.utils.SubtypeSettings
+import helium314.keyboard.latin.utils.Theme
 import helium314.keyboard.latin.utils.getActivity
 import helium314.keyboard.latin.utils.getStringResourceOrName
-import helium314.keyboard.latin.utils.CloseIcon
+import helium314.keyboard.latin.utils.previewDark
 import helium314.keyboard.settings.SettingsActivity
-import helium314.keyboard.latin.utils.Theme
 import helium314.keyboard.settings.contentTextDirectionStyle
 import helium314.keyboard.settings.initPreview
-import helium314.keyboard.latin.utils.previewDark
+import helium314.keyboard.settings.screens.SMBoardFieldShape
+import helium314.keyboard.settings.screens.rememberSMBoardColors
+import helium314.keyboard.settings.screens.smBoardTextFieldColors
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.Locale
 
 @Composable
 fun LayoutEditDialog(
@@ -55,6 +58,7 @@ fun LayoutEditDialog(
     isNameValid: ((String) -> Boolean)?
 ) {
     val ctx = LocalContext.current
+    val colors = rememberSMBoardColors()
     val scope = rememberCoroutineScope { Dispatchers.IO }
     val startIsCustom = LayoutUtilsCustom.isCustomLayout(initialLayoutName)
     var displayNameValue by rememberSaveable(stateSaver = TextFieldValue.Saver) {
@@ -96,6 +100,9 @@ fun LayoutEditDialog(
                 TextField(
                     value = displayNameValue,
                     onValueChange = { displayNameValue = it },
+                    shape = SMBoardFieldShape,
+                    colors = smBoardTextFieldColors(colors),
+                    singleLine = true,
                     isError = !nameValid,
                     supportingText = { if (!nameValid) Text(stringResource(R.string.name_invalid)) },
                     trailingIcon = { if (!nameValid) CloseIcon(R.string.name_invalid) },

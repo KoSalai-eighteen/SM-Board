@@ -6,7 +6,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,7 +23,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -67,11 +66,15 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import helium314.keyboard.latin.R
 import helium314.keyboard.latin.utils.CloseIcon
 import helium314.keyboard.latin.utils.SearchIcon
+import helium314.keyboard.settings.screens.SMBoardDimens
+import helium314.keyboard.settings.screens.SMBoardInterFontFamily
+import helium314.keyboard.settings.screens.rememberSMBoardColors
 
 @Composable
 fun SearchSettingsScreen(
@@ -80,11 +83,7 @@ fun SearchSettingsScreen(
     settings: List<Any?>,
     content: @Composable (ColumnScope.() -> Unit)? = null
 ) {
-    val dark = isSystemInDarkTheme()
-    val cardColor = if (dark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
-    val cardBorder = if (dark) Color.White.copy(alpha = 0.10f) else Color.Transparent
-    val subColor = if (dark) Color(0xFF98989D) else Color(0xFF6E6E73)
-    val divColor = if (dark) Color(0xFF38383A) else Color(0xFFC6C6C8)
+    val colors = rememberSMBoardColors()
 
     SearchScreen(
         onClickBack = onClickBack,
@@ -118,18 +117,20 @@ fun SearchSettingsScreen(
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
-                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                        .padding(horizontal = SMBoardDimens.screenHorizontal, vertical = 6.dp)
                 ) {
                     sections.forEachIndexed { sIdx, (headerRes, keys) ->
                         if (headerRes != null) {
                             Text(
                                 text = stringResource(headerRes).uppercase(),
-                                color = subColor,
+                                color = colors.sectionHeader,
                                 fontSize = 13.sp,
+                                lineHeight = 18.sp,
                                 fontWeight = FontWeight.SemiBold,
+                                fontFamily = SMBoardInterFontFamily,
                                 letterSpacing = 0.7.sp,
                                 modifier = Modifier.padding(
-                                    start = 6.dp,
+                                    start = SMBoardDimens.sectionHeaderStartInset,
                                     top = if (sIdx == 0) 4.dp else 18.dp,
                                     bottom = 8.dp
                                 )
@@ -139,9 +140,9 @@ fun SearchSettingsScreen(
                         }
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
-                            color = cardColor,
-                            border = BorderStroke(0.5.dp, cardBorder)
+                            shape = RoundedCornerShape(SMBoardDimens.cardRadius),
+                            color = colors.card,
+                            border = BorderStroke(0.5.dp, colors.cardBorder)
                         ) {
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 keys.forEachIndexed { kIdx, key ->
@@ -149,9 +150,12 @@ fun SearchSettingsScreen(
                                     if (setting != null) {
                                         if (kIdx > 0) {
                                             HorizontalDivider(
-                                                modifier = Modifier.padding(start = 16.dp),
-                                                thickness = 0.5.dp,
-                                                color = divColor
+                                                modifier = Modifier.padding(
+                                                    start = SMBoardDimens.rowHorizontalPadding,
+                                                    end = SMBoardDimens.separatorEndInset,
+                                                ),
+                                                thickness = SMBoardDimens.separatorThickness,
+                                                color = colors.separator
                                             )
                                         }
                                         setting.Preference()
@@ -178,14 +182,15 @@ fun <T : Any?> SearchScreen(
     itemContent: @Composable (T) -> Unit,
     icon: @Composable (() -> Unit)? = null,
     menu: List<Pair<String, () -> Unit>>? = null,
+    // Inset of the hairline between list rows; aligns with the row text,
+    // e.g. SMBoardDimens.separatorStartInset for rows with a leading icon.
+    dividerStartInset: Dp = SMBoardDimens.rowHorizontalPadding,
     content: @Composable (ColumnScope.() -> Unit)? = null,
 ) {
-    val dark = isSystemInDarkTheme()
-    val bgColor = if (dark) Color(0xFF000000) else Color(0xFFF2F2F7)
-    val cardColor = if (dark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
-    val cardBorder = if (dark) Color.White.copy(alpha = 0.10f) else Color.Transparent
-    val titleColor = if (dark) Color(0xFFFFFFFF) else Color(0xFF000000)
-    val accentBlue = if (dark) Color(0xFF0A84FF) else Color(0xFF007AFF)
+    val colors = rememberSMBoardColors()
+    val bgColor = colors.background
+    val titleColor = colors.title
+    val accentBlue = colors.accentBlue
 
     var searchText by remember { mutableStateOf(TextFieldValue()) }
 
@@ -241,11 +246,21 @@ fun <T : Any?> SearchScreen(
                             }
                             DropdownMenu(
                                 expanded = showMenu,
-                                onDismissRequest = { showMenu = false }
+                                onDismissRequest = { showMenu = false },
+                                shape = RoundedCornerShape(SMBoardDimens.cardRadius),
+                                containerColor = colors.card,
                             ) {
                                 menu.forEach {
                                     DropdownMenuItem(
-                                        text = { Text(it.first) },
+                                        text = {
+                                            Text(
+                                                it.first,
+                                                color = colors.title,
+                                                fontSize = 17.sp,
+                                                lineHeight = 22.sp,
+                                                fontFamily = SMBoardInterFontFamily,
+                                            )
+                                        },
                                         onClick = { showMenu = false; it.second() }
                                     )
                                 }
@@ -266,7 +281,9 @@ fun <T : Any?> SearchScreen(
                 LocalTextStyle provides TextStyle(
                     color = titleColor,
                     fontSize = 34.sp,
+                    lineHeight = 41.sp,
                     fontWeight = FontWeight.Bold,
+                    fontFamily = SMBoardInterFontFamily,
                     letterSpacing = (-0.6).sp
                 ),
                 LocalContentColor provides titleColor
@@ -285,10 +302,10 @@ fun <T : Any?> SearchScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 6.dp)
                 .clip(RoundedCornerShape(999.dp))
-                .background(if (dark) Color.White.copy(alpha = 0.12f) else Color(0xFF767680).copy(alpha = 0.12f)),
+                .background(colors.searchBg),
             colors = TextFieldDefaults.colors(
-                focusedContainerColor = if (dark) Color.White.copy(alpha = 0.12f) else Color(0xFF767680).copy(alpha = 0.12f),
-                unfocusedContainerColor = if (dark) Color.White.copy(alpha = 0.12f) else Color(0xFF767680).copy(alpha = 0.12f),
+                focusedContainerColor = colors.searchBg,
+                unfocusedContainerColor = colors.searchBg,
                 focusedIndicatorColor = Color.Transparent,
                 unfocusedIndicatorColor = Color.Transparent
             )
@@ -304,19 +321,31 @@ fun <T : Any?> SearchScreen(
                 }
             } else {
                 val items = filteredItems(searchText.text)
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    color = cardColor,
-                    border = BorderStroke(0.5.dp, cardBorder)
-                ) {
-                    LazyColumn(
-                        modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+                if (items.isNotEmpty()) {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = SMBoardDimens.screenHorizontal, vertical = 8.dp),
+                        shape = RoundedCornerShape(SMBoardDimens.cardRadius),
+                        color = colors.card,
+                        border = BorderStroke(0.5.dp, colors.cardBorder)
                     ) {
-                        items(items) {
-                            itemContent(it)
+                        LazyColumn(
+                            modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+                        ) {
+                            itemsIndexed(items) { index, item ->
+                                if (index > 0) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(
+                                            start = dividerStartInset,
+                                            end = SMBoardDimens.separatorEndInset,
+                                        ),
+                                        thickness = SMBoardDimens.separatorThickness,
+                                        color = colors.separator
+                                    )
+                                }
+                                itemContent(item)
+                            }
                         }
                     }
                 }
@@ -335,13 +364,14 @@ fun ExpandableSearchField(
     colors: TextFieldColors = TextFieldDefaults.colors(),
 ) {
     // iOS-style: search field is always visible; [expanded] only requests focus.
+    val colors = rememberSMBoardColors()
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(expanded) {
         if (expanded) focusRequester.requestFocus()
     }
     Row(
         modifier = modifier
-            .height(38.dp)
+            .height(SMBoardDimens.searchBarMinHeight)
             .padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -351,8 +381,9 @@ fun ExpandableSearchField(
             if (search.text.isEmpty()) {
                 Text(
                     text = "Search",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = colors.subtitle,
                     fontSize = 15.sp,
+                    fontFamily = SMBoardInterFontFamily,
                 )
             }
             androidx.compose.foundation.text.BasicTextField(
@@ -360,8 +391,9 @@ fun ExpandableSearchField(
                 onValueChange = onSearchChange,
                 singleLine = true,
                 textStyle = contentTextDirectionStyle.copy(
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = colors.title,
                     fontSize = 15.sp,
+                    fontFamily = SMBoardInterFontFamily,
                 ),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),

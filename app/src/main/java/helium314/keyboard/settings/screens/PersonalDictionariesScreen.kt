@@ -1,13 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package helium314.keyboard.settings.screens
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -16,20 +10,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import helium314.keyboard.latin.R
 import helium314.keyboard.latin.common.splitOnWhitespace
 import helium314.keyboard.latin.utils.SubtypeLocaleUtils
 import helium314.keyboard.latin.utils.SubtypeSettings.getEnabledSubtypes
 import helium314.keyboard.latin.utils.SubtypeSettings.getSystemLocales
+import helium314.keyboard.latin.utils.Theme
 import helium314.keyboard.latin.utils.getSecondaryLocales
 import helium314.keyboard.latin.utils.locale
-import helium314.keyboard.latin.utils.NextScreenIcon
+import helium314.keyboard.latin.utils.previewDark
 import helium314.keyboard.settings.SearchScreen
 import helium314.keyboard.settings.SettingsDestination
-import helium314.keyboard.latin.utils.Theme
 import helium314.keyboard.settings.initPreview
-import helium314.keyboard.latin.utils.previewDark
 import java.util.Locale
 import java.util.TreeSet
 
@@ -40,6 +32,7 @@ fun PersonalDictionariesScreen(
     val ctx = LocalContext.current
     val locales: MutableList<Locale?> = getSortedDictionaryLocales().toMutableList()
     locales.add(0, null)
+    val colors = rememberSMBoardColors()
     SearchScreen(
         onClickBack = onClickBack,
         title = { Text(stringResource(R.string.edit_personal_dictionary)) },
@@ -51,18 +44,16 @@ fun PersonalDictionariesScreen(
         },
         itemContent = {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable {
-                        SettingsDestination.navigateTo(SettingsDestination.PersonalDictionary + (it?.toLanguageTag() ?: ""))
-                    }
-                    .heightIn(min = 44.dp)
-                    .padding(12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.smBoardRow(colors, onClick = {
+                    SettingsDestination.navigateTo(SettingsDestination.PersonalDictionary + (it?.toLanguageTag() ?: ""))
+                }),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(it.getLocaleDisplayNameForUserDictSettings(ctx), style = MaterialTheme.typography.bodyLarge)
-                NextScreenIcon()
+                SMBoardRowTexts(
+                    title = it.getLocaleDisplayNameForUserDictSettings(ctx),
+                    colors = colors,
+                )
+                SMBoardChevron(colors)
             }
         }
     )

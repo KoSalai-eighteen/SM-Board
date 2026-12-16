@@ -13,13 +13,10 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,12 +28,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import helium314.keyboard.keyboard.internal.KeyboardIconsSet
 import helium314.keyboard.keyboard.internal.keyboard_parser.LocaleKeyboardInfos
 import helium314.keyboard.latin.R
@@ -50,6 +49,8 @@ import helium314.keyboard.latin.settings.Defaults
 import helium314.keyboard.latin.settings.Settings
 import helium314.keyboard.latin.settings.SettingsSubtype
 import helium314.keyboard.latin.settings.SettingsSubtype.Companion.toSettingsSubtype
+import helium314.keyboard.latin.utils.DefaultButton
+import helium314.keyboard.latin.utils.DeleteButton
 import helium314.keyboard.latin.utils.LayoutType
 import helium314.keyboard.latin.utils.LayoutType.Companion.displayNameId
 import helium314.keyboard.latin.utils.LayoutUtils
@@ -61,22 +62,20 @@ import helium314.keyboard.latin.utils.SubtypeLocaleUtils
 import helium314.keyboard.latin.utils.SubtypeLocaleUtils.displayName
 import helium314.keyboard.latin.utils.SubtypeSettings
 import helium314.keyboard.latin.utils.SubtypeUtilsAdditional
+import helium314.keyboard.latin.utils.Theme
 import helium314.keyboard.latin.utils.getActivity
 import helium314.keyboard.latin.utils.getSecondaryLocales
 import helium314.keyboard.latin.utils.getStringResourceOrName
 import helium314.keyboard.latin.utils.htmlToAnnotated
 import helium314.keyboard.latin.utils.mainLayoutName
 import helium314.keyboard.latin.utils.prefs
+import helium314.keyboard.latin.utils.previewDark
 import helium314.keyboard.latin.utils.withHtmlLink
 import helium314.keyboard.settings.ActionRow
-import helium314.keyboard.latin.utils.DefaultButton
-import helium314.keyboard.latin.utils.DeleteButton
 import helium314.keyboard.settings.DropDownField
+import helium314.keyboard.settings.GetIconOrEmpty
 import helium314.keyboard.settings.SearchScreen
 import helium314.keyboard.settings.SettingsActivity
-import helium314.keyboard.latin.utils.Theme
-import helium314.keyboard.latin.utils.previewDark
-import helium314.keyboard.settings.WithSmallTitle
 import helium314.keyboard.settings.dialogs.ConfirmationDialog
 import helium314.keyboard.settings.dialogs.LayoutEditDialog
 import helium314.keyboard.settings.dialogs.ListPickerDialog
@@ -85,7 +84,6 @@ import helium314.keyboard.settings.dialogs.ReorderDialog
 import helium314.keyboard.settings.initPreview
 import helium314.keyboard.settings.layoutFilePicker
 import helium314.keyboard.settings.layoutIntent
-import helium314.keyboard.settings.GetIconOrEmpty
 import java.util.Locale
 
 @Composable
@@ -142,86 +140,97 @@ fun SubtypeScreen(
         itemContent = { },
         filteredItems = { emptyList<String>() }
     ) {
+        val colors = rememberSMBoardColors()
         Scaffold(
+            containerColor = Color.Transparent,
+            contentColor = colors.title,
             contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
         ) { innerPadding ->
             Column(
-                modifier = Modifier.verticalScroll(scrollState).padding(horizontal = 12.dp)
+                modifier = Modifier.verticalScroll(scrollState)
+                    .padding(horizontal = SMBoardDimens.screenHorizontal, vertical = 6.dp)
                     .then(Modifier.padding(innerPadding)),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(SMBoardDimens.sectionSpacing),
             ) {
-                MainLayoutRow(currentSubtype, customMainLayouts) { setCurrentSubtype(it) }
+                SectionCard(title = stringResource(R.string.keyboard_layout_set), colors = colors) {
+                    MainLayoutRow(currentSubtype, customMainLayouts) { setCurrentSubtype(it) }
+                }
                 if (availableLocalesForScript.size > 1) {
-                    WithSmallTitle(stringResource(R.string.secondary_locale)) {
+                    SectionCard(title = stringResource(R.string.secondary_locale), colors = colors) {
                         ActionRow(onClick = { showSecondaryLocaleDialog = true }) {
                             val text = getSecondaryLocales(currentSubtype.extraValues).joinToString(", ") {
                                 it.localizedDisplayName(ctx.resources)
                             }.ifEmpty { stringResource(R.string.action_none) }
-                            Text(text, modifier = Modifier
-                                .weight(1f)
-                                .padding(start = 10.dp)
-                            )
+                            SMBoardRowTexts(title = text, colors = colors)
+                            SMBoardChevron(colors)
                         }
                     }
                 }
-                WithSmallTitle(stringResource(R.string.popup_order_and_hint_source)) {
+                SectionCard(
+                    title = stringResource(R.string.popup_order_and_hint_source),
+                    colors = colors,
+                ) {
                     ActionRow(onClick = { showKeyOrderDialog = true }) {
-                        Text(stringResource(R.string.popup_order),
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(start = 10.dp)
+                        SMBoardRowTexts(
+                            title = stringResource(R.string.popup_order),
+                            colors = colors,
                         )
                         DefaultButton(currentSubtype.getExtraValueOf(ExtraValue.POPUP_ORDER) == null) {
                             setCurrentSubtype(currentSubtype.without(ExtraValue.POPUP_ORDER))
                         }
+                        SMBoardChevron(colors)
                     }
+                    SMBoardDivider(colors)
                     ActionRow(onClick = { showHintOrderDialog = true }) {
-                        Text(stringResource(R.string.hint_source),
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(start = 10.dp)
+                        SMBoardRowTexts(
+                            title = stringResource(R.string.hint_source),
+                            colors = colors,
                         )
                         DefaultButton(currentSubtype.getExtraValueOf(ExtraValue.HINT_ORDER) == null) {
                             setCurrentSubtype(currentSubtype.without(ExtraValue.HINT_ORDER))
                         }
+                        SMBoardChevron(colors)
                     }
                 }
                 if (currentSubtype.locale.script() == ScriptUtils.SCRIPT_LATIN) {
-                    WithSmallTitle(stringResource(R.string.show_popup_keys_title)) {
+                    SectionCard(
+                        title = stringResource(R.string.show_popup_keys_title),
+                        colors = colors,
+                    ) {
                         val explicitValue = currentSubtype.getExtraValueOf(ExtraValue.MORE_POPUPS)
                         val value = explicitValue ?: prefs.getString(
                             Settings.PREF_MORE_POPUP_KEYS,
                             Defaults.PREF_MORE_POPUP_KEYS
                         )!!
                         ActionRow(onClick = { showMorePopupsDialog = true }) {
-                            Text(stringResource(LocaleKeyboardInfos.morePopupKeysResId(value)),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(start = 10.dp)
+                            SMBoardRowTexts(
+                                title = stringResource(LocaleKeyboardInfos.morePopupKeysResId(value)),
+                                colors = colors,
                             )
                             DefaultButton(explicitValue == null) {
                                 setCurrentSubtype(currentSubtype.without(ExtraValue.MORE_POPUPS))
                             }
+                            SMBoardChevron(colors)
                         }
                     }
                 }
                 if (LocaleKeyboardInfos.hasLocalizedNumberRow(currentSubtype.locale, ctx)) {
                     val checked = currentSubtype.getExtraValueOf(ExtraValue.LOCALIZED_NUMBER_ROW)?.toBoolean()
-                    WithSmallTitle(stringResource(R.string.number_row)) {
+                    SectionCard(title = stringResource(R.string.number_row), colors = colors) {
                         ActionRow {
-                            Text(stringResource(R.string.localized_number_row),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(start = 10.dp)
+                            SMBoardRowTexts(
+                                title = stringResource(R.string.localized_number_row),
+                                colors = colors,
                             )
-                            Switch(
+                            SMBoardSwitch(
                                 checked = checked ?: prefs.getBoolean(
                                     Settings.PREF_LOCALIZED_NUMBER_ROW,
                                     Defaults.PREF_LOCALIZED_NUMBER_ROW
                                 ),
                                 onCheckedChange = {
                                     setCurrentSubtype(currentSubtype.with(ExtraValue.LOCALIZED_NUMBER_ROW, it.toString()))
-                                }
+                                },
+                                colors = colors,
                             )
                             DefaultButton(checked == null) {
                                 setCurrentSubtype(currentSubtype.without(ExtraValue.LOCALIZED_NUMBER_ROW))
@@ -229,57 +238,76 @@ fun SubtypeScreen(
                         }
                     }
                 }
-                HorizontalDivider()
-                Text(
-                    stringResource(R.string.settings_screen_secondary_layouts),
-                    style = MaterialTheme.typography.titleMedium
-                )
-                LayoutType.entries.forEach { type ->
-                    if (type == LayoutType.MAIN) return@forEach
-                    WithSmallTitle(stringResource(type.displayNameId)) {
-                        val explicitLayout = currentSubtype.layoutName(type)
-                        val layout = explicitLayout ?: Settings.readDefaultLayoutName(type, prefs)
-                        val defaultLayouts = LayoutUtils.getAvailableLayouts(type, ctx)
-                        val customLayouts = LayoutUtilsCustom.getLayoutFiles(type, ctx).map { it.name }
-                        DropDownField(
-                            items = defaultLayouts + customLayouts,
-                            selectedItem = layout,
-                            onSelected = {
-                                setCurrentSubtype(currentSubtype.withLayout(type, it))
-                            },
-                            extraButton = {
-                                DefaultButton(explicitLayout == null) {
-                                    setCurrentSubtype(currentSubtype.withoutLayout(type))
-                                }
-                            },
-                        ) {
-                            val displayName =
-                                if (LayoutUtilsCustom.isCustomLayout(it)) LayoutUtilsCustom.getDisplayName(it)
-                                else it.getStringResourceOrName("layout_", ctx)
-                            var showLayoutEditDialog by remember { mutableStateOf(false) }
-                            Row(
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(displayName)
-                                if (LayoutUtilsCustom.isCustomLayout(it))
-                                    IconButton({
-                                        showLayoutEditDialog = true
-                                    }) {
-                                        Icon(
-                                            painterResource(R.drawable.ic_edit),
-                                            stringResource(R.string.edit_layout)
-                                        )
+                SectionCard(
+                    title = stringResource(R.string.settings_screen_secondary_layouts),
+                    colors = colors,
+                ) {
+                    val secondaryTypes = LayoutType.entries.filter { it != LayoutType.MAIN }
+                    secondaryTypes.forEachIndexed { index, type ->
+                        if (index > 0) SMBoardDivider(colors)
+                        Column {
+                            Text(
+                                text = stringResource(type.displayNameId),
+                                color = colors.subtitle,
+                                fontSize = 13.sp,
+                                lineHeight = 18.sp,
+                                fontFamily = SMBoardInterFontFamily,
+                                modifier = Modifier.padding(
+                                    start = SMBoardDimens.rowHorizontalPadding,
+                                    top = SMBoardDimens.rowVerticalPadding,
+                                ),
+                            )
+                            val explicitLayout = currentSubtype.layoutName(type)
+                            val layout = explicitLayout ?: Settings.readDefaultLayoutName(type, prefs)
+                            val defaultLayouts = LayoutUtils.getAvailableLayouts(type, ctx)
+                            val customLayouts = LayoutUtilsCustom.getLayoutFiles(type, ctx).map { it.name }
+                            DropDownField(
+                                items = defaultLayouts + customLayouts,
+                                selectedItem = layout,
+                                onSelected = {
+                                    setCurrentSubtype(currentSubtype.withLayout(type, it))
+                                },
+                                extraButton = {
+                                    DefaultButton(explicitLayout == null) {
+                                        setCurrentSubtype(currentSubtype.withoutLayout(type))
                                     }
+                                },
+                            ) {
+                                val displayName =
+                                    if (LayoutUtilsCustom.isCustomLayout(it)) LayoutUtilsCustom.getDisplayName(it)
+                                    else it.getStringResourceOrName("layout_", ctx)
+                                var showLayoutEditDialog by remember { mutableStateOf(false) }
+                                Row(
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        displayName,
+                                        color = colors.title,
+                                        fontSize = 17.sp,
+                                        lineHeight = 22.sp,
+                                        fontFamily = SMBoardInterFontFamily,
+                                    )
+                                    if (LayoutUtilsCustom.isCustomLayout(it))
+                                        IconButton({
+                                            showLayoutEditDialog = true
+                                        }) {
+                                            Icon(
+                                                painterResource(R.drawable.ic_edit),
+                                                stringResource(R.string.edit_layout),
+                                                tint = colors.subtitle,
+                                            )
+                                        }
+                                }
+                                if (showLayoutEditDialog)
+                                    LayoutEditDialog(
+                                        onDismissRequest = { showLayoutEditDialog = false },
+                                        layoutType = type,
+                                        initialLayoutName = it,
+                                        isNameValid = null
+                                    )
                             }
-                            if (showLayoutEditDialog)
-                                LayoutEditDialog(
-                                    onDismissRequest = { showLayoutEditDialog = false },
-                                    layoutType = type,
-                                    initialLayoutName = it,
-                                    isNameValid = null
-                                )
                         }
                     }
                 }
@@ -384,9 +412,10 @@ private fun PopupOrderDialog(
                 KeyboardIconsSet.instance.GetIconOrEmpty(item.name)
                 val text = item.name.lowercase().getStringResourceOrName("popup_keys_", ctx)
                 Text(text, Modifier.weight(1f))
-                Switch(
+                SMBoardSwitch(
                     checked = checked,
-                    onCheckedChange = { item.state = it; checked = it }
+                    onCheckedChange = { item.state = it; checked = it },
+                    colors = rememberSMBoardColors(),
                 )
             }
         },
@@ -401,7 +430,8 @@ private fun MainLayoutRow(
     setCurrentSubtype: (SettingsSubtype) -> Unit,
 ) {
     val ctx = LocalContext.current
-    WithSmallTitle(stringResource(R.string.keyboard_layout_set)) {
+    val colors = rememberSMBoardColors()
+    run {
         val appLayouts = LayoutUtils.getAvailableLayouts(LayoutType.MAIN, ctx, currentSubtype.locale)
         var showAddLayoutDialog by remember { mutableStateOf(false) }
         var showLayoutEditDialog: Pair<String, String?>? by remember { mutableStateOf(null) }
@@ -419,8 +449,13 @@ private fun MainLayoutRow(
                 else setCurrentSubtype(currentSubtype.withLayout(LayoutType.MAIN, layout))
             },
             extraButton = {
-                IconButton({ showAddLayoutDialog = true })
-                { Icon(painterResource(R.drawable.ic_plus), stringResource(R.string.button_title_add_custom_layout)) }
+                IconButton({ showAddLayoutDialog = true }) {
+                    Icon(
+                        painterResource(R.drawable.ic_plus),
+                        stringResource(R.string.button_title_add_custom_layout),
+                        tint = colors.accentBlue,
+                    )
+                }
             }
         ) {
             var showLayoutDeleteDialog by remember { mutableStateOf(false) }
@@ -429,11 +464,29 @@ private fun MainLayoutRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.widthIn(min = 200.dp).fillMaxWidth()
             ) {
-                Text(SubtypeLocaleUtils.getLayoutDisplayNameInSystemLocale(it, currentSubtype.locale))
+                Text(
+                    SubtypeLocaleUtils.getLayoutDisplayNameInSystemLocale(it, currentSubtype.locale),
+                    color = colors.title,
+                    fontSize = 17.sp,
+                    lineHeight = 22.sp,
+                    fontFamily = SMBoardInterFontFamily,
+                )
                 Row (verticalAlignment = Alignment.CenterVertically) {
-                    IconButton({ showLayoutEditDialog = it to null }) { Icon(painterResource(R.drawable.ic_edit), stringResource(R.string.edit_layout)) }
+                    IconButton({ showLayoutEditDialog = it to null }) {
+                        Icon(
+                            painterResource(R.drawable.ic_edit),
+                            stringResource(R.string.edit_layout),
+                            tint = colors.subtitle,
+                        )
+                    }
                     if (it in customLayouts)
-                        IconButton({ showLayoutDeleteDialog = true }) { Icon(painterResource(R.drawable.ic_bin), stringResource(R.string.delete)) }
+                        IconButton({ showLayoutDeleteDialog = true }) {
+                            Icon(
+                                painterResource(R.drawable.ic_bin),
+                                stringResource(R.string.delete),
+                                tint = colors.destructive,
+                            )
+                        }
                 }
             }
             if (showLayoutDeleteDialog) {

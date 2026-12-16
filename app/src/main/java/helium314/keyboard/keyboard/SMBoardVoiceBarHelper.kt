@@ -159,7 +159,8 @@ object SMBoardVoiceBarHelper {
                 gravity = Gravity.CENTER
                 setTextColor(ColorUtils.setAlphaComponent(fg, 220))
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-                layoutParams = LinearLayout.LayoutParams((34 * d).toInt(), (34 * d).toInt()).apply {
+                contentDescription = "Cancel voice typing"
+                layoutParams = LinearLayout.LayoutParams((44 * d).toInt(), (44 * d).toInt()).apply {
                     marginEnd = (6 * d).toInt()
                 }
                 setOnClickListener { v ->
@@ -200,6 +201,28 @@ object SMBoardVoiceBarHelper {
                     marginStart = (4 * d).toInt()
                     marginEnd = (8 * d).toInt()
                 }
+                val prefs = ctx.prefs()
+                val gemini = SMBoardTranslateEngine.isGeminiAudioReady(ctx)
+                val smart = prefs.getBoolean(Settings.PREF_VOICE_SMART_CLEANUP, Defaults.PREF_VOICE_SMART_CLEANUP)
+                val basic = prefs.getBoolean(Settings.PREF_VOICE_CLEANUP, Defaults.PREF_VOICE_CLEANUP)
+                val chip = TextView(ctx).apply {
+                    text = (if (gemini) "✦ Gemini" else "Offline") + " · " + when { smart -> "Smart ✦"; basic -> "Basic"; else -> "Raw" } + "  0:00"
+                    gravity = Gravity.CENTER
+                    setTextColor(ColorUtils.setAlphaComponent(fg, 170))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                    contentDescription = text
+                }
+                val startMs = SystemClock.elapsedRealtime()
+                val tick = object : Runnable {
+                    override fun run() {
+                        if (chip.parent == null) return
+                        val sec = ((SystemClock.elapsedRealtime() - startMs) / 1000).toInt()
+                        chip.text = chip.text.toString().replace(Regex("\\d+:\\d{2}$"), "%d:%02d".format(sec / 60, sec % 60))
+                        main.postDelayed(this, 500)
+                    }
+                }
+                main.postDelayed(tick, 500)
+                addView(chip)
                 addView(preview)
                 addView(wave)
             }
@@ -210,8 +233,9 @@ object SMBoardVoiceBarHelper {
                 setTextColor(Color.WHITE)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
                 setTypeface(null, Typeface.BOLD)
-                background = pillBg(0xFFFF3B30.toInt(), 0xFFFF3B30.toInt(), 999f, 0)
-                layoutParams = LinearLayout.LayoutParams((34 * d).toInt(), (34 * d).toInt())
+                background = pillBg(0xFF0A84FF.toInt(), 0xFF0A84FF.toInt(), 999f, 0)
+                contentDescription = "Done voice typing"
+                layoutParams = LinearLayout.LayoutParams((44 * d).toInt(), (44 * d).toInt())
                 setOnClickListener { v ->
                     haptic(v)
                     MyanmarVoiceController.finishNow()

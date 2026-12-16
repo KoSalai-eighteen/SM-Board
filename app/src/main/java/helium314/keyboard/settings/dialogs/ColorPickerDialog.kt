@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package helium314.keyboard.settings.dialogs
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
@@ -19,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.PaintingStyle
@@ -40,6 +44,10 @@ import helium314.keyboard.latin.R
 import helium314.keyboard.latin.utils.Theme
 import helium314.keyboard.latin.utils.previewDark
 import helium314.keyboard.settings.isWideScreen
+import helium314.keyboard.settings.screens.SMBoardDimens
+import helium314.keyboard.settings.screens.SMBoardFieldShape
+import helium314.keyboard.settings.screens.rememberSMBoardColors
+import helium314.keyboard.settings.screens.smBoardTextFieldColors
 
 @Composable
 fun ColorPickerDialog(
@@ -63,27 +71,31 @@ fun ColorPickerDialog(
     var textValue by remember { mutableStateOf(TextFieldValue(initialString, TextRange(initialString.length))) }
     var currentColor by remember { mutableStateOf(Color(initialColor)) }
     val useWideLayout = isWideScreen()
+    val colors = rememberSMBoardColors()
     @Composable fun topBar() {
-        Row {
-            Surface(
-                color = Color(initialColor),
+        Row(
+            modifier = Modifier
+                .padding(horizontal = SMBoardDimens.rowHorizontalPadding)
+                .clip(RoundedCornerShape(10.dp))
+                .border(0.5.dp, colors.separator, RoundedCornerShape(10.dp))
+        ) {
+            Box(
                 modifier = Modifier.fillMaxWidth(0.5f)
-                    .padding(start = 10.dp)
+                    .background(Color(initialColor))
                     .height(barHeight)
-            ) { }
-            Surface(
-                color = currentColor,
+            )
+            Box(
                 modifier = Modifier.fillMaxWidth()
-                    .padding(end = 10.dp)
+                    .background(currentColor)
                     .height(barHeight)
-            ) { }
+            )
         }
     }
     @Composable fun picker() {
         HsvColorPicker(
             modifier = Modifier
                 .size(300.dp)
-                .padding(10.dp),
+                .padding(SMBoardDimens.rowHorizontalPadding),
             controller = controller,
             onColorChanged = {
                 if (it.fromUser)
@@ -97,7 +109,7 @@ fun ColorPickerDialog(
         AlphaSlider(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(10.dp)
+                .padding(horizontal = SMBoardDimens.rowHorizontalPadding, vertical = 6.dp)
                 .height(barHeight),
             controller = controller,
             initialColor = Color(initialColor),
@@ -106,7 +118,7 @@ fun ColorPickerDialog(
         BrightnessSlider(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(10.dp)
+                .padding(horizontal = SMBoardDimens.rowHorizontalPadding, vertical = 6.dp)
                 .height(barHeight),
             controller = controller,
             initialColor = Color(initialColor),
@@ -114,6 +126,12 @@ fun ColorPickerDialog(
         )
         TextField(
             value = textValue,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = SMBoardDimens.rowHorizontalPadding, vertical = 6.dp),
+            shape = SMBoardFieldShape,
+            colors = smBoardTextFieldColors(colors),
+            singleLine = true,
             keyboardOptions = KeyboardOptions(
                 autoCorrectEnabled = false,
                 keyboardType = KeyboardType.Password, // todo: KeyboardType.Password is a crappy way of avoiding suggestions... is there really no way in compose?
@@ -136,13 +154,13 @@ fun ColorPickerDialog(
             if (useWideLayout)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     picker()
-                    Column {
+                    Column(Modifier.weight(1f)) {
                         topBar()
                         slidersAndTextField()
                     }
                 }
             else
-                Column {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     topBar()
                     picker()
                     slidersAndTextField()
@@ -150,6 +168,7 @@ fun ColorPickerDialog(
         },
         neutralButtonText = if (showDefault) stringResource(R.string.button_default) else null,
         onNeutral = onDefault,
+        style = SMBoardDialogStyle.ActionSheet,
         properties = DialogProperties(usePlatformDefaultWidth = !useWideLayout)
     )
 }

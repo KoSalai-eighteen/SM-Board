@@ -10,22 +10,19 @@ import android.content.SharedPreferences
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -38,9 +35,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import helium314.keyboard.keyboard.ColorSetting
@@ -51,17 +51,17 @@ import helium314.keyboard.latin.common.default
 import helium314.keyboard.latin.common.encodeBase36
 import helium314.keyboard.latin.settings.Defaults
 import helium314.keyboard.latin.settings.Settings
-import helium314.keyboard.latin.utils.Log
-import helium314.keyboard.latin.utils.getActivity
-import helium314.keyboard.latin.utils.prefs
 import helium314.keyboard.latin.utils.CloseIcon
 import helium314.keyboard.latin.utils.IntentUtils
+import helium314.keyboard.latin.utils.Log
+import helium314.keyboard.latin.utils.Theme
+import helium314.keyboard.latin.utils.getActivity
+import helium314.keyboard.latin.utils.prefs
+import helium314.keyboard.latin.utils.previewDark
 import helium314.keyboard.settings.SearchScreen
 import helium314.keyboard.settings.SettingsActivity
-import helium314.keyboard.latin.utils.Theme
 import helium314.keyboard.settings.contentTextDirectionStyle
 import helium314.keyboard.settings.dialogs.ColorPickerDialog
-import helium314.keyboard.latin.utils.previewDark
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -72,6 +72,7 @@ fun ColorsScreen(
     onClickBack: () -> Unit
 ) {
     val ctx = LocalContext.current
+    val colors = rememberSMBoardColors()
     val prefs = ctx.prefs()
     val b = (ctx.getActivity() as? SettingsActivity)?.prefChanged?.collectAsState()
     if ((b?.value ?: 0) < 0)
@@ -134,6 +135,7 @@ fun ColorsScreen(
             var nameField by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(newThemeName) }
             TextField(
                 value = nameField,
+                modifier = Modifier.fillMaxWidth(),
                 onValueChange = {
                     nameValid = KeyboardTheme.renameUserColors(newThemeName.text, it.text, prefs)
                     if (nameValid) {
@@ -146,7 +148,18 @@ fun ColorsScreen(
                 supportingText = { if (!nameValid) Text(stringResource(R.string.name_invalid)) },
                 trailingIcon = { if (!nameValid) CloseIcon(R.string.name_invalid) },
                 singleLine = true,
-                textStyle = contentTextDirectionStyle,
+                shape = SMBoardFieldShape,
+                colors = smBoardTextFieldColors(colors, containerColor = Color.Transparent),
+                textStyle = contentTextDirectionStyle.merge(
+                    TextStyle(
+                        color = colors.title,
+                        fontSize = 28.sp,
+                        lineHeight = 34.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = SMBoardInterFontFamily,
+                        letterSpacing = (-0.6).sp,
+                    )
+                ),
             )
         },
         menu = listOf(
@@ -165,6 +178,7 @@ fun ColorsScreen(
             },
         ),
         onClickBack = onClickBack,
+        dividerStartInset = SMBoardDimens.separatorStartInset,
         filteredItems = { search ->
             val result = shownColors.filter { color ->
                 color.displayName.split(" ", "_").any { it.startsWith(search, true) }
@@ -176,40 +190,50 @@ fun ColorsScreen(
             if (colorSetting == null)
                 Text( // not a colorSetting, but still best done as part of the list
                     stringResource(R.string.all_colors_warning),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = colors.subtitle,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    fontFamily = SMBoardInterFontFamily,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            horizontal = SMBoardDimens.rowHorizontalPadding,
+                            vertical = SMBoardDimens.rowVerticalPadding,
+                        )
                 )
             else
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                        .clickable { chosenColorString = Json.encodeToString(colorSetting) }
+                    modifier = Modifier.smBoardRow(colors, onClick = {
+                        chosenColorString = Json.encodeToString(colorSetting)
+                    })
                 ) {
-                    Spacer(
+                    Box(
                         modifier = Modifier
+                            .size(SMBoardDimens.rowIconSize)
                             .background(Color(colorSetting.displayColor()), shape = CircleShape)
-                            .size(50.dp)
+                            .border(0.5.dp, colors.separator, CircleShape)
                     )
-                    Column(Modifier
-                        .weight(1f)
-                        .padding(horizontal = 16.dp)) {
-                        Text(colorSetting.displayName)
-                        if (colorSetting.auto == true)
-                            CompositionLocalProvider(
-                                LocalTextStyle provides MaterialTheme.typography.bodyMedium,
-                                LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant
-                            ) {
-                                Text(stringResource(R.string.auto_user_color))
-                            }
+                    Spacer(Modifier.width(SMBoardDimens.iconTextGap))
+                    SMBoardRowTexts(
+                        title = colorSetting.displayName,
+                        colors = colors,
+                        subtitle = if (colorSetting.auto == true)
+                            stringResource(R.string.auto_user_color) else null,
+                    )
+                    if (colorSetting.auto != null) {
+                        Spacer(Modifier.width(12.dp))
+                        SMBoardSwitch(
+                            checked = colorSetting.auto,
+                            onCheckedChange = { checked ->
+                                val oldUserColors = KeyboardTheme.readUserColors(prefs, newThemeName.text)
+                                val newUserColors = (oldUserColors + ColorSetting(colorSetting.name, checked, colorSetting.color))
+                                    .reversed().distinctBy { it.displayName }
+                                KeyboardTheme.writeUserColors(prefs, newThemeName.text, newUserColors)
+                            },
+                            colors = colors,
+                        )
                     }
-                    if (colorSetting.auto != null)
-                        Switch(colorSetting.auto, onCheckedChange = { checked ->
-                            val oldUserColors = KeyboardTheme.readUserColors(prefs, newThemeName.text)
-                            val newUserColors = (oldUserColors + ColorSetting(colorSetting.name, checked, colorSetting.color))
-                                .reversed().distinctBy { it.displayName }
-                            KeyboardTheme.writeUserColors(prefs, newThemeName.text, newUserColors)
-                        })
                 }
         }
     )

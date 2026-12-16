@@ -8,8 +8,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldLabelScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -24,8 +24,11 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import helium314.keyboard.latin.utils.Theme
-import helium314.keyboard.settings.contentTextDirectionStyle
 import helium314.keyboard.latin.utils.previewDark
+import helium314.keyboard.settings.contentTextDirectionStyle
+import helium314.keyboard.settings.screens.SMBoardFieldShape
+import helium314.keyboard.settings.screens.rememberSMBoardColors
+import helium314.keyboard.settings.screens.smBoardTextFieldColors
 
 /** Dialog with which to input text. OK button is only clickable if [checkTextValid] returns true. */
 @Composable
@@ -47,6 +50,7 @@ fun TextInputDialog(
     checkTextValid: (text: String) -> Boolean = { it.isNotBlank() }
 ) {
     val state = rememberTextFieldState(initialText, TextRange(if (singleLine) initialText.length else 0))
+    val colors = rememberSMBoardColors()
 
     ThreeButtonAlertDialog(
         onDismissRequest = onDismissRequest,
@@ -64,8 +68,10 @@ fun TextInputDialog(
                     Spacer(Modifier.height(6.dp))
                 }
                 val focusRequester = remember { FocusRequester() }
-                OutlinedTextField(
+                TextField(
                     state = state,
+                    shape = SMBoardFieldShape,
+                    colors = smBoardTextFieldColors(colors),
                     modifier = Modifier
                         .fillMaxWidth()
                         .focusRequester(focusRequester),
