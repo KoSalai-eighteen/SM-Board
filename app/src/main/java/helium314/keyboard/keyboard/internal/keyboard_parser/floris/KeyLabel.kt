@@ -160,7 +160,10 @@ object KeyLabel {
     }
 
     private fun getSpaceLabel(params: KeyboardParams): String =
-        if (params.mId.element.takesFunctionalKeys || params.mId.element.isBottomRow)
+        // Myanmar TT Style labels the space bar with the word "space"
+        if (params.mId.subtype.mainLayoutName == "myanmar_tt_style")
+            "space|!code/key_space"
+        else if (params.mId.element.takesFunctionalKeys || params.mId.element.isBottomRow)
             "!icon/space_key|!code/key_space"
         else "!icon/space_key_for_number_layout|!code/key_space"
 

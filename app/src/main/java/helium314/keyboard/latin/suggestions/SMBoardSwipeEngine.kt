@@ -55,6 +55,7 @@ object SMBoardSwipeEngine {
     private var mlVocab: List<Triple<String, String, Float>> = emptyList() // (asciiKey, burmese, freq)
     private var shiftMap3Row: Map<String, String> = emptyMap()
     private var shiftMap4Row: Map<String, String> = emptyMap()
+    private var shiftMapTtStyle: Map<String, String> = emptyMap()
 
     private val indexLock = Any()
     @Volatile private var cachedIndex: LayoutIndex? = null
@@ -315,8 +316,9 @@ object SMBoardSwipeEngine {
         val keys = keyboard.sortedKeys
         if (keys.isEmpty() || keyboard.mOccupiedWidth <= 0) return null
         val is4Row = context.prefs().getBoolean(Settings.PREF_MYANMAR_4ROW, Defaults.PREF_MYANMAR_4ROW)
+        val layoutName = keyboard.mId.subtype.mainLayoutName
         val sampleLbl = keys.firstOrNull { !it.label.isNullOrEmpty() }?.label ?: ""
-        val cacheKey = "${mode.name}:${keyboard.mId.locale}:$is4Row:${keyboard.mOccupiedWidth}x${keyboard.mOccupiedHeight}:$sampleLbl"
+        val cacheKey = "${mode.name}:${keyboard.mId.locale}:$layoutName:$is4Row:${keyboard.mOccupiedWidth}x${keyboard.mOccupiedHeight}:$sampleLbl"
 
         val cur = cachedIndex
         if (cur != null && cur.cacheKey == cacheKey) return cur
@@ -371,7 +373,11 @@ object SMBoardSwipeEngine {
 
             // For Myanmar layout, map Shift & Popup chars onto their base key coordinates!
             if (mode == Mode.MYANMAR) {
-                val smap = if (is4Row) shiftMap4Row else shiftMap3Row
+                val smap = when {
+                    layoutName == "myanmar_tt_style" -> shiftMapTtStyle
+                    is4Row -> shiftMap4Row
+                    else -> shiftMap3Row
+                }
                 for ((up, lo) in smap) {
                     val baseId = charToId[lo] ?: continue
                     if (!charToId.containsKey(up)) {
@@ -601,6 +607,7 @@ object SMBoardSwipeEngine {
             if (shiftMapLoaded) return
             val m3 = HashMap<String, String>(64)
             val m4 = HashMap<String, String>(64)
+            val mTt = HashMap<String, String>(64)
             runCatching {
                 appCtx.assets.open("smboard/myanmar_shift_map.tsv").bufferedReader().useLines { lines ->
                     lines.forEach { raw ->
@@ -608,12 +615,14 @@ object SMBoardSwipeEngine {
                         if (parts.size >= 3) {
                             if (parts[0] == "3row") m3[parts[1]] = parts[2]
                             else if (parts[0] == "4row") m4[parts[1]] = parts[2]
+                            else if (parts[0] == "tt") mTt[parts[1]] = parts[2]
                         }
                     }
                 }
             }
             shiftMap3Row = m3
             shiftMap4Row = m4
+            shiftMapTtStyle = mTt
             shiftMapLoaded = true
         }
     }

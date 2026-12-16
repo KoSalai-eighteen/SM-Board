@@ -485,6 +485,8 @@
     <string name="subtype_generic_sebeolsik_390">%s (Sebeolsik 390)</string>
     <!-- Description for "LANGUAGE_NAME" (Sebeolsik Final) keyboard subtype with explicit keyboard layout -->
     <string name="subtype_generic_sebeolsik_final">%s (Sebeolsik Final)</string>
+    <!-- Description for Myanmar (TT Style) keyboard subtype with explicit keyboard layout -->
+    <string name="subtype_myanmar_tt_style">%s (TT Style)</string>
     <!-- Description for "LANGUAGE_NAME" (Student) keyboard subtype with explicit keyboard layout -->
     <string name="subtype_generic_student">%s (Student)</string>
     <!-- This string is displayed in a language list that allows to choose a language for
