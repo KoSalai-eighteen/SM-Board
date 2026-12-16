@@ -1,5 +1,5 @@
 HeliBoard és un teclat de codi obert conscient de la privadesa, basat en AOSP / OpenBoard.
-No utilitza Internet i, per tant, està 100% fora de línia.
+Typing and offline voice work on your device. Optional cloud features (Fast Translate via Google/MyMemory, Gemini with your own API key) send text or audio to those services only when you use them.
 
 Característiques:
 <ul>

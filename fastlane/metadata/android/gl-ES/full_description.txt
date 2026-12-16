@@ -1,5 +1,5 @@
 HeliBoard é un teclado de código aberto para coidar a túa privacidade, baseado en AOSP / OpenBoard.
-Non precisa permiso de acceso a internet, xa que é 100% sen conexión á rede.
+Typing and offline voice work on your device. Optional cloud features (Fast Translate via Google/MyMemory, Gemini with your own API key) send text or audio to those services only when you use them.
 
 Características:
 <ul>

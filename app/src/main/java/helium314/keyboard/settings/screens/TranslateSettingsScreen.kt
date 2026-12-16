@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.edit
 import helium314.keyboard.keyboard.SMBoardLocalAiEngine
 import helium314.keyboard.keyboard.SMBoardTranslateEngine
+import helium314.keyboard.keyboard.SMBoardVoiceModelDownloader
 import helium314.keyboard.latin.settings.Defaults
 import helium314.keyboard.latin.settings.Settings
 import helium314.keyboard.latin.utils.prefs
@@ -132,6 +133,140 @@ fun TranslateSettingsScreen(onClickBack: () -> Unit) {
             }
 
 
+            // 0a. Offline Voice Model (freococo.onnx, one-time download;
+            // without it offline voice typing cannot run on a fresh install)
+            val voiceDlState by SMBoardVoiceModelDownloader.downloadState.collectAsState()
+            val voiceModelReady = remember(voiceDlState.downloading, voiceDlState.done, voiceDlState.errorText, prefTick) {
+                SMBoardVoiceModelDownloader.isModelReady(ctx)
+            }
+            val voiceModelSizeMb = remember(voiceModelReady, voiceDlState.done) {
+                SMBoardVoiceModelDownloader.modelSizeMb(ctx)
+            }
+
+            TrSectionTitle("Offline Voice Model · အင်တာနက်မလို အသံဖမ်းစနစ်", accentBlue, p)
+            IosFrostedCard(p = p) {
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Myanmar Offline Voice Model",
+                                color = p.title,
+                                fontSize = 15.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "ပထမအကြိမ် အင်တာနက်ဖြင့် တစ်ခါတည်း Download လုပ်ရမည်။ " +
+                                    "ပြီးရင် အင်တာနက်မလို အသံဖြင့် စာရေးနိုင်သည်။",
+                                color = p.subtitle,
+                                fontSize = 11.5.sp,
+                                lineHeight = 16.5.sp,
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        val voiceBadgeColor = when {
+                            voiceDlState.downloading -> accentBlue
+                            voiceModelReady -> Color(0xFF30D158)
+                            voiceDlState.errorText != null -> Color(0xFFFF453A)
+                            else -> p.subtitle
+                        }
+                        val voiceBadgeLabel = when {
+                            voiceDlState.downloading -> "${(voiceDlState.progress * 100).toInt()}%"
+                            voiceModelReady -> "Ready"
+                            else -> "Not downloaded"
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(voiceBadgeColor.copy(alpha = 0.16f))
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                        ) {
+                            Text(voiceBadgeLabel, color = voiceBadgeColor, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+
+                    if (voiceDlState.downloading) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(7.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (dark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA)),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(voiceDlState.progress.coerceIn(0.03f, 1f))
+                                    .height(7.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(accentBlue),
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = if (voiceDlState.totalMb > 0f) {
+                                "${voiceDlState.statusText} (${voiceDlState.downloadedMb.toInt()} / ${voiceDlState.totalMb.toInt()} MB)"
+                            } else {
+                                "${voiceDlState.statusText} (${voiceDlState.downloadedMb.toInt()} MB)"
+                            },
+                            color = p.subtitle,
+                            fontSize = 11.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    } else if (voiceModelReady) {
+                        Text(
+                            text = "✓ Ready — Installed (${voiceModelSizeMb.toInt()} MB) · အင်တာနက်မလို သုံးနိုင်ပါပြီ",
+                            color = Color(0xFF30D158),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    } else {
+                        if (!voiceDlState.errorText.isNullOrBlank()) {
+                            Text(
+                                text = "Error: ${voiceDlState.errorText}",
+                                color = Color(0xFFFF453A),
+                                fontSize = 11.5.sp,
+                                lineHeight = 16.sp,
+                                modifier = Modifier.padding(bottom = 8.dp),
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(accentBlue)
+                                .clickable {
+                                    if (voiceDlState.errorText != null) {
+                                        SMBoardVoiceModelDownloader.retry(ctx)
+                                    } else {
+                                        SMBoardVoiceModelDownloader.startDownload(ctx)
+                                    }
+                                }
+                                .padding(vertical = 11.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = if (voiceDlState.errorText != null) {
+                                    "↻ Retry Download"
+                                } else {
+                                    "⬇ Download Offline Voice Model"
+                                },
+                                color = Color.White,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+
             // 0. Offline Smart AI (Gemma-3 270M GGUF for Fast Free)
             val dlState by SMBoardLocalAiEngine.downloadState.collectAsState()
             val localAiDownloaded = remember(dlState.downloading, dlState.statusText, prefTick) {
@@ -161,7 +296,7 @@ fun TranslateSettingsScreen(onClickBack: () -> Unit) {
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                text = "Fast Free အသံဖမ်း + 100% Offline Smart Cleanup · App/Tech English ပြောင်းပေး (အင်တာနက်မလို)",
+                                text = "Fast Free အသံဖမ်း + Smart Cleanup · App/Tech English ပြောင်းပေး (Model Download ပြီးရင် အင်တာနက်မလို)",
                                 color = p.subtitle,
                                 fontSize = 11.5.sp,
                                 lineHeight = 16.5.sp,

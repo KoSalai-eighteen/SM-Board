@@ -1,5 +1,5 @@
 HeliBoard je open-source klávesnice zaměřená na soukromí, založená na AOSP / OpenBoard.
-Nepoužívá internet, a je tedy 100% offline.
+Typing and offline voice work on your device. Optional cloud features (Fast Translate via Google/MyMemory, Gemini with your own API key) send text or audio to those services only when you use them.
 
 Funkce:
 <ul>

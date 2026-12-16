@@ -19,6 +19,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.RelativeLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.graphics.ColorUtils
@@ -144,6 +145,17 @@ object SMBoardTranslateHelper {
     private fun showTranslateBar(stripView: ViewGroup, colors: Colors) {
         val ctx = stripView.context
         val prefs = ctx.prefs()
+        // First-use cloud disclosure: Fast Translate is not offline, it sends
+        // the text to Google Translate / MyMemory. Shown once, then never again.
+        if (!prefs.getBoolean("smboard_translate_cloud_disclosed", false)) {
+            prefs.edit { putBoolean("smboard_translate_cloud_disclosed", true) }
+            Toast.makeText(
+                ctx,
+                "Fast Translate က စာသားကို Google/MyMemory cloud သို့ ပို့ပါတယ်။ " +
+                    "Fast Translate sends your text to Google/MyMemory (cloud).",
+                Toast.LENGTH_LONG,
+            ).show()
+        }
         val d = ctx.resources.displayMetrics.density
         val bgColor = colors.get(ColorType.MAIN_BACKGROUND)
         val isDark = ColorUtils.calculateLuminance(bgColor or -0x1000000) < 0.45

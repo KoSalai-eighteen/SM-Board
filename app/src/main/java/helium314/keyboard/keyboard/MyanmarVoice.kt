@@ -48,17 +48,20 @@ object MyanmarVoiceEngine {
         synchronized(lock) {
             if (session != null) return
             val app = ctx.applicationContext
-            val dir = File(app.filesDir, "mspeech").apply { mkdirs() }
-            val model = File(dir, "freococo.onnx")
-            if (!model.exists() || model.length() < 1_000_000L) {
-                val tmp = File(dir, "freococo.onnx.tmp")
+            val model = SMBoardVoiceModelDownloader.modelFile(app)
+            if (!SMBoardVoiceModelDownloader.isModelReady(app)) {
+                // Dev builds may still bundle the model as an asset; release
+                // builds download it once via SMBoardVoiceModelDownloader.
+                val tmp = File(model.parentFile, "freococo.onnx.tmp")
                 try {
                     app.assets.open("mspeech/freococo.onnx").use { inp ->
                         tmp.outputStream().use { out -> inp.copyTo(out, 65536) }
                     }
                 } catch (_: Exception) {
                     tmp.delete()
-                    throw IllegalStateException("freococo.onnx မတွေ့ပါ")
+                    throw IllegalStateException(
+                        "Offline Voice Model မရှိသေးပါ — Settings > Translate & Voice AI မှာ Download လုပ်ပါ"
+                    )
                 }
                 if (model.exists()) model.delete()
                 tmp.renameTo(model)
@@ -470,7 +473,10 @@ object MyanmarVoiceController {
                         if (gen == sessionGen.get() && !cancelled.get()) {
                             imeRef?.get()?.clearVoiceComposingText()
                             SMBoardVoiceBarHelper.dismiss()
-                            flash(t.message?.take(44) ?: "အသံပြောင်းမရပါ")
+                            // 90, not 44: the missing-model message must
+                            // survive whole; the pill ellipsizes from the
+                            // start, so its actionable tail stays visible.
+                            flash(t.message?.take(90) ?: "အသံပြောင်းမရပါ")
                         }
                     }
                 }

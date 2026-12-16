@@ -1,5 +1,5 @@
 HeliBoard היא מקלדת קוד פתוח מכבדת פרטיות, מבוססת על AOSP / OpenBoard.
-היא איננה משתמשת בהרשאת אינטרנט, וכך היא 100% בלתי-מקוונת.
+Typing and offline voice work on your device. Optional cloud features (Fast Translate via Google/MyMemory, Gemini with your own API key) send text or audio to those services only when you use them.
 
 תכונות:
 <ul>

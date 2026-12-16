@@ -1,5 +1,5 @@
 لوحة مفاتيح HeliBoard مفتوحة المصدر تهتم بالخصوصية، وتعتمد على AOSP / OpenBoard.
-لا تستخدم إذن الإنترنت، وبالتالي فهو غير متصل بالإنترنت بنسبة 100%.
+Typing and offline voice work on your device. Optional cloud features (Fast Translate via Google/MyMemory, Gemini with your own API key) send text or audio to those services only when you use them.
 
 المميزات:
 <ul>

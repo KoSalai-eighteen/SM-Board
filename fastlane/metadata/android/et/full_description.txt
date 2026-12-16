@@ -1,5 +1,5 @@
 HeliBoard on privaatsust austav avatud lähtekoodiga klahvistik, mis põhineb AOSP-il / OpenBoardil.
-Ei kasuta interneti luba ning on seega toimib 100% võrguühenduseta.
+Typing and offline voice work on your device. Optional cloud features (Fast Translate via Google/MyMemory, Gemini with your own API key) send text or audio to those services only when you use them.
 
 Funktsionaalsus:
 <ul>
