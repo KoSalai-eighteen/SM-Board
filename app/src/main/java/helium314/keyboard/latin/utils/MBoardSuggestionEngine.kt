@@ -43,7 +43,12 @@ object MBoardSuggestionEngine {
         val emoji: String,
         val nameLower: String,
         val keywords: List<String>,
-        val weight: Float
+        val weight: Float,
+        // space-free forms, so Burmese typed without spaces still matches
+        // multi-word keyword phrases (e.g. "ပြုံးမျက်နှာ" vs "ပြုံးဖြဲဖြဲ မျက်နှာ")
+        val nameCompact: String = nameLower.replace(" ", ""),
+        val keywordsCompact: List<String> = keywords.map { it.replace(" ", "") },
+        val nameWords: List<String> = nameLower.split(' ')
     )
 
     private val dictLock = Any()
@@ -571,42 +576,113 @@ object MBoardSuggestionEngine {
     // 4. Bilingual Emoji Search (English + Myanmar via Emoji.tsv)
     // -------------------------------------------------------------------------
 
+    // Common Myanglish words -> English keywords used in Emoji.tsv, so emoji
+    // search also works when typing Burmese in Latin letters.
+    private val myanglishEmojiAliases: Map<String, List<String>> = mapOf(
+        "pyone" to listOf("smile"), "pyon" to listOf("smile"),
+        "yee" to listOf("laugh"), "yi" to listOf("laugh"),
+        "chit" to listOf("love", "heart"), "achit" to listOf("love", "heart"),
+        "athel" to listOf("heart"),
+        "pyaw" to listOf("happy"), "wannae" to listOf("sad"), "wan" to listOf("sad"),
+        "deitha" to listOf("angry"), "kyauk" to listOf("fear"),
+        "kyaung" to listOf("cat"), "khway" to listOf("dog"), "khwe" to listOf("dog"),
+        "nga" to listOf("fish"), "ngar" to listOf("fish"), "hnget" to listOf("bird"),
+        "pan" to listOf("flower"), "nay" to listOf("sun", "day"), "la" to listOf("moon"),
+        "kyal" to listOf("star"), "kye" to listOf("star"),
+        "yay" to listOf("water"), "mee" to listOf("fire"), "htee" to listOf("umbrella"),
+        "aein" to listOf("house"), "eain" to listOf("house"), "kar" to listOf("car"),
+        "thinbaw" to listOf("ship"), "htamin" to listOf("rice"),
+        "moe" to listOf("rain"), "hnin" to listOf("snow"), "lay" to listOf("wind"),
+        "myetlone" to listOf("eye"), "nar" to listOf("ear"),
+        "hnakhaung" to listOf("nose"), "let" to listOf("hand"), "lak" to listOf("hand"),
+        "ngwe" to listOf("money"), "shwe" to listOf("gold"), "sein" to listOf("diamond"),
+        "thachin" to listOf("music"), "yokeshin" to listOf("movie"),
+        "kyezu" to listOf("pray", "thanks"), "aye" to listOf("cold"), "pu" to listOf("hot"),
+        "hla" to listOf("flower"), "lha" to listOf("flower")
+    )
+
+    /** Removes skin-tone modifiers (U+1F3FB..U+1F3FF), leaving the neutral emoji. */
+    fun stripEmojiSkinTones(emoji: String): String {
+        if (emoji.none { it.code in 0xDFFB..0xDFFF }) return emoji
+        // tone modifiers are surrogate pairs D83C DFFB..DFFF; drop both halves
+        val sb = StringBuilder(emoji.length)
+        var i = 0
+        while (i < emoji.length) {
+            val c = emoji[i]
+            if (c.code == 0xD83C && i + 1 < emoji.length && emoji[i + 1].code in 0xDFFB..0xDFFF) {
+                i += 2
+            } else {
+                sb.append(c)
+                i++
+            }
+        }
+        return sb.toString()
+    }
+
     fun searchEmojis(context: Context, query: String, maxResults: Int = 60): List<String> {
+        // drop punctuation users may type around a word (":smile:", "ပြုံး။")
         val clean = query.trim().lowercase(Locale.ROOT)
+            .replace(Regex("[\\p{Punct}၊။]+"), " ")
+            .replace(Regex("\\s+"), " ").trim()
         if (clean.isEmpty() || maxResults <= 0) return emptyList()
         ensureEmojiLoaded(context.applicationContext)
 
         val tokens = clean.split(' ').filter { it.isNotEmpty() }
         if (tokens.isEmpty()) return emptyList()
+        // each token may also match via its Myanglish alias keywords (slightly lower score)
+        val tokenOptions: List<List<Pair<String, Float>>> = tokens.map { token ->
+            listOf(token to 1f) + (myanglishEmojiAliases[token]?.map { it to 0.9f } ?: emptyList())
+        }
+        val compactQuery = clean.replace(" ", "")
 
         val scored = ArrayList<Pair<String, Float>>(64)
         for (entry in emojiEntries) {
             var totalScore = 0f
             var matchedAll = true
-            for (token in tokens) {
+            for (options in tokenOptions) {
                 var best = 0f
-                when {
-                    entry.nameLower == token -> best = 100f
-                    entry.nameLower.startsWith(token) -> best = 60f
-                    entry.nameLower.contains(token) -> best = 25f
-                }
-                if (best < 100f) {
-                    for (kw in entry.keywords) {
-                        val s = when {
-                            kw == token -> 100f
-                            kw.startsWith(token) -> 55f
-                            kw.contains(token) -> 20f
-                            else -> 0f
-                        }
-                        if (s > best) best = s
-                        if (best >= 100f) break
+                for ((token, factor) in options) {
+                    var s = when {
+                        entry.nameLower == token -> 100f
+                        entry.nameLower.startsWith(token) -> 60f
+                        entry.nameWords.contains(token) -> 80f
+                        entry.nameLower.contains(token) -> 25f
+                        else -> 0f
                     }
+                    if (s < 100f) {
+                        for (kw in entry.keywords) {
+                            val ks = when {
+                                kw == token -> 100f
+                                kw.startsWith(token) -> 55f
+                                kw.contains(token) -> 20f
+                                else -> 0f
+                            }
+                            if (ks > s) s = ks
+                            if (s >= 100f) break
+                        }
+                    }
+                    // Burmese is often typed without spaces: also try space-free forms
+                    if (s == 0f && token.length >= 2) {
+                        if (entry.nameCompact.contains(token)) s = 30f
+                        else if (entry.keywordsCompact.any { it.contains(token) }) s = 22f
+                    }
+                    s *= factor
+                    if (s > best) best = s
+                    if (best >= 100f) break
                 }
                 if (best == 0f) {
                     matchedAll = false
                     break
                 }
                 totalScore += best
+            }
+            // whole query typed as one space-free phrase matching a keyword phrase
+            if (!matchedAll && compactQuery.length >= 3 &&
+                (entry.nameCompact.contains(compactQuery) ||
+                    entry.keywordsCompact.any { it.contains(compactQuery) })
+            ) {
+                matchedAll = true
+                totalScore = 45f
             }
             if (matchedAll) {
                 scored.add(entry.emoji to (totalScore + entry.weight * 10f))
@@ -615,9 +691,11 @@ object MBoardSuggestionEngine {
 
         scored.sortByDescending { it.second }
         val result = ArrayList<String>(minOf(maxResults, scored.size))
+        // Emoji.tsv lists every skin-tone variant as its own row; collapse them
+        // to one result per emoji (callers apply the default tone / long-press variants)
         val seen = HashSet<String>(maxResults * 2)
         for ((emoji, _) in scored) {
-            if (seen.add(emoji)) {
+            if (seen.add(stripEmojiSkinTones(emoji).replace("\uFE0F", ""))) {
                 result.add(emoji)
                 if (result.size >= maxResults) break
             }

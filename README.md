@@ -12,7 +12,7 @@
 - **Offline voice typing** — speak Burmese, get text on-device; segments appear while you talk
 - **Clean up text** — Basic (instant rules: punctuation, numbers, English loanwords) or Smart (on-device Gemma) cleanup, with Undo
 - **Optional Gemini voice** — bring your own API key for cloud transcription when you want extra accuracy
-- **Translate** — Myanmar ↔ English / Thai / Chinese and Myanglish → Burmese from the keyboard
+- **Translate** — Myanmar ↔ English / Thai / Chinese / Korean / Japanese and Myanglish → Burmese / English from the keyboard
 - **iOS-style themes** — Liquid Glass / iOS 27 light & dark, glass suggestion pill, balloon key preview, Inter font
 - Emoji search (English + Burmese), clipboard history with pinning, one-handed mode, split keyboard, number pad
 

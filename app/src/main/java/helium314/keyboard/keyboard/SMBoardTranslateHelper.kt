@@ -545,13 +545,20 @@ object SMBoardTranslateHelper {
                 }
                 pendingReplaceSrc = null
                 pendingReplaceSelected = false
+                // Myanglish pairs: clipboard text is romanized, so the
+                // Myanmar-script detection below would misroute it to
+                // auto → MY. Use the selected pair as-is instead.
+                val isMyanglishPair = activePair.srcCode == "my-Latn"
                 val isMy = SMBoardTranslateEngine.isMyanmarText(clipText)
-                val sl = if (isMy) "my" else "auto"
-                val tl = if (isMy) (if (activePair.tgtCode == "my") "th" else activePair.tgtCode) else "my"
-                val sn = if (isMy) "Burmese" else "Auto-detected"
+                val sl = if (isMyanglishPair) activePair.srcCode else if (isMy) "my" else "auto"
+                val tl = if (isMyanglishPair) activePair.tgtCode
+                    else if (isMy) (if (activePair.tgtCode == "my") "th" else activePair.tgtCode) else "my"
+                val sn = if (isMyanglishPair) activePair.srcNameEn else if (isMy) "Burmese" else "Auto-detected"
                 val tn = when (tl) {
                     "th" -> "Thai"
                     "en" -> "English"
+                    "ko" -> "Korean"
+                    "ja" -> "Japanese"
                     "zh-CN" -> "Simplified Chinese"
                     else -> "Burmese"
                 }

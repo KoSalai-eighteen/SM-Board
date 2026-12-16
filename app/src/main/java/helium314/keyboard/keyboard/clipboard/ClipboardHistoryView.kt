@@ -4,14 +4,19 @@ package helium314.keyboard.keyboard.clipboard
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.graphics.drawable.GradientDrawable
 import android.content.SharedPreferences
 import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.graphics.ColorUtils
 import androidx.recyclerview.widget.StaggeredGridLayoutManager
 import helium314.keyboard.event.HapticEvent
 import helium314.keyboard.keyboard.KeyboardActionListener
@@ -25,6 +30,7 @@ import helium314.keyboard.keyboard.internal.KeyDrawParams
 import helium314.keyboard.keyboard.internal.KeyVisualAttributes
 import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode
 import helium314.keyboard.latin.ClipboardHistoryManager
+import helium314.keyboard.latin.LatinIME
 import helium314.keyboard.latin.R
 import helium314.keyboard.latin.common.ColorType
 import helium314.keyboard.latin.common.Constants
@@ -90,6 +96,7 @@ class ClipboardHistoryView @JvmOverloads constructor(
             pinnedIconResId = pinIconId
         }
         placeholderView = findViewById(R.id.clipboard_empty_view)
+        setupSearchBar(colors)
         clipboardRecyclerView = findViewById<ClipboardHistoryRecyclerView>(R.id.clipboard_list).apply {
             val colCount = resources.getInteger(R.integer.config_clipboard_keyboard_col_count)
             layoutManager = StaggeredGridLayoutManager(colCount, StaggeredGridLayoutManager.VERTICAL)
@@ -107,6 +114,33 @@ class ClipboardHistoryView @JvmOverloads constructor(
             colors.setColor(key, ColorType.TOOL_BAR_KEY)
             colors.setBackground(key, ColorType.STRIP_BACKGROUND)
             toolbarKeys.add(key)
+        }
+    }
+
+    // iOS-style search pill; tapping opens ClipboardSearchActivity above the
+    // keyboard (same pattern as emoji search, so the keyboard can type into it)
+    private fun setupSearchBar(colors: helium314.keyboard.latin.common.Colors) {
+        val density = resources.displayMetrics.density
+        val searchBar = findViewById<View>(R.id.clipboard_search_bar)
+        searchBar.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 21f * density // pill (half of 42dp height)
+            setColor(colors.get(ColorType.EMOJI_SEARCH_BACKGROUND))
+        }
+        val hintColor = ColorUtils.blendARGB(
+            colors.get(ColorType.EMOJI_SEARCH_BACKGROUND),
+            colors.get(ColorType.EMOJI_SEARCH_TEXT), 0.55f)
+        findViewById<ImageView>(R.id.clipboard_search_icon).setColorFilter(hintColor)
+        findViewById<TextView>(R.id.clipboard_search_hint).apply {
+            setTextColor(hintColor)
+            KeyboardTypeface.applyToTextView(this)
+        }
+        searchBar.setOnClickListener {
+            var ctx: Context? = context
+            while (ctx is ContextWrapper && ctx !is LatinIME) ctx = ctx.baseContext
+            if (ctx is LatinIME) ctx.launchClipboardSearch()
+            else context.startActivity(Intent(context, ClipboardSearchActivity::class.java)
+                .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK))
         }
     }
 
@@ -161,8 +195,8 @@ class ClipboardHistoryView @JvmOverloads constructor(
 
         placeholderView.apply {
             KeyboardTypeface.applyToTextView(this)
-            setTextColor(params.mTextColor)
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, params.mLabelSize.toFloat() * 2)
+            setTextColor(ColorUtils.setAlphaComponent(params.mTextColor, 160))
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, params.mLabelSize.toFloat() * 1.15f)
         }
         clipboardRecyclerView.apply {
             adapter = clipboardAdapter

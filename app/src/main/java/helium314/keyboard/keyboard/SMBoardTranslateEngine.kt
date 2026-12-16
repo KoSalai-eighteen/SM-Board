@@ -64,10 +64,15 @@ object SMBoardTranslateEngine {
     val PAIRS = listOf(
         TranslatePair("my_th", "my", "th", "MY → TH", "မြန်မာ → ထိုင်း", "Burmese", "Thai"),
         TranslatePair("my_en", "my", "en", "MY → EN", "မြန်မာ → English", "Burmese", "English"),
+        TranslatePair("my_ko", "my", "ko", "MY → KO", "မြန်မာ → ကိုရီးယား", "Burmese", "Korean"),
+        TranslatePair("my_ja", "my", "ja", "MY → JA", "မြန်မာ → ဂျပန်", "Burmese", "Japanese"),
         TranslatePair("th_my", "th", "my", "TH → MY", "ထိုင်း → မြန်မာ", "Thai", "Burmese"),
         TranslatePair("en_my", "en", "my", "EN → MY", "English → မြန်မာ", "English", "Burmese"),
+        TranslatePair("ko_my", "ko", "my", "KO → MY", "ကိုရီးယား → မြန်မာ", "Korean", "Burmese"),
+        TranslatePair("ja_my", "ja", "my", "JA → MY", "ဂျပန် → မြန်မာ", "Japanese", "Burmese"),
         TranslatePair("my_zh", "my", "zh-CN", "MY → 中文", "မြန်မာ → တရုတ်", "Burmese", "Simplified Chinese"),
         TranslatePair("myanglish_my", "my-Latn", "my", "abc → မြန်မာ", "Myanglish → မြန်မာ (AI)", "Romanized Burmese (Myanglish)", "Burmese Unicode"),
+        TranslatePair("myanglish_en", "my-Latn", "en", "abc → EN", "Myanglish → English", "Romanized Burmese (Myanglish)", "English"),
     )
 
     private const val RATE = 16000
@@ -98,7 +103,13 @@ object SMBoardTranslateEngine {
         "th_my" -> pairById("my_th")
         "my_en" -> pairById("en_my")
         "en_my" -> pairById("my_en")
+        "my_ko" -> pairById("ko_my")
+        "ko_my" -> pairById("my_ko")
+        "my_ja" -> pairById("ja_my")
+        "ja_my" -> pairById("my_ja")
+        // No EN → Myanglish pair exists, so swap stays on the Myanglish pair.
         "myanglish_my" -> pairById("myanglish_my")
+        "myanglish_en" -> pairById("myanglish_en")
         else -> pairById("my_th")
     }
 
@@ -162,12 +173,10 @@ object SMBoardTranslateEngine {
                             val out = callGeminiText(apiKey, model, clean, srcNameEn, tgtNameEn, tgtCode, tone)
                             TranslateResult(clean, out, tgtCode, "AI")
                         } catch (_: Throwable) {
-                            val out = helium314.keyboard.latin.suggestions.SMBoardMyanglishEngine.convertSentence(app, clean)
-                            TranslateResult(clean, out, tgtCode, "Offline")
+                            myanglishOfflineResult(app, clean, tgtCode)
                         }
                     } else {
-                        val out = helium314.keyboard.latin.suggestions.SMBoardMyanglishEngine.convertSentence(app, clean)
-                        TranslateResult(clean, out, tgtCode, "Offline")
+                        myanglishOfflineResult(app, clean, tgtCode)
                     }
                 } else if (eng == ENGINE_GEMINI && apiKey.isNotEmpty()) {
                     try {
@@ -185,6 +194,20 @@ object SMBoardTranslateEngine {
             } catch (t: Throwable) {
                 main.post { busy.set(false); onError(friendlyErr(t)) }
             }
+        }
+    }
+
+    /**
+     * Myanglish without Gemini: convert to Burmese Unicode offline first,
+     * then (for Myanglish → EN) run the fast engine my → target. The
+     * Burmese target stays fully offline as before.
+     */
+    private fun myanglishOfflineResult(ctx: Context, text: String, tgtCode: String): TranslateResult {
+        val burmese = helium314.keyboard.latin.suggestions.SMBoardMyanglishEngine.convertSentence(ctx, text)
+        return if (tgtCode == "my") {
+            TranslateResult(text, burmese, tgtCode, "Offline")
+        } else {
+            TranslateResult(text, callFastTranslate(burmese, "my", tgtCode), tgtCode, "Fast")
         }
     }
 
@@ -559,9 +582,13 @@ object SMBoardTranslateEngine {
         tgtCode: String,
         tone: String,
     ): String {
-        val prompt = if (srcNameEn.contains("Myanglish")) {
+        val prompt = if (srcNameEn.contains("Myanglish") && tgtCode == "my") {
             "Convert the following Romanized Burmese (Myanglish / informal Myanmar chat slang written in English letters) into natural, accurate Burmese Unicode script. " +
                 "Preserve the exact meaning and casual/polite tone. Return ONLY the Burmese Unicode text with no quotes, explanation, or markdown.\n\n$text"
+        } else if (srcNameEn.contains("Myanglish")) {
+            "The following text is Romanized Burmese (Myanglish / informal Myanmar chat slang written in English letters). " +
+                "Understand its exact meaning and translate it into natural $tgtNameEn. " +
+                "Preserve the casual/polite tone. Return ONLY the $tgtNameEn translation with no quotes, explanation, or markdown.\n\n$text"
         } else {
             "Translate the following $srcNameEn text into $tgtNameEn. " +
                 toneInstruction(tgtCode, tone) + " " +
@@ -724,6 +751,8 @@ object SMBoardTranslateEngine {
             langCode.startsWith("th") -> Locale("th", "TH")
             langCode.startsWith("en") -> Locale.US
             langCode.startsWith("zh") -> Locale.SIMPLIFIED_CHINESE
+            langCode.startsWith("ko") -> Locale.KOREAN
+            langCode.startsWith("ja") -> Locale.JAPANESE
             langCode.startsWith("my") -> Locale("my", "MM")
             else -> Locale.US
         }

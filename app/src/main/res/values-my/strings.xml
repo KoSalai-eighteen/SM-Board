@@ -194,4 +194,13 @@
     <string name="autospace_after_punctuation">ပုဒ်ဖြတ်ပုဒ်ရပ်ပြီးနောက် အလိုအလျောက်စာလုံးခြား တစ်နေရာစာထည့်သွင်းမည်</string>
     <string name="autospace_after_punctuation_summary">ဝေါဟာရအသစ်ရိုက်နှိပ်ပြီး ပုဒ်ဖြတ်ပုဒ်ရပ်ချပြီးနောက် အလိုအလျောက်စာလုံးခြားထည့်သွင်းမည်</string>
     <string name="autospace_after_suggestion">အကြံပြုချက်ကိုရွေးချယ်ပြီးနောက် အလိုအလျောက်စာလုံးခြားထည့်မည်</string>
+    <string name="emoji_search_placeholder">အီမိုဂျီ ရှာရန်</string>
+    <string name="emoji_search_hint">English၊ မြန်မာ သို့မဟုတ် Myanglish ဖြင့် ရှာနိုင်ပါတယ်\nအသားအရောင်ရွေးရန် အီမိုဂျီကို ကြာကြာဖိပါ</string>
+    <string name="emoji_search_no_results">အီမိုဂျီ မတွေ့ပါ\nEnglish၊ မြန်မာ သို့မဟုတ် Myanglish စကားလုံးအခြားတစ်ခုဖြင့် စမ်းကြည့်ပါ</string>
+    <string name="clipboard_search_title">ကူးယူထားသည်များ ရှာရန်</string>
+    <string name="clipboard_search_placeholder">ကူးယူထားသည်များ ရှာရန်</string>
+    <string name="clipboard_empty">ကူးယူထားသည်များ မရှိသေးပါ\nတစ်ခုခုကို ကူးယူလိုက်ပါက ဒီနေရာမှာ ပေါ်လာပါမယ်</string>
+    <string name="clipboard_search_no_results">မတွေ့ပါ\nစကားလုံးအခြားတစ်ခုဖြင့် စမ်းကြည့်ပါ</string>
+    <string name="clipboard_search_hint">ကပ်ရန် နှိပ်ပါ · အထူးမှတ်သားရန် ကြာကြာဖိပါ</string>
+    <string name="clipboard_pinned_label">မှတ်သားထား</string>
 </resources>

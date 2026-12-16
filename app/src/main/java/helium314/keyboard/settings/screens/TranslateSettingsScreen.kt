@@ -451,7 +451,21 @@ fun TranslateSettingsScreen(onClickBack: () -> Unit) {
                     )
                     Spacer(Modifier.height(6.dp))
                     IosSegmentedPill(
-                        options = listOf("TH → MY" to "th_my", "EN → MY" to "en_my"),
+                        options = listOf("MY → KO" to "my_ko", "MY → JA" to "my_ja", "abc → EN" to "myanglish_en"),
+                        selected = pairId,
+                        onSelect = { prefs.edit { putString(Settings.PREF_TRANS_PAIR, it) } },
+                        p = p,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    IosSegmentedPill(
+                        options = listOf("TH → MY" to "th_my", "EN → MY" to "en_my", "KO → MY" to "ko_my"),
+                        selected = pairId,
+                        onSelect = { prefs.edit { putString(Settings.PREF_TRANS_PAIR, it) } },
+                        p = p,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    IosSegmentedPill(
+                        options = listOf("JA → MY" to "ja_my", "abc → မြန်မာ" to "myanglish_my"),
                         selected = pairId,
                         onSelect = { prefs.edit { putString(Settings.PREF_TRANS_PAIR, it) } },
                         p = p,
@@ -643,7 +657,7 @@ fun TranslateSettingsScreen(onClickBack: () -> Unit) {
                 ) {
                     Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
                         Text("Auto-Speak Translation", color = p.title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                        Text("ဘာသာပြန်ပြီးတာနဲ့ ထိုင်း/EN အသံထွက် အလိုအလျောက်ဖွင့်မည်", color = p.subtitle, fontSize = 11.5.sp)
+                        Text("ဘာသာပြန်ပြီးတာနဲ့ အသံထွက် အလိုအလျောက်ဖွင့်မည် (ထိုင်း/EN/KO/JA စသည်)", color = p.subtitle, fontSize = 11.5.sp)
                     }
                     TrToggle(
                         checked = autoSpeak,

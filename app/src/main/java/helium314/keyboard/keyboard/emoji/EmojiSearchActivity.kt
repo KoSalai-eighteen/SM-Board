@@ -16,6 +16,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
@@ -26,9 +28,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -50,6 +55,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -62,6 +68,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -70,6 +77,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.text.intl.LocaleList
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -128,6 +136,9 @@ class EmojiSearchActivity : ComponentActivity() {
     private var pressedKey: Key? = null
     private var imeVisible = false
     private var imeClosed = false
+    // snapshot state so the empty/hint overlay recomposes when search() runs
+    private var resultCount by mutableIntStateOf(-1)
+    private var currentQuery by mutableStateOf("")
 
     private val closer = Runnable {
         if (!imeVisible) {
@@ -152,7 +163,9 @@ class EmojiSearchActivity : ComponentActivity() {
                 ) {
                     val localDensity = LocalDensity.current
                     var heightPx by remember { mutableIntStateOf(0) }
-                    Column(modifier = Modifier.wrapContentHeight().background(Color(colors.get(ColorType.MAIN_BACKGROUND)))
+                    Column(modifier = Modifier.wrapContentHeight()
+                        .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                        .background(Color(colors.get(ColorType.MAIN_BACKGROUND)))
                         .clickable(false) {}.onGloballyPositioned {
                             val bottom = it.localToScreen(Offset(0f, it.size.height.toFloat())).y.toInt()
                             imeVisible = bottom < screenHeight - 100
@@ -172,39 +185,73 @@ class EmojiSearchActivity : ComponentActivity() {
                             }
                             heightPx = it.size.height
                             heightDp = with(localDensity) { it.size.height.toDp() }
-                        }) {
+                        }.padding(horizontal = 12.dp).padding(bottom = 10.dp)) {
                         val fontFamily = remember { KeyboardTypeface.customFontFamily() }
-                        Row(modifier = Modifier.fillMaxWidth().height(30.dp)) {
+                        // iOS-style sheet grabber
+                        Box(modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp),
+                            contentAlignment = Alignment.Center) {
+                            Box(modifier = Modifier.size(width = 36.dp, height = 5.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(Color(colors.get(ColorType.EMOJI_KEY_TEXT)).copy(alpha = 0.25f)))
+                        }
+                        Row(modifier = Modifier.fillMaxWidth().height(36.dp)) {
                             IconButton(onClick = { cancel() }) {
                                 Icon(painter = painterResource(R.drawable.ic_arrow_back),
                                     stringResource(R.string.spoken_description_action_previous),
                                     tint = Color(colors.get(ColorType.EMOJI_KEY_TEXT)))
                             }
-                            Text(text = stringResource(R.string.emoji_search_title), fontSize = 18.sp,
+                            Text(text = stringResource(R.string.emoji_search_title), fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                                 fontFamily = fontFamily,
                                 color = Color(colors.get(ColorType.EMOJI_KEY_TEXT)),
                                 modifier = Modifier.fillMaxWidth().align(Alignment.CenterVertically))
                         }
-                        key(emojiPageKeyboardView) {
-                            AndroidView({ emojiPageKeyboardView }, modifier = Modifier.wrapContentHeight().fillMaxWidth())
+                        // results on a soft rounded card, with hint / empty state overlay
+                        Box(modifier = Modifier.fillMaxWidth().heightIn(min = 88.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(lerp(Color(colors.get(ColorType.MAIN_BACKGROUND)),
+                                Color(colors.get(ColorType.EMOJI_SEARCH_BACKGROUND)), 0.55f).copy(alpha = 0.65f))
+                            .padding(vertical = 4.dp),
+                            contentAlignment = Alignment.Center) {
+                            key(emojiPageKeyboardView) {
+                                AndroidView({ emojiPageKeyboardView }, modifier = Modifier.wrapContentHeight().fillMaxWidth())
+                            }
+                            if (resultCount == 0) {
+                                Text(text = stringResource(
+                                        if (currentQuery.isBlank()) R.string.emoji_search_hint
+                                        else R.string.emoji_search_no_results),
+                                    fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center,
+                                    fontFamily = fontFamily,
+                                    color = Color(colors.get(ColorType.EMOJI_KEY_TEXT)).copy(alpha = 0.65f),
+                                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp))
+                            }
                         }
+                        Spacer(modifier = Modifier.height(10.dp))
                         val focusRequester = remember { FocusRequester() }
                         var text by remember { mutableStateOf(TextFieldValue(searchText, selection = TextRange(searchText.length))) }
+                        val searchBg = Color(colors.get(ColorType.EMOJI_SEARCH_BACKGROUND))
+                        val searchTextColor = Color(colors.get(ColorType.EMOJI_SEARCH_TEXT))
+                        val placeholderColor = lerp(searchBg, searchTextColor, 0.5f)
                         val textFieldColors = TextFieldDefaults.colors().copy(
-                            unfocusedContainerColor = Color(colors.get(ColorType.EMOJI_SEARCH_BACKGROUND)),
-                            unfocusedTextColor = Color(colors.get(ColorType.EMOJI_SEARCH_TEXT)),
-                            cursorColor = Color(colors.get(ColorType.EMOJI_SEARCH_TEXT)),
-                            unfocusedLeadingIconColor = Color(colors.get(ColorType.EMOJI_SEARCH_TEXT)),
-                            unfocusedTrailingIconColor = Color(colors.get(ColorType.EMOJI_SEARCH_TEXT)),
-                            unfocusedPlaceholderColor = lerp(Color(colors.get(ColorType.EMOJI_SEARCH_BACKGROUND)),
-                                Color(colors.get(ColorType.EMOJI_SEARCH_TEXT)), 0.5f))
+                            focusedContainerColor = searchBg,
+                            unfocusedContainerColor = searchBg,
+                            focusedTextColor = searchTextColor,
+                            unfocusedTextColor = searchTextColor,
+                            cursorColor = searchTextColor,
+                            focusedLeadingIconColor = searchTextColor,
+                            unfocusedLeadingIconColor = searchTextColor,
+                            focusedTrailingIconColor = searchTextColor,
+                            unfocusedTrailingIconColor = searchTextColor,
+                            focusedPlaceholderColor = placeholderColor,
+                            unfocusedPlaceholderColor = placeholderColor,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent)
                         CompositionLocalProvider(
                             LocalTextSelectionColors provides textFieldColors.textSelectionColors,
                             LocalTextStyle provides LocalTextStyle.current.copy(fontFamily = fontFamily),
                         ) {
                             BasicTextField(
                                 value = text,
-                                modifier = Modifier.fillMaxWidth().heightIn(20.dp, 30.dp).focusRequester(focusRequester),
+                                modifier = Modifier.fillMaxWidth().height(42.dp).focusRequester(focusRequester),
                                 textStyle = TextStyle(fontFamily = fontFamily, textDirection = TextDirection.Content, color = textFieldColors.unfocusedTextColor),
                                 onValueChange = {
                                     text = it
@@ -229,16 +276,21 @@ class EmojiSearchActivity : ComponentActivity() {
                                      * This is the reason for not using [androidx.compose.material3.TextField],
                                      * which uses [TextFieldDefaults.contentPaddingWithoutLabel]
                                      */
-                                    contentPadding = PaddingValues(2.dp),
+                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                                    shape = RoundedCornerShape(50), // pill, like settings search
                                     visualTransformation = VisualTransformation.None,
                                     innerTextField = it,
-                                    placeholder = { Text(stringResource(R.string.search_field_placeholder), fontFamily = fontFamily) },
+                                    placeholder = { Text(stringResource(R.string.emoji_search_placeholder), fontFamily = fontFamily) },
                                     leadingIcon = { SearchIcon() },
                                     trailingIcon = {
-                                        IconButton(onClick = {
-                                            text = TextFieldValue()
-                                            search("")
-                                        }) { CloseIcon(cancel) }
+                                        if (text.text.isEmpty()) {
+                                            Spacer(modifier = Modifier.size(36.dp))
+                                        } else {
+                                            IconButton(onClick = {
+                                                text = TextFieldValue()
+                                                search("")
+                                            }, modifier = Modifier.size(36.dp)) { CloseIcon(cancel) }
+                                        }
                                     },
                                     singleLine = true,
                                     enabled = true,
@@ -338,6 +390,7 @@ class EmojiSearchActivity : ComponentActivity() {
 
     private fun search(text: String) {
         initDictionaryFacilitator(this)
+        currentQuery = text
 
         if (firstSearchDone && text == searchText) {
             return
@@ -357,17 +410,25 @@ class EmojiSearchActivity : ComponentActivity() {
                 emojiResults.add(it.word)
             }
         }
+        // Collapse skin-tone variants to one key each: show the user's default
+        // tone, long-press still offers all tones via the popup spec.
+        val seenBases = HashSet<String>()
+        var shown = 0
         emojiResults.forEach { rawEmoji ->
-            val emoji = getEmojiDefaultVersion(rawEmoji)
-            val popupSpec = getEmojiPopupSpec(emoji)
+            val neutral = MBoardSuggestionEngine.stripEmojiSkinTones(rawEmoji)
+            if (!seenBases.add(neutral.replace("\uFE0F", ""))) return@forEach
+            val emoji = getEmojiDefaultVersion(neutral)
+            val popupSpec = getEmojiPopupSpec(emoji) ?: getEmojiPopupSpec(neutral)
             val keyParams = Key.KeyParams(emoji, emoji.getCode(), if (popupSpec != null) EMOJI_HINT_LABEL else null, popupSpec,
                 Key.LABEL_FLAGS_FONT_NORMAL, keyboardParams)
             keyParams.mAbsoluteWidth = keyWidth
             keyParams.mAbsoluteHeight = keyHeight
             val key = keyParams.createKey()
             keyboard.addKeyLast(key)
+            shown++
             if (firstKey == null) firstKey = key
         }
+        resultCount = shown
         emojiPageKeyboardView.invalidate()
 
         searchText = text
@@ -402,7 +463,8 @@ class EmojiSearchActivity : ComponentActivity() {
             dictionaryFacilitator = null
         }
 
-        private fun encodePrivateImeOptions(privateImeOptions: PrivateImeOptions) =
+        // also used by ClipboardSearchActivity, which sits above the keyboard the same way
+        fun encodePrivateImeOptions(privateImeOptions: PrivateImeOptions) =
             "$PRIVATE_IME_OPTIONS_PREFIX.${privateImeOptions.height},"
 
         private fun initDictionaryFacilitator(context: Context) {
