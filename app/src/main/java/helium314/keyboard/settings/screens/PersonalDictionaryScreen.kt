@@ -198,10 +198,10 @@ private fun EditWordDialog(word: Word, locale: Locale?, onDismissRequest: () -> 
                         modifier = Modifier.fillMaxWidth(0.3f),
                     )
                     TextField(
-                        newWord.weight?.toString() ?: "",
+                        value = newWord.weight?.toString() ?: "",
                         shape = SMBoardFieldShape,
                         colors = smBoardTextFieldColors(colors),
-                        {
+                        onValueChange = {
                             if (it.isBlank())
                                 newWord = newWord.copy(weight = null)
                             else if ((it.toIntOrNull() ?: -1) in 0..255)
