@@ -16,6 +16,7 @@ import android.provider.UserDictionary.Words
 import androidx.core.content.ContextCompat
 import helium314.keyboard.dictionarypack.DictionaryPackConstants
 import helium314.keyboard.keyboard.KeyboardSwitcher
+import helium314.keyboard.keyboard.clipboard.ClipboardSearchActivity
 import helium314.keyboard.keyboard.emoji.EmojiSearchActivity
 import helium314.keyboard.latin.dictionary.ExpandableDictionaryUtils
 import helium314.keyboard.latin.dictionary.UserBinaryDictionary
@@ -63,6 +64,33 @@ class StuffReceiver(latinIME: LatinIME) {
         }
     }
 
+    private val clipboardSearchReceiver: BroadcastReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != ClipboardSearchActivity.CLIPBOARD_SEARCH_DONE_ACTION) return
+            // ignore the broadcast sent while the search field is still the editor
+            if (EmojiSearchActivity.decodePrivateImeOptions(latinIME.currentInputEditorInfo).height > 0) return
+            if (intent.getBooleanExtra(EmojiSearchActivity.IME_CLOSED_KEY, false)) {
+                latinIME.requestHideSelf(0)
+                return
+            }
+            val clipId = intent.getLongExtra(ClipboardSearchActivity.CLIP_ID_KEY, -1L)
+            val entry = if (clipId >= 0) runCatching {
+                latinIME.clipboardHistoryManager.getHistoryEntryContent(clipId)
+            }.getOrNull() else null
+            if (entry == null) {
+                // cancelled (or clip gone): back to the clipboard panel
+                latinIME.mHandler.postDelayed({ KeyboardSwitcher.getInstance().setClipboardKeyboard() }, 100)
+                return
+            }
+            if (entry.filename != null && context != null)
+                latinIME.mKeyboardActionListener.onContent(entry.getContentInfo(context))
+            else
+                latinIME.onTextInput(entry.text)
+            if (!Settings.getValues().mAlphaAfterClipHistoryEntry)
+                latinIME.mHandler.postDelayed({ KeyboardSwitcher.getInstance().setClipboardKeyboard() }, 100)
+        }
+    }
+
     private var appsReceiver: BroadcastReceiver? = null
     private var foldableObserver: FoldableObserver? = null
     private var personalDictObserver: ContentObserver? = null
@@ -77,6 +105,7 @@ class StuffReceiver(latinIME: LatinIME) {
         ContextCompat.registerReceiver(context, dictionaryChangeReceiver, dictFilter, ContextCompat.RECEIVER_EXPORTED)
 
         ContextCompat.registerReceiver(context, emojiSearchReceiver, IntentFilter(EmojiSearchActivity.EMOJI_SEARCH_DONE_ACTION), ContextCompat.RECEIVER_NOT_EXPORTED)
+        ContextCompat.registerReceiver(context, clipboardSearchReceiver, IntentFilter(ClipboardSearchActivity.CLIPBOARD_SEARCH_DONE_ACTION), ContextCompat.RECEIVER_NOT_EXPORTED)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N)
             context.registerReceiver(restartAfterDeviceUnlockReceiver, IntentFilter(Intent.ACTION_USER_UNLOCKED))
@@ -95,6 +124,7 @@ class StuffReceiver(latinIME: LatinIME) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N)
             context.unregisterReceiver(restartAfterDeviceUnlockReceiver)
         context.unregisterReceiver(emojiSearchReceiver)
+        context.unregisterReceiver(clipboardSearchReceiver)
         unregisterAppsReceiver(context)
         unregisterPersonalDictObserver(context)
         unregisterContactsObserver(context)

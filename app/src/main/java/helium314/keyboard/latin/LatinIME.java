@@ -1576,6 +1576,11 @@ public class LatinIME extends InputMethodService implements
                           .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_MULTIPLE_TASK));
     }
 
+    public void launchClipboardSearch() {
+        startActivity(new Intent().setClass(this, helium314.keyboard.keyboard.clipboard.ClipboardSearchActivity.class)
+                          .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_MULTIPLE_TASK));
+    }
+
     public boolean isEmojiSearch() {
         return getEmojiSearchActivityHeight() > 0;
     }

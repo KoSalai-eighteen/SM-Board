@@ -295,7 +295,7 @@ fun MainSettingsScreen(
                         title = "Voice & Translate AI",
                         subtitle = voiceSubtitle,
                         badge = "Cloud AI",
-                        searchKeywords = "gemini api key translate thai english tts speech",
+                        searchKeywords = "gemini api key translate thai english korean japanese myanglish tts speech",
                         onClick = onClickTranslate,
                     ),
                 ),

@@ -37,7 +37,10 @@ class ClipboardLayoutParams(ctx: Context) {
         bottomRowKeyboardHeight = (defaultKeyboardHeight - bottomPadding - topPadding) / rowCount - keyVerticalGap / 2
         // height calculation is not good enough, probably also because keyboard top padding might be off by a pixel (see KeyboardParser)
         val offset = 1.25f * res.displayMetrics.density * sv.mKeyboardHeightScale
-        listHeight = defaultKeyboardHeight - bottomRowKeyboardHeight - bottomPadding + offset.toInt()
+        // search pill above the list: 42dp height + 8dp top + 2dp bottom margin
+        // (see clipboard_history_view.xml) — keep total panel height unchanged
+        val searchBarHeight = (52f * res.displayMetrics.density).toInt()
+        listHeight = defaultKeyboardHeight - bottomRowKeyboardHeight - bottomPadding + offset.toInt() - searchBarHeight
     }
 
     fun setListProperties(recycler: RecyclerView) {

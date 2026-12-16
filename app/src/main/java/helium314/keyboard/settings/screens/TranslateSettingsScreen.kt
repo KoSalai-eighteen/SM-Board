@@ -436,32 +436,6 @@ fun TranslateSettingsScreen(onClickBack: () -> Unit) {
 
             Spacer(Modifier.height(16.dp))
 
-            // 0c. AI Rewrite / Tone (toolbar sparkle).
-            val rewriteOn = remember(prefTick) {
-                prefs.getBoolean(helium314.keyboard.keyboard.SMBoardRewriteHelper.PREF_ENABLED, true)
-            }
-            TrSectionTitle("AI Rewrite · စာပြန်ရေးပေးခြင်း", accentBlue, p)
-            IosFrostedCard(p = p) {
-                Row(
-                    modifier = Modifier.fillMaxWidth()
-                        .clickable { prefs.edit { putBoolean(helium314.keyboard.keyboard.SMBoardRewriteHelper.PREF_ENABLED, !rewriteOn) } }
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-                        Text("✦ AI Rewrite", color = p.title, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            "Toolbar sparkle နှိပ်ပြီး ယဉ်ကျေး / Casual / Professional / အမှားပြင် / တိုအောင် ပြန်ရေးပေးသည်။ Gemini သို့မဟုတ် Offline Gemma သုံးသည်။",
-                            color = p.subtitle, fontSize = 11.5.sp, lineHeight = 16.5.sp,
-                        )
-                    }
-                    TrToggle(checked = rewriteOn, accent = accentBlue, dark = dark,
-                        onToggle = { prefs.edit { putBoolean(helium314.keyboard.keyboard.SMBoardRewriteHelper.PREF_ENABLED, it) } })
-                }
-            }
-            Spacer(Modifier.height(16.dp))
-
             // 1. Default Language Pair & Output Mode
             TrSectionTitle("Language & Output · ဘာသာနှင့် စာထည့်ပုံစံ", accentBlue, p)
             IosFrostedCard(p = p) {
@@ -477,7 +451,21 @@ fun TranslateSettingsScreen(onClickBack: () -> Unit) {
                     )
                     Spacer(Modifier.height(6.dp))
                     IosSegmentedPill(
-                        options = listOf("TH → MY" to "th_my", "EN → MY" to "en_my"),
+                        options = listOf("MY → KO" to "my_ko", "MY → JA" to "my_ja", "abc → EN" to "myanglish_en"),
+                        selected = pairId,
+                        onSelect = { prefs.edit { putString(Settings.PREF_TRANS_PAIR, it) } },
+                        p = p,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    IosSegmentedPill(
+                        options = listOf("TH → MY" to "th_my", "EN → MY" to "en_my", "KO → MY" to "ko_my"),
+                        selected = pairId,
+                        onSelect = { prefs.edit { putString(Settings.PREF_TRANS_PAIR, it) } },
+                        p = p,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    IosSegmentedPill(
+                        options = listOf("JA → MY" to "ja_my", "abc → မြန်မာ" to "myanglish_my"),
                         selected = pairId,
                         onSelect = { prefs.edit { putString(Settings.PREF_TRANS_PAIR, it) } },
                         p = p,
@@ -669,7 +657,7 @@ fun TranslateSettingsScreen(onClickBack: () -> Unit) {
                 ) {
                     Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
                         Text("Auto-Speak Translation", color = p.title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                        Text("ဘာသာပြန်ပြီးတာနဲ့ ထိုင်း/EN အသံထွက် အလိုအလျောက်ဖွင့်မည်", color = p.subtitle, fontSize = 11.5.sp)
+                        Text("ဘာသာပြန်ပြီးတာနဲ့ အသံထွက် အလိုအလျောက်ဖွင့်မည် (ထိုင်း/EN/KO/JA စသည်)", color = p.subtitle, fontSize = 11.5.sp)
                     }
                     TrToggle(
                         checked = autoSpeak,

@@ -160,7 +160,6 @@ class KeyboardIconsSet private constructor() {
                     ToolbarKey.THEME -> R.drawable.ic_sm_tb_theme
                     ToolbarKey.TRANSLATE -> R.drawable.ic_sm_tb_translate
                     ToolbarKey.MYANGLISH -> R.drawable.ic_sm_tb_myanglish
-                    ToolbarKey.AI_REWRITE -> R.drawable.ic_sm_tb_ai_rewrite
                 })
             }
         } }
@@ -195,7 +194,6 @@ class KeyboardIconsSet private constructor() {
                     ToolbarKey.THEME -> R.drawable.ic_sm_tb_theme
                     ToolbarKey.TRANSLATE -> R.drawable.ic_sm_tb_translate
                     ToolbarKey.MYANGLISH -> R.drawable.ic_sm_tb_myanglish
-                    ToolbarKey.AI_REWRITE -> R.drawable.ic_sm_tb_ai_rewrite
                     ToolbarKey.VOICE -> R.drawable.sym_keyboard_voice_lxx
                     ToolbarKey.CLIPBOARD -> R.drawable.sym_keyboard_clipboard_lxx
                     ToolbarKey.NUMPAD -> R.drawable.sym_keyboard_numpad_key_lxx
@@ -263,7 +261,6 @@ class KeyboardIconsSet private constructor() {
                     ToolbarKey.THEME -> R.drawable.ic_sm_tb_theme
                     ToolbarKey.TRANSLATE -> R.drawable.ic_sm_tb_translate
                     ToolbarKey.MYANGLISH -> R.drawable.ic_sm_tb_myanglish
-                    ToolbarKey.AI_REWRITE -> R.drawable.ic_sm_tb_ai_rewrite
                     ToolbarKey.VOICE -> R.drawable.sym_keyboard_voice_rounded
                     ToolbarKey.CLIPBOARD -> R.drawable.sym_keyboard_clipboard_rounded
                     ToolbarKey.NUMPAD -> R.drawable.sym_keyboard_numpad_key_lxx

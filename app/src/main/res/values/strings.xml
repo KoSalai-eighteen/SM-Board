@@ -231,17 +231,37 @@
     <!-- "delete_swipe" option to delete entire words by swiping. -->
     <string name="delete_swipe_words">Words</string>
     <!-- Preferences item and dialog title for backup and restore -->
-    <string name="backup_restore_title">Backup and restore</string>
+    <string name="backup_restore_title">Backup &amp; Restore</string>
+    <!-- Summary under the backup and restore preferences item -->
+    <string name="backup_restore_summary">Settings, Myanglish shortcuts &amp; learned words to a JSON file</string>
     <!-- Message for backup and restore dialog -->
-    <string name="backup_restore_message">Save or load from file. Warning: restore will overwrite existing data</string>
+    <string name="backup_restore_message">Export your settings, Myanglish shortcuts and learning, and personal dictionary words to a JSON file, or restore them from one. Your Gemini API key and clipboard history are never included.</string>
     <!-- Error message for backup -->
     <string name="backup_error">Backup error: %s</string>
     <!-- Error message for restore, %s is replaced by the error message -->
     <string name="restore_error">Error restoring the backup: %s</string>
     <!-- backup button -->
-    <string name="button_backup">Backup</string>
+    <string name="button_backup">Export Backup</string>
     <!-- restore button -->
     <string name="button_restore">Restore</string>
+    <!-- Counts shown in backup/restore dialogs -->
+    <string name="backup_summary">%1$d settings, %2$d Myanglish shortcuts, %3$d learned entries and %4$d dictionary words</string>
+    <!-- Title when a backup was exported successfully -->
+    <string name="backup_done_title">Backup Saved</string>
+    <!-- Message when a backup was exported successfully, %s is the backup summary -->
+    <string name="backup_done_message">Saved %s. Keep the file somewhere safe — anyone with it can restore these settings.</string>
+    <!-- Title when exporting a backup failed -->
+    <string name="backup_failed_title">Backup Failed</string>
+    <!-- Title of the restore confirmation dialog -->
+    <string name="restore_confirm_title">Restore Backup?</string>
+    <!-- Restore confirmation message, %s is the backup summary -->
+    <string name="restore_confirm_message">This file contains %s. Restoring replaces your current settings, Myanglish shortcuts and learning. Dictionary words are added without deleting existing ones. Your Gemini API key and clipboard history stay as they are on this device.</string>
+    <!-- Title when a backup was restored successfully -->
+    <string name="restore_done_title">Restore Complete</string>
+    <!-- Message when a backup was restored successfully, %s is the backup summary -->
+    <string name="restore_done_message">Restored %s. Please restart SM-Board (switch to another keyboard and back, or reopen the app) so Myanglish learning and all settings take full effect.</string>
+    <!-- Title when restoring a backup failed -->
+    <string name="restore_failed_title">Restore Failed</string>
     <!-- Message when backup is restored successfully -->
     <string name="backup_restored">Backup restored</string>
     <!-- Preferences item for format for timestamp keycode -->
@@ -1004,6 +1024,24 @@ New dictionary:
     <string name="emoji_search_title">Search emoji</string>
     <!-- Placeholder text for search field -->
     <string name="search_field_placeholder">Search</string>
+    <!-- Placeholder text for emoji search field -->
+    <string name="emoji_search_placeholder">Search emoji</string>
+    <!-- Hint shown in emoji search before typing -->
+    <string name="emoji_search_hint">Search in English, မြန်မာ or Myanglish\nLong-press an emoji for skin tones</string>
+    <!-- Empty state in emoji search when nothing matches -->
+    <string name="emoji_search_no_results">No emoji found\nTry another word in English, မြန်မာ or Myanglish</string>
+    <!-- Clipboard search title bar text -->
+    <string name="clipboard_search_title">Search clipboard</string>
+    <!-- Placeholder text for clipboard search field -->
+    <string name="clipboard_search_placeholder">Search clipboard</string>
+    <!-- Empty state in clipboard panel when there is no history -->
+    <string name="clipboard_empty">No clipboard history yet\nCopy something and it will appear here</string>
+    <!-- Empty state in clipboard search when nothing matches -->
+    <string name="clipboard_search_no_results">No clips found\nTry another word</string>
+    <!-- Hint shown in clipboard search: how to pin -->
+    <string name="clipboard_search_hint">Tap a clip to paste · Long-press to pin or unpin</string>
+    <!-- Label on pinned clipboard cards -->
+    <string name="clipboard_pinned_label">Pinned</string>
     <!-- Button to show later -->
     <string name="ask_later">Ask me later</string>
     <!-- Switch to toggle suggestions when using the spell checker -->
@@ -1348,7 +1386,6 @@ New dictionary:
     <string name="smboard_rounded_corners_summary">Curve the top corners of the keyboard like iOS</string>
     <!-- new strings should go above the section for gesture data gathering -->
     <string name="toolbar_key_translate">Translate</string>
-    <string name="toolbar_key_ai_rewrite">AI Rewrite</string>
     <string name="myanglish">Myanglish (abc→မြန်မာ)</string>
     <string name="toolbar_key_myanglish">Myanglish (abc→မြန်မာ)</string>
     <string name="smboard_myanglish_space_convert">Myanglish Spacebar convert</string>

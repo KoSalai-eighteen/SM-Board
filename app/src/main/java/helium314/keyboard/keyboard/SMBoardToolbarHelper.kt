@@ -39,7 +39,6 @@ object SMBoardToolbarHelper {
     private const val PREF_MIGRATED_V2 = "smboard_tb_v2_ios27"
     private const val PREF_MIGRATED_V3 = "smboard_tb_v3_translate"
     private const val PREF_MIGRATED_V4 = "smboard_tb_v4_myanglish"
-    private const val PREF_MIGRATED_V5 = "smboard_tb_v5_ai_rewrite"
     private const val THEME_OVERLAY_TAG = "smboard_theme_picker_overlay"
 
     private class EditState(
@@ -55,7 +54,6 @@ object SMBoardToolbarHelper {
         ToolbarKey.SETTINGS -> R.drawable.ic_sm_tb_settings
         ToolbarKey.THEME -> R.drawable.ic_sm_tb_theme
         ToolbarKey.TRANSLATE -> R.drawable.ic_sm_tb_translate
-        ToolbarKey.AI_REWRITE -> R.drawable.ic_sm_tb_ai_rewrite
         ToolbarKey.MYANGLISH -> R.drawable.ic_sm_tb_myanglish
         ToolbarKey.VOICE -> R.drawable.ic_sm_tb_voice
         ToolbarKey.UNDO -> R.drawable.ic_sm_tb_undo
@@ -128,7 +126,7 @@ object SMBoardToolbarHelper {
     }
 
     private fun ensureMyanglishKeyMigrated(prefs: SharedPreferences) {
-        if (prefs.getBoolean(PREF_MIGRATED_V4, false)) { ensureAiRewriteKeyMigrated(prefs); return }
+        if (prefs.getBoolean(PREF_MIGRATED_V4, false)) return
         if (prefs.contains(Settings.PREF_TOOLBAR_KEYS)) {
             val raw = prefs.getString(Settings.PREF_TOOLBAR_KEYS, null)
             if (!raw.isNullOrEmpty()) {
@@ -146,28 +144,6 @@ object SMBoardToolbarHelper {
             }
         }
         prefs.edit { putBoolean(PREF_MIGRATED_V4, true) }
-        ensureAiRewriteKeyMigrated(prefs)
-    }
-
-    private fun ensureAiRewriteKeyMigrated(prefs: SharedPreferences) {
-        if (prefs.getBoolean(PREF_MIGRATED_V5, false)) return
-        if (prefs.contains(Settings.PREF_TOOLBAR_KEYS)) {
-            val raw = prefs.getString(Settings.PREF_TOOLBAR_KEYS, null)
-            if (!raw.isNullOrEmpty()) {
-                val sepE = Constants.Separators.ENTRY
-                val sepK = Constants.Separators.KV
-                val list = raw.split(sepE).toMutableList()
-                val hasEnabled = list.any { it == "${ToolbarKey.AI_REWRITE.name}${sepK}true" }
-                if (!hasEnabled) {
-                    list.removeAll { it.startsWith("${ToolbarKey.AI_REWRITE.name}$sepK") }
-                    val trIdx = list.indexOfFirst { it.startsWith("${ToolbarKey.TRANSLATE.name}$sepK") }
-                    val insertAt = if (trIdx >= 0) trIdx + 1 else list.size.coerceAtMost(3)
-                    list.add(insertAt, "${ToolbarKey.AI_REWRITE.name}${sepK}true")
-                    prefs.edit { putString(Settings.PREF_TOOLBAR_KEYS, list.joinToString(sepE)) }
-                }
-            }
-        }
-        prefs.edit { putBoolean(PREF_MIGRATED_V5, true) }
     }
 
     private fun isDarkBg(colors: Colors): Boolean {
@@ -201,22 +177,13 @@ object SMBoardToolbarHelper {
                 AudioAndHapticFeedbackManager.getInstance()
                     .performHapticAndAudioFeedback(KeyCode.NOT_SPECIFIED, btn, HapticEvent.KEY_PRESS)
                 SMBoardTranslateHelper.closeTranslateBar(stripView)
-                SMBoardRewriteHelper.close(stripView)
                 toggleThemePicker(stripView, colors)
-                return@setOnClickListener
-            }
-            if (btn.tag == ToolbarKey.AI_REWRITE) {
-                AudioAndHapticFeedbackManager.getInstance()
-                    .performHapticAndAudioFeedback(KeyCode.NOT_SPECIFIED, btn, HapticEvent.KEY_PRESS)
-                closeThemePicker(stripView)
-                SMBoardRewriteHelper.toggle(stripView, colors)
                 return@setOnClickListener
             }
             if (btn.tag == ToolbarKey.TRANSLATE) {
                 AudioAndHapticFeedbackManager.getInstance()
                     .performHapticAndAudioFeedback(KeyCode.NOT_SPECIFIED, btn, HapticEvent.KEY_PRESS)
                 closeThemePicker(stripView)
-                SMBoardRewriteHelper.close(stripView)
                 SMBoardTranslateHelper.toggleTranslateBar(stripView, colors)
                 return@setOnClickListener
             }
