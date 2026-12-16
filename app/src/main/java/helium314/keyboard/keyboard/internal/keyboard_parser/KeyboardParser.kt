@@ -309,8 +309,8 @@ class KeyboardParser(private val params: KeyboardParams, private val context: Co
         }
         // iPhone Layout: clean bottom row on alphabet & symbol layouts.
         // Myanmar TT Style keeps its own bottom row instead: ၁၂၃, globe, ဝ,
-        // space, ၊, return (the ဝ/၊ keys come from the layout's last row
-        // above, shifted: ွ/။); only emoji/dpad keys are dropped there.
+        // space, ရ, return (the ဝ/ရ keys come from the layout's last row
+        // above, shifted: ္/။); only emoji/dpad keys are dropped there.
         if (isMyanmarTtStyle) {
             functionalKeysBottom.removeAll {
                 it.label == KeyLabel.DPAD || it.label == "emoji"
