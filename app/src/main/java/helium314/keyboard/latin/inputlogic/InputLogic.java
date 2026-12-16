@@ -136,6 +136,23 @@ public final class InputLogic {
 
     private long mCursorMoveExpectedUntil = 0L;
 
+    // SM-Board voice dictation interim (composing) text, shown underlined in
+    // the editor while speaking and replaced by the final transcript on
+    // Done. Exactly one of these is non-null while a voice session has put
+    // text in the editor:
+    // - mVoiceComposingText: live composing region we own and may update,
+    //   finalize (commitText replaces it) or clear (commitText("")).
+    // - mVoiceComposingOrphanedText: the user moved the cursor / typed /
+    //   the editor rejected composing, so we no longer own a composing
+    //   region. The preview may still sit in the editor as plain text; it
+    //   is only ever removed by an exact suffix match before the cursor,
+    //   never by blind deletion, and no further interim updates are sent.
+    private String mVoiceComposingText;
+    private String mVoiceComposingOrphanedText;
+    // We committed an automatic (phantom) space immediately before the
+    // voice text; cancel must remove it, finalize must keep it.
+    private boolean mVoiceComposingLeadingSpace;
+
     /**
      * Create a new instance of the input logic.
      * @param latinIME the instance of the parent LatinIME. We should remove this when we can.
@@ -164,6 +181,10 @@ public final class InputLogic {
      * @param settingsValues the current settings values
      */
     public void startInput(String combiningSpec, SettingsValues settingsValues) {
+        // New editor (or re-shown): any voice interim belongs to the old
+        // one. Keep it as orphaned so finalize/cancel can suffix-delete it
+        // if this turns out to be the same editor and cursor position.
+        orphanVoiceComposingText();
         mConnection.onStartInput();
         mMyanmarEngine.reset();
         if (!mWordComposer.getTypedWord().isEmpty()) {
@@ -219,6 +240,9 @@ public final class InputLogic {
      * Clean up the input logic after input is finished.
      */
     public void finishInput() {
+        // Remove voice interim text; finishComposingText would keep it in
+        // the editor as if it were the final transcript.
+        clearVoiceComposingText();
         if (mWordComposer.isComposingWord()) {
             mConnection.finishComposingText();
             StatsUtils.onWordCommitUserTyped(mWordComposer.getTypedWord(), mWordComposer.isBatchMode());
@@ -239,6 +263,7 @@ public final class InputLogic {
      * @return the complete transaction object
      */
     public InputTransaction onTextInput(SettingsValues settingsValues, Event event, CapsMode keyboardCapsMode, LatinIME.UIHandler handler) {
+        orphanVoiceComposingText();
         String rawText = event.getTextToCommit().toString();
         InputTransaction inputTransaction = new InputTransaction(settingsValues, event,
                 SystemClock.uptimeMillis(), mSpaceState,
@@ -277,6 +302,169 @@ public final class InputLogic {
     }
 
     /**
+     * SM-Board voice: show/update the interim transcript as composing
+     * (underlined) text in the editor while dictation is running. Must be
+     * called on the IME main thread, outside any batch edit. All editor
+     * access goes through {@link RichInputConnection} so its composing
+     * cache and expected selection stay in sync; using the raw
+     * InputConnection here would make onUpdateSelection treat our own
+     * updates as user cursor moves.
+     *
+     * @return false when interim text cannot be shown (selection active --
+     *         composing would replace it and cancel could not restore it;
+     *         password/no-suggestions field; editor rejected composing;
+     *         or the session was orphaned by a cursor move/typing). The
+     *         caller then keeps the preview in the voice bar only and
+     *         inserts the final text through the normal onTextInput path.
+     */
+    public boolean setVoiceComposingText(SettingsValues settingsValues, String text,
+            LatinIME.UIHandler handler) {
+        if (TextUtils.isEmpty(text)) return false;
+        if (mVoiceComposingOrphanedText != null) return false;
+        if (text.equals(mVoiceComposingText)) return true;
+        mConnection.beginBatchEdit();
+        try {
+            if (mVoiceComposingText == null) {
+                // First interim of the session: mirror onTextInput's
+                // prelude so the final text lands exactly where it would
+                // have without interim display.
+                if (mConnection.hasSelection()
+                        || !settingsValues.mInputAttributes.mShouldShowSuggestions) {
+                    return false;
+                }
+                if (mWordComposer.isComposingWord()) {
+                    if (mWordComposer.isCursorFrontOrMiddleOfComposingWord()) {
+                        // Keep the typed word as-is; do not let the voice
+                        // composing region replace it.
+                        mConnection.finishComposingText();
+                        resetComposingState(false);
+                    } else {
+                        commitCurrentAutoCorrection(settingsValues, text, handler);
+                    }
+                }
+                if (SpaceState.PHANTOM == mSpaceState) {
+                    final int selBefore = mConnection.getExpectedSelectionStart();
+                    insertAutomaticSpaceIfOptionsAndTextAllow(settingsValues);
+                    mVoiceComposingLeadingSpace =
+                            mConnection.getExpectedSelectionStart() == selBefore + 1
+                                    && mConnection.getCodePointBeforeCursor() == Constants.CODE_SPACE;
+                    mSpaceState = SpaceState.NONE;
+                }
+            }
+            if (!mConnection.setComposingText(text, 1)) {
+                // Editor rejected composing. It may have ignored the text
+                // or (broken editors) committed it as plain text; clear
+                // any composing region and remember the text as orphaned
+                // so finalize/cancel can suffix-delete it if present
+                // instead of duplicating it. The leading space, if any,
+                // stays: it is the phantom space the final text needs,
+                // and cancel removes it after the orphan.
+                mConnection.commitText("", 1);
+                mVoiceComposingOrphanedText = text;
+                mVoiceComposingText = null;
+                return false;
+            }
+            mVoiceComposingText = text;
+            return true;
+        } finally {
+            mConnection.endBatchEdit();
+        }
+    }
+
+    /**
+     * SM-Board voice: replace the interim composing text with the final
+     * transcript (Done / auto-stop). commitText replaces the composing
+     * region atomically, so the interim is never duplicated.
+     *
+     * @return true if the final text was committed here. False means no
+     *         live composing region (never shown, or orphaned -- in which
+     *         case a still-present orphan preview directly before the
+     *         cursor has been removed) and the caller must insert the
+     *         final text through onTextInput as before.
+     */
+    public boolean finishVoiceComposingText(String finalText) {
+        if (mVoiceComposingText != null) {
+            mConnection.beginBatchEdit();
+            mConnection.commitText(finalText, 1);
+            mConnection.endBatchEdit();
+            mVoiceComposingText = null;
+            mVoiceComposingOrphanedText = null;
+            mVoiceComposingLeadingSpace = false;
+            mSpaceState = SpaceState.NONE;
+            return true;
+        }
+        if (mVoiceComposingOrphanedText != null) {
+            mConnection.beginBatchEdit();
+            deleteVoiceOrphanBeforeCursor();
+            mConnection.endBatchEdit();
+            mVoiceComposingOrphanedText = null;
+            // Keep mVoiceComposingLeadingSpace's space in the editor: it
+            // is the automatic space before the final text, and
+            // mSpaceState is already NONE so onTextInput adds no second.
+            mVoiceComposingLeadingSpace = false;
+        }
+        return false;
+    }
+
+    /**
+     * SM-Board voice: remove interim text without inserting anything
+     * (cancel, no speech, error, new session cleanup). Idempotent.
+     */
+    public void clearVoiceComposingText() {
+        if (mVoiceComposingText != null) {
+            mConnection.beginBatchEdit();
+            // Empty commit replaces (removes) the composing region;
+            // finishComposingText would keep the preview as plain text.
+            mConnection.commitText("", 1);
+            removeVoiceLeadingSpace();
+            mConnection.endBatchEdit();
+            mVoiceComposingText = null;
+        } else if (mVoiceComposingOrphanedText != null) {
+            mConnection.beginBatchEdit();
+            deleteVoiceOrphanBeforeCursor();
+            removeVoiceLeadingSpace();
+            mConnection.endBatchEdit();
+            mVoiceComposingOrphanedText = null;
+        }
+        mVoiceComposingLeadingSpace = false;
+    }
+
+    // Caller must hold a batch edit. Only deletes when the orphan preview
+    // is exactly the text before the cursor; if the user moved away, the
+    // preview is left where it is rather than deleting unrelated text.
+    private void deleteVoiceOrphanBeforeCursor() {
+        final String orphan = mVoiceComposingOrphanedText;
+        if (TextUtils.isEmpty(orphan)) return;
+        final CharSequence before = mConnection.getTextBeforeCursor(orphan.length(), 0);
+        if (orphan.contentEquals(before)) {
+            mConnection.deleteTextBeforeCursor(orphan.length());
+        }
+    }
+
+    // Caller must hold a batch edit, cursor right after where the voice
+    // text was. Restores the phantom-space state so the next typed word
+    // still gets its automatic space after a cancel.
+    private void removeVoiceLeadingSpace() {
+        if (mVoiceComposingLeadingSpace
+                && mConnection.getCodePointBeforeCursor() == Constants.CODE_SPACE) {
+            mConnection.deleteTextBeforeCursor(1);
+            mSpaceState = SpaceState.PHANTOM;
+        }
+    }
+
+    /**
+     * The user took over the editor (cursor move, typing, gesture) while
+     * voice interim text was showing: stop owning the composing region.
+     * No editor access here; cleanup is suffix-guarded at finalize/cancel.
+     */
+    private void orphanVoiceComposingText() {
+        if (mVoiceComposingText != null) {
+            mVoiceComposingOrphanedText = mVoiceComposingText;
+            mVoiceComposingText = null;
+        }
+    }
+
+    /**
      * A suggestion was picked from the suggestion strip.
      * @param settingsValues the current values of the settings.
      * @param suggestionInfo the suggestion info.
@@ -288,6 +476,7 @@ public final class InputLogic {
     // interface
     public InputTransaction onPickSuggestionManually(SettingsValues settingsValues, SuggestedWordInfo suggestionInfo,
             CapsMode keyboardCapsMode, LatinIME.UIHandler handler) {
+        orphanVoiceComposingText();
         if (isInlineEmojiSearchAction()) {
             deleteTextReplacedByEmoji();
         }
@@ -406,6 +595,9 @@ public final class InputLogic {
             // note that arrow keys are not considered, because for them isBelatedExpectedUpdate returns false
             return expectCursorMove;
         }
+        // Not our own update: user/app moved the cursor or changed the
+        // selection, so voice interim text is no longer ours to update.
+        orphanVoiceComposingText();
         if (newSelStart != newSelEnd || newSelStart < oldSelStart || newSelStart > oldSelStart + 2) mMyanmarEngine.reset();
 
         // if all text is gone, we treat it like onStartInput
@@ -488,6 +680,12 @@ public final class InputLogic {
      */
     public InputTransaction onCodeInput(SettingsValues settingsValues, @NonNull Event event,
             CapsMode keyboardCapsMode, LatinIME.UIHandler handler) {
+        // Typing during dictation takes over the editor; the voice key
+        // itself (tap mic again to finish) and modifiers must not.
+        if (event.getKeyCode() != KeyCode.VOICE_INPUT
+                && !KeyCode.INSTANCE.isModifier(event.getKeyCode())) {
+            orphanVoiceComposingText();
+        }
         mJustRevertedACommit = false;
 
         if (GestureDataGatheringKt.useBackgroundGathering && mConnection.hasSelection())
@@ -538,6 +736,7 @@ public final class InputLogic {
     }
 
     public void onStartBatchInput(SettingsValues settingsValues, KeyboardSwitcher keyboardSwitcher, LatinIME.UIHandler handler) {
+        orphanVoiceComposingText();
         mInputLogicHandler.onStartBatchInput();
         handler.showGesturePreviewAndSetSuggestions(SuggestedWords.getEmptyBatchInstance(), false);
         handler.cancelUpdateSuggestionStrip();
@@ -1872,6 +2071,13 @@ public final class InputLogic {
      * @param settingsValues the current values of the settings.
      */
     public void restartSuggestionsOnWordTouchedByCursor(SettingsValues settingsValues) {
+        // Voice interim text owns the composing region; recorrection would
+        // shrink it to the last preview word and duplicate the rest on the
+        // next interim update.
+        if (mVoiceComposingText != null) {
+            mSuggestionStripViewAccessor.setNeutralSuggestionStrip();
+            return;
+        }
         // HACK: We may want to special-case some apps that exhibit bad behavior in case of
         // recorrection. This is a temporary, stopgap measure that will be removed later.
         // TODO: remove this.

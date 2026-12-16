@@ -1275,6 +1275,28 @@ public class LatinIME extends InputMethodService implements
         mKeyboardSwitcher.onEvent(event, getCurrentAutoCapsState(), getCurrentRecapitalizeState());
     }
 
+    // SM-Board voice dictation interim text. See InputLogic#setVoiceComposingText.
+    // All must be called on the main thread.
+    public boolean setVoiceComposingText(String text) {
+        return mInputLogic.setVoiceComposingText(mSettings.getCurrent(), text, mHandler);
+    }
+
+    /**
+     * Commits the final voice transcript by replacing the interim composing
+     * text. Returns false when there was no live composing region, in which
+     * case the caller inserts through {@link #onTextInput(String)} instead.
+     */
+    public boolean finishVoiceComposingText(String text) {
+        if (!mInputLogic.finishVoiceComposingText(text)) return false;
+        mInputLogic.restartSuggestionsOnWordTouchedByCursor(mSettings.getCurrent());
+        mKeyboardSwitcher.updateShiftState(getCurrentAutoCapsState(), getCurrentRecapitalizeState());
+        return true;
+    }
+
+    public void clearVoiceComposingText() {
+        mInputLogic.clearVoiceComposingText();
+    }
+
     public void onStartBatchInput() {
         mInputLogic.onStartBatchInput(mSettings.getCurrent(), mKeyboardSwitcher, mHandler);
         mGestureConsumer.onGestureStarted(mRichImm.getCurrentSubtypeLocale(), mKeyboardSwitcher.getKeyboard());

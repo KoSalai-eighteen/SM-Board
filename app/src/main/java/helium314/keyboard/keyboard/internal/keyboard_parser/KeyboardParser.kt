@@ -39,6 +39,9 @@ import kotlin.math.roundToInt
  */
 class KeyboardParser(private val params: KeyboardParams, private val context: Context) {
     private val isIphoneLayout = context.prefs().getBoolean(Settings.PREF_IPHONE_LAYOUT, Defaults.PREF_IPHONE_LAYOUT)
+    // Myanmar TT Style layout: own bottom row (၁၂၃, globe, space, ၊/။, return)
+    private val isMyanmarTtStyle = params.mId.element.isAlphabet &&
+            params.mId.subtype.mainLayoutName == "myanmar_tt_style"
     private val defaultLabelFlags = when {
         params.mId.element.isAlphabet -> if (isIphoneLayout && params.mId.locale.language != "my")
             params.mLocaleKeyboardInfos.labelFlags or Key.LABEL_FLAGS_DISABLE_HINT_LABEL
@@ -304,8 +307,29 @@ class KeyboardParser(private val params: KeyboardParams, private val context: Co
             )
             baseKeys.removeAt(baseKeys.lastIndex)
         }
-        // iPhone Layout: clean bottom row on alphabet & symbol layouts
-        if (isIphoneLayout && params.mId.element.isAlphaOrSymbol) {
+        // iPhone Layout: clean bottom row on alphabet & symbol layouts.
+        // Myanmar TT Style keeps its own bottom row instead: ၁၂၃, ၊, globe,
+        // space, ။, return (the ၊/။ keys come from the layout's last row
+        // above); only emoji/dpad keys are dropped there.
+        if (isMyanmarTtStyle) {
+            functionalKeysBottom.removeAll {
+                it.label == KeyLabel.DPAD || it.label == "emoji"
+            }
+            // label the symbol key with Myanmar digits, keeping its code
+            functionalKeysBottom.replaceFirst(
+                { it.label == KeyLabel.SYMBOL_ALPHA },
+                { it.copy(newType = KeyType.FUNCTION, newCode = KeyCode.SYMBOL_ALPHA, newLabel = "၁၂၃") }
+            )
+            // globe key: insert if the language-switch setting left it out,
+            // unless the iPhone bottom bar already shows a globe below
+            val bottomBarGlobe = context.prefs().getBoolean(
+                Settings.PREF_IPHONE_BOTTOM_BAR, Defaults.PREF_IPHONE_BOTTOM_BAR)
+            if (!bottomBarGlobe && functionalKeysBottom.none { it.label == KeyLabel.LANGUAGE_SWITCH }) {
+                val spaceIdx = functionalKeysBottom.indexOfFirst { it.label == KeyLabel.SPACE }
+                if (spaceIdx >= 0)
+                    functionalKeysBottom.add(spaceIdx, TextKeyData(label = KeyLabel.LANGUAGE_SWITCH))
+            }
+        } else if (isIphoneLayout && params.mId.element.isAlphaOrSymbol) {
             functionalKeysBottom.removeAll {
                 it.label == KeyLabel.COMMA ||
                 it.label == KeyLabel.PERIOD ||
@@ -439,7 +463,7 @@ class KeyboardParser(private val params: KeyboardParams, private val context: Co
     // some layouts have numbers hardcoded in the main layout (pcqwerty as keys, and others as popups)
     private fun hasBuiltInNumbers() = when (params.mId.subtype.mainLayoutName) {
         "pcqwerty" -> true
-        "lao", "thai", "myanmar_gboard", "myanmar_gboard_4row", "korean_sebeolsik_390", "korean_sebeolsik_final" -> params.mPopupKeyOrder.contains(POPUP_KEYS_LAYOUT)
+        "lao", "thai", "myanmar_gboard", "myanmar_gboard_4row", "myanmar_tt_style", "korean_sebeolsik_390", "korean_sebeolsik_final" -> params.mPopupKeyOrder.contains(POPUP_KEYS_LAYOUT)
         else -> false
     }
 

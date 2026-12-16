@@ -14,8 +14,13 @@ import kotlin.math.min
  * while recording continues, instead of waiting for the whole utterance.
  *
  * Timing model (16 kHz):
- * - A segment is flushed after [FLUSH_SILENCE_SAMPLES] (~0.85 s) of silence
- *   following at least [MIN_SPEECH_SAMPLES] (~0.45 s) of speech.
+ * - A segment is flushed after ~0.40 s of silence following at least
+ *   ~0.30 s of speech, so interim text reaches the editor quickly. 0.40 s
+ *   is well above intra-word gaps (plosive closures, checked-tone endings
+ *   are tens of ms), and the 0.20 s tail pad keeps quiet word endings in
+ *   the flushed audio; a hesitation longer than that splits the utterance
+ *   into two segments, which the transcript join + Burmese spacing fix
+ *   rejoins.
  * - Continuous speech is force-cut at [MAX_SEGMENT_SAMPLES] (~12 s), at the
  *   quietest recent chunk boundary when one is available.
  * - Recording should auto-stop after [AUTO_STOP_SILENCE_SAMPLES] (~2 s) of
@@ -38,12 +43,14 @@ class SMBoardVoiceSegmenter(private val sampleRate: Int = 16000) {
     )
 
     // Tunables, expressed in samples so tests can use a small fake rate.
-    private val minSpeechSamples = (sampleRate * 0.45f).toInt()
-    private val flushSilenceSamples = (sampleRate * 0.85f).toInt()
+    // 0.30 s min speech: short answers ("ဟုတ်ကဲ့") flush as their own
+    // segment; the controller pads the audio back to the engine minimum.
+    private val minSpeechSamples = (sampleRate * 0.30f).toInt()
+    private val flushSilenceSamples = (sampleRate * 0.40f).toInt()
     private val autoStopSilenceSamples = (sampleRate * 2.0f).toInt()
     private val noSpeechTimeoutSamples = (sampleRate * 7.0f).toInt()
     private val maxSegmentSamples = sampleRate * 12
-    private val tailPadSamples = (sampleRate * 0.15f).toInt()
+    private val tailPadSamples = (sampleRate * 0.20f).toInt()
     private val quietWindowSamples = (sampleRate * 1.5f).toInt()
 
     // Adaptive noise floor: quiet rooms keep the sensitive absolute floor,

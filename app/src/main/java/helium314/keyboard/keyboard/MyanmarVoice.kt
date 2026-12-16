@@ -207,7 +207,32 @@ object MyanmarVoiceController {
             sessionGen.incrementAndGet()
             cancelled.set(true); manualStop.set(true); setUi(IDLE, "")
         }
+        // Remove any interim composing text from the editor. Posted to
+        // main, so a segment result racing the cancel either lands before
+        // this (and is removed) or sees the bumped generation in
+        // updateInterim and never reaches the editor.
+        clearInterim()
         SMBoardVoiceBarHelper.dismiss()
+    }
+
+    /**
+     * Shows the accumulated segment transcript in the voice bar and as
+     * underlined composing text in the editor. The generation is rechecked
+     * on the main thread so a result that raced a cancel/new session can
+     * never resurrect interim text after it was cleared.
+     */
+    private fun updateInterim(gen: Int, preview: String) {
+        if (preview.isEmpty()) return
+        SMBoardVoiceBarHelper.updatePreviewText(preview)
+        main.post {
+            if (gen != sessionGen.get() || cancelled.get()) return@post
+            imeRef?.get()?.setVoiceComposingText(preview)
+        }
+    }
+
+    /** Removes interim composing text (cancel / error / no speech). */
+    private fun clearInterim() {
+        main.post { imeRef?.get()?.clearVoiceComposingText() }
     }
 
     @JvmStatic
@@ -222,6 +247,9 @@ object MyanmarVoiceController {
         imeRef = WeakReference(ime)
         val gen = sessionGen.incrementAndGet()
         recording.set(true); manualStop.set(false); cancelled.set(false)
+        // Drop any interim/orphan left by a previous session before this
+        // session's first segment can set new composing text.
+        clearInterim()
         setUi(REC, "● နားထောင်နေပါတယ်...")
         SMBoardVoiceBarHelper.showListeningBar(ime)
         val useGeminiAudio = SMBoardTranslateEngine.isGeminiAudioReady(app)
@@ -273,7 +301,7 @@ object MyanmarVoiceController {
                         val preview = SMBoardVoiceCleanup.fixBurmeseSpacing(
                             geminiCleanTexts.filter { it.isNotEmpty() }.joinToString(" ")
                         )
-                        if (preview.isNotEmpty()) SMBoardVoiceBarHelper.updatePreviewText(preview)
+                        updateInterim(gen, preview)
                         return@execute
                     }
                     val text = MyanmarVoiceEngine.transcribe(app, audio).trim()
@@ -282,9 +310,7 @@ object MyanmarVoiceController {
                     val preview = SMBoardVoiceCleanup.fixBurmeseSpacing(
                         segmentTexts.filter { it.isNotEmpty() }.joinToString(" ")
                     )
-                    if (preview.isNotEmpty()) {
-                        SMBoardVoiceBarHelper.updatePreviewText(preview)
-                    }
+                    updateInterim(gen, preview)
                 } catch (_: Throwable) {
                     segmentError.set(true)
                 }
@@ -295,6 +321,7 @@ object MyanmarVoiceController {
             val minBuf = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
             if (minBuf <= 0) {
                 recording.set(false)
+                clearInterim()
                 SMBoardVoiceBarHelper.dismiss()
                 flash("Mic ဖွင့်၍ မရပါ")
                 return@Thread
@@ -307,6 +334,7 @@ object MyanmarVoiceController {
             }
             if (rec.state != AudioRecord.STATE_INITIALIZED) {
                 rec.release(); recording.set(false)
+                clearInterim()
                 SMBoardVoiceBarHelper.dismiss()
                 flash("Mic ဖွင့်၍ မရပါ")
                 return@Thread
@@ -343,17 +371,20 @@ object MyanmarVoiceController {
                 runCatching { rec.stop() }; runCatching { rec.release() }; recording.set(false)
             }
             if (cancelled.get() || gen != sessionGen.get()) {
+                if (cancelled.get()) clearInterim()
                 setUi(IDLE, "")
                 SMBoardVoiceBarHelper.dismiss()
                 return@Thread
             }
             if (!heard && !manualStop.get()) {
+                clearInterim()
                 SMBoardVoiceBarHelper.dismiss()
                 flash("စကားသံ မကြားရပါ")
                 return@Thread
             }
             val tail = segmenter.finish(count)
             if (useGeminiAudio && count < MIN_TRANSCRIBE_SAMPLES && geminiCleanTexts.isEmpty()) {
+                clearInterim()
                 SMBoardVoiceBarHelper.dismiss()
                 flash("စကားသံ တိုလွန်းပါတယ်")
                 return@Thread
@@ -437,6 +468,7 @@ object MyanmarVoiceController {
                     main.post {
                         busy.set(false)
                         if (gen == sessionGen.get() && !cancelled.get()) {
+                            imeRef?.get()?.clearVoiceComposingText()
                             SMBoardVoiceBarHelper.dismiss()
                             flash(t.message?.take(44) ?: "အသံပြောင်းမရပါ")
                         }
@@ -461,13 +493,22 @@ object MyanmarVoiceController {
         main.post {
             busy.set(false)
             if (gen != sessionGen.get() || cancelled.get()) return@post
+            val targetIme = imeRef?.get()
             if (text.isEmpty()) {
+                targetIme?.clearVoiceComposingText()
                 SMBoardVoiceBarHelper.dismiss()
                 flash("စကားသံ မကြားရပါ")
                 return@post
             }
-            val targetIme = imeRef?.get()
-            targetIme?.onTextInput(text)
+            // Replace the interim composing text with the final transcript
+            // atomically; if interim was never shown (selection, password
+            // field, cursor moved), fall back to the normal insertion.
+            // Either way the final text is inserted exactly once, so the
+            // post-voice undo stack and smart-cleanup suffix guard below
+            // see the same editor state as before interim display existed.
+            if (targetIme?.finishVoiceComposingText(text) != true) {
+                targetIme?.onTextInput(text)
+            }
             setUi(IDLE, "")
             val showBar = app.prefs()
                 .getBoolean(Settings.PREF_VOICE_POST_BAR, Defaults.PREF_VOICE_POST_BAR)
