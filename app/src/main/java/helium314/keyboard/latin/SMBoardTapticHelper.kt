@@ -16,6 +16,7 @@ import kotlin.math.roundToInt
 object SMBoardTapticHelper {
     @Volatile private var cachedEnabled: Boolean = Defaults.PREF_IOS_TAPTIC
     @Volatile private var cachedStrength: String = Defaults.PREF_VIBRATION_STRENGTH
+    @Volatile private var cachedHapticLevel: Int = Defaults.PREF_HAPTIC_LEVEL
     @Volatile private var lastSyncMs: Long = 0L
 
     @JvmStatic
@@ -31,6 +32,7 @@ object SMBoardTapticHelper {
         cachedEnabled = p.getBoolean(Settings.PREF_IOS_TAPTIC, Defaults.PREF_IOS_TAPTIC)
         cachedStrength = p.getString(Settings.PREF_VIBRATION_STRENGTH, Defaults.PREF_VIBRATION_STRENGTH)
             ?: Defaults.PREF_VIBRATION_STRENGTH
+        cachedHapticLevel = p.getInt(Settings.PREF_HAPTIC_LEVEL, Defaults.PREF_HAPTIC_LEVEL)
     }
 
     @JvmStatic
@@ -42,14 +44,29 @@ object SMBoardTapticHelper {
         hapticEvent: HapticEvent,
     ): Boolean {
         sync(ctx)
+        // Unset level + legacy strength (incl. "system" -> level 2, mult 1.0)
+        // reproduces the previous multipliers exactly.
+        val level = SMBoardFeedbackHelper.effectiveHapticLevel(cachedHapticLevel, cachedStrength)
+        return performWithMult(vibrator, category, SMBoardFeedbackHelper.hapticLevelMult(level))
+    }
+
+    /**
+     * Settings slider audition at an explicit 0..4 [level], so the preview
+     * matches real typing. Returns false when taptic is off/unsupported and
+     * the caller should fall back to a one-shot preview.
+     */
+    fun previewLevel(ctx: Context, vibrator: Vibrator?, level: Int): Boolean {
+        sync(ctx)
+        return performWithMult(
+            vibrator,
+            SMBoardFeedbackHelper.CAT_LETTERS,
+            SMBoardFeedbackHelper.hapticLevelMult(level),
+        )
+    }
+
+    private fun performWithMult(vibrator: Vibrator?, category: Int, strengthMult: Float): Boolean {
         if (!cachedEnabled || vibrator == null || !vibrator.hasVibrator()) return false
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
-
-        val strengthMult = when (cachedStrength) {
-            SMBoardFeedbackHelper.VIB_LIGHT -> 0.68f
-            SMBoardFeedbackHelper.VIB_STRONG -> 1.32f
-            else -> 1.0f
-        }
 
         return runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {

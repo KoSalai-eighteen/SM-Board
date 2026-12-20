@@ -104,6 +104,14 @@ object Defaults {
     const val PREF_TWO_FINGER_SWIPE_DOWN = "copy_all"
     const val PREF_SOUND_TYPE = "iphone"
     const val PREF_VIBRATION_STRENGTH = "normal"
+    // Keyboard feel bundle defaults keep current behaviour until opted in:
+    // haptic level unset -> legacy strength, double-tap unset -> system/320ms,
+    // compact preset and firmer pressed state off.
+    const val PREF_HAPTIC_LEVEL = -1
+    const val PREF_DOUBLE_TAP_TIMEOUT = 0
+    const val PREF_COMPACT_FEEL = false
+    const val PREF_COMPACT_FEEL_BACKUP = ""
+    const val PREF_PRESSED_FIRMER = false
     const val PREF_WHEN_SND_MASK = 63
     const val PREF_WHEN_VIB_MASK = 191
     const val PREF_CUSTOM_SND_NORMAL_NAME = ""

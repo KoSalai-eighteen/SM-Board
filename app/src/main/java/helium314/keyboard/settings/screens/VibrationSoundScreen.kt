@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package helium314.keyboard.settings.screens
 
+import android.content.Context
 import android.content.SharedPreferences
+import android.os.Vibrator
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -61,9 +63,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.edit
+import helium314.keyboard.keyboard.KeyboardSwitcher
+import helium314.keyboard.keyboard.SMBoardMotionHelper
 import helium314.keyboard.latin.SMBoardFeedbackHelper
+import helium314.keyboard.latin.SMBoardTapticHelper
 import helium314.keyboard.latin.settings.Defaults
 import helium314.keyboard.latin.settings.Settings
+import helium314.keyboard.latin.settings.createPrefKeyForBooleanSettings
 import helium314.keyboard.latin.utils.prefs
 import kotlin.math.roundToInt
 
@@ -71,6 +77,7 @@ private data class SoundTypeItem(val id: String, val label: String, val note: St
 
 private val SOUND_TYPES = listOf(
     SoundTypeItem(SMBoardFeedbackHelper.SND_CLICK, "Click", "ခလုတ်သံ အပြတ်"),
+    SoundTypeItem(SMBoardFeedbackHelper.SND_FIRM, "Firm Click", "အသံတို ပြတ်သား ခိုင်မာ (~11ms)"),
     SoundTypeItem(SMBoardFeedbackHelper.SND_TYPEWRITER, "Typewriter", "လက်နှိပ်စက်သံ"),
     SoundTypeItem(SMBoardFeedbackHelper.SND_BUBBLE, "Bubble", "ရေပူဖောင်းသံ"),
     SoundTypeItem(SMBoardFeedbackHelper.SND_WOODEN, "Wooden", "သစ်သားခေါက်သံ"),
@@ -93,6 +100,59 @@ private val WHEN_ITEMS = listOf(
     WhenRowItem(SMBoardFeedbackHelper.CAT_AUTOCORRECT, "Autocorrect", "အလိုအလျောက် စာပြင်"),
     WhenRowItem(SMBoardFeedbackHelper.CAT_LONG_PRESS, "Long-press menu", "ဖိထားပြီး Popup ဖွင့်"),
 )
+
+private val HAPTIC_LEVEL_LABELS = listOf("Very light", "Light", "Normal", "Strong", "Very strong")
+
+// Compact / TT-like preset values, applied only when the user opts in.
+private const val COMPACT_HEIGHT_SCALE = 0.92f
+private const val COMPACT_GAP_SCALE = 0.75f
+private const val COMPACT_FONT_SCALE = 0.95f
+private const val COMPACT_HINT_FONT_SCALE = 0.80f
+
+private fun compactScaleKeys(prefix: String): List<String> =
+    (0..3).map { createPrefKeyForBooleanSettings(prefix, it, 2) }
+
+/** Saves the current effective size prefs, then writes the compact values. */
+private fun applyCompactFeel(prefs: SharedPreferences) {
+    val heightKeys = compactScaleKeys(Settings.PREF_KEYBOARD_HEIGHT_SCALE_PREFIX)
+    val gapKeys = compactScaleKeys(Settings.PREF_KEY_GAP_SCALE_PREFIX)
+    prefs.edit {
+        if (prefs.getString(Settings.PREF_COMPACT_FEEL_BACKUP, Defaults.PREF_COMPACT_FEEL_BACKUP).isNullOrBlank()) {
+            val saved = buildList {
+                heightKeys.forEachIndexed { i, k -> add(prefs.getFloat(k, Defaults.PREF_KEYBOARD_HEIGHT_SCALE[i])) }
+                gapKeys.forEachIndexed { i, k -> add(prefs.getFloat(k, Defaults.PREF_KEY_GAP_SCALE[i])) }
+                add(prefs.getFloat(Settings.PREF_FONT_SCALE, Defaults.PREF_FONT_SCALE))
+                add(prefs.getFloat(Settings.PREF_HINT_FONT_SCALE, Defaults.PREF_HINT_FONT_SCALE))
+            }
+            putString(Settings.PREF_COMPACT_FEEL_BACKUP, saved.joinToString(","))
+        }
+        heightKeys.forEach { putFloat(it, COMPACT_HEIGHT_SCALE) }
+        gapKeys.forEach { putFloat(it, COMPACT_GAP_SCALE) }
+        putFloat(Settings.PREF_FONT_SCALE, COMPACT_FONT_SCALE)
+        putFloat(Settings.PREF_HINT_FONT_SCALE, COMPACT_HINT_FONT_SCALE)
+        putBoolean(Settings.PREF_COMPACT_FEEL, true)
+    }
+}
+
+/** Restores the size prefs saved by [applyCompactFeel] (defaults if none). */
+private fun restoreCompactFeel(prefs: SharedPreferences) {
+    val heightKeys = compactScaleKeys(Settings.PREF_KEYBOARD_HEIGHT_SCALE_PREFIX)
+    val gapKeys = compactScaleKeys(Settings.PREF_KEY_GAP_SCALE_PREFIX)
+    val saved = prefs.getString(Settings.PREF_COMPACT_FEEL_BACKUP, Defaults.PREF_COMPACT_FEEL_BACKUP)
+        ?.split(",")?.mapNotNull { it.toFloatOrNull() }
+    prefs.edit {
+        heightKeys.forEachIndexed { i, k ->
+            putFloat(k, saved?.getOrNull(i) ?: Defaults.PREF_KEYBOARD_HEIGHT_SCALE[i])
+        }
+        gapKeys.forEachIndexed { i, k ->
+            putFloat(k, saved?.getOrNull(4 + i) ?: Defaults.PREF_KEY_GAP_SCALE[i])
+        }
+        putFloat(Settings.PREF_FONT_SCALE, saved?.getOrNull(8) ?: Defaults.PREF_FONT_SCALE)
+        putFloat(Settings.PREF_HINT_FONT_SCALE, saved?.getOrNull(9) ?: Defaults.PREF_HINT_FONT_SCALE)
+        putString(Settings.PREF_COMPACT_FEEL_BACKUP, Defaults.PREF_COMPACT_FEEL_BACKUP)
+        putBoolean(Settings.PREF_COMPACT_FEEL, false)
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -126,6 +186,40 @@ fun VibrationSoundScreen(onClickBack: () -> Unit) {
     val customNormalName = remember(prefTick) { prefs.getString(Settings.PREF_CUSTOM_SND_NORMAL_NAME, "") ?: "" }
     val customDeleteName = remember(prefTick) { prefs.getString(Settings.PREF_CUSTOM_SND_DELETE_NAME, "") ?: "" }
     val customModName = remember(prefTick) { prefs.getString(Settings.PREF_CUSTOM_SND_MOD_NAME, "") ?: "" }
+    val hapticLevelPref = remember(prefTick) { prefs.getInt(Settings.PREF_HAPTIC_LEVEL, Defaults.PREF_HAPTIC_LEVEL) }
+    val systemHaptics = SMBoardFeedbackHelper.isSystemHaptics(hapticLevelPref, vibStrength)
+    val effectiveLevel = SMBoardFeedbackHelper.effectiveHapticLevel(hapticLevelPref, vibStrength)
+    val longPressMs = remember(prefTick) { prefs.getInt(Settings.PREF_KEY_LONGPRESS_TIMEOUT, Defaults.PREF_KEY_LONGPRESS_TIMEOUT) }
+    val doubleTapPref = remember(prefTick) { prefs.getInt(Settings.PREF_DOUBLE_TAP_TIMEOUT, Defaults.PREF_DOUBLE_TAP_TIMEOUT) }
+    val keyPreviewOn = remember(prefTick) { prefs.getBoolean(Settings.PREF_POPUP_ON, Defaults.PREF_POPUP_ON) }
+    val compactOn = remember(prefTick) { prefs.getBoolean(Settings.PREF_COMPACT_FEEL, Defaults.PREF_COMPACT_FEEL) }
+    val pressedFirmer = remember(prefTick) { prefs.getBoolean(Settings.PREF_PRESSED_FIRMER, Defaults.PREF_PRESSED_FIRMER) }
+
+    var hapticSlider by remember(effectiveLevel, systemHaptics) { mutableFloatStateOf(effectiveLevel.toFloat()) }
+    var lastHapticPreview by remember { mutableIntStateOf(-1) }
+    // Coerced: the Advanced screen allows a wider long-press range.
+    var longPressSlider by remember(longPressMs) {
+        mutableFloatStateOf(longPressMs.coerceIn(150, 500).toFloat())
+    }
+    var doubleTapSlider by remember(doubleTapPref) {
+        mutableFloatStateOf(if (doubleTapPref > 0) doubleTapPref.coerceIn(180, 500).toFloat() else 300f)
+    }
+
+    fun previewHaptic(level: Int) {
+        val vib = ctx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        if (!SMBoardTapticHelper.previewLevel(ctx, vib, level)) {
+            SMBoardFeedbackHelper.previewHapticLevel(ctx, view, level)
+        }
+    }
+
+    fun writeHapticLevel(level: Int) {
+        prefs.edit {
+            putInt(Settings.PREF_HAPTIC_LEVEL, level)
+            putString(Settings.PREF_VIBRATION_STRENGTH, SMBoardFeedbackHelper.legacyStrengthForLevel(level))
+        }
+        SMBoardFeedbackHelper.invalidateCache()
+        SMBoardTapticHelper.invalidateCache()
+    }
 
     var volSlider by remember(savedVol) { mutableFloatStateOf(SMBoardFeedbackHelper.volumeFloat(savedVol)) }
 
@@ -181,8 +275,8 @@ fun VibrationSoundScreen(onClickBack: () -> Unit) {
                 }
                 Spacer(Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Vibration & sound", color = p.title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                    Text("တုန်ခါမှုနှင့် ခလုတ်နှိပ်သံ", color = p.subtitle, fontSize = 11.5.sp)
+                    Text("Keyboard feel", color = p.title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                    Text("တုန်ခါမှု · ခလုတ်သံ · နှိပ်ရတဲ့ ခံစားချက်", color = p.subtitle, fontSize = 11.5.sp)
                 }
             }
 
@@ -196,7 +290,10 @@ fun VibrationSoundScreen(onClickBack: () -> Unit) {
                             val next = !vibrateOn
                             prefs.edit { putBoolean(Settings.PREF_VIBRATE_ON, next) }
                             SMBoardFeedbackHelper.invalidateCache()
-                            if (next) SMBoardFeedbackHelper.previewVibration(ctx, view, vibStrength)
+                            if (next) {
+                                if (systemHaptics) SMBoardFeedbackHelper.previewVibration(ctx, view, vibStrength)
+                                else previewHaptic(effectiveLevel)
+                            }
                         }
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -212,31 +309,91 @@ fun VibrationSoundScreen(onClickBack: () -> Unit) {
                         onToggle = { next ->
                             prefs.edit { putBoolean(Settings.PREF_VIBRATE_ON, next) }
                             SMBoardFeedbackHelper.invalidateCache()
-                            if (next) SMBoardFeedbackHelper.previewVibration(ctx, view, vibStrength)
+                            if (next) {
+                                if (systemHaptics) SMBoardFeedbackHelper.previewVibration(ctx, view, vibStrength)
+                                else previewHaptic(effectiveLevel)
+                            }
                         },
                     )
                 }
                 IosInsetDivider(p, inset = 16.dp)
                 Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp)) {
-                    Text("Vibration strength", color = p.title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                    Spacer(Modifier.height(2.dp))
-                    Text("Light / Normal / Strong သို့မဟုတ် ဖုန်းမူလ System ရွေးပါ", color = p.subtitle, fontSize = 11.5.sp)
-                    Spacer(Modifier.height(10.dp))
-                    IosSegmentedPill(
-                        options = listOf(
-                            "Light" to SMBoardFeedbackHelper.VIB_LIGHT,
-                            "Normal" to SMBoardFeedbackHelper.VIB_NORMAL,
-                            "Strong" to SMBoardFeedbackHelper.VIB_STRONG,
-                            "System" to SMBoardFeedbackHelper.VIB_SYSTEM,
-                        ),
-                        selected = vibStrength,
-                        onSelect = { s ->
-                            prefs.edit { putString(Settings.PREF_VIBRATION_STRENGTH, s) }
-                            SMBoardFeedbackHelper.invalidateCache()
-                            SMBoardFeedbackHelper.previewVibration(ctx, view, s)
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Haptic strength", color = p.title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                            Text("အဆင့် ၅ ဆင့် · ရွှေ့လိုက်တာနဲ့ တုန်ခါမှု စမ်းပြမည်", color = p.subtitle, fontSize = 11.5.sp)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(accentBlue.copy(alpha = if (dark) 0.24f else 0.14f))
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                        ) {
+                            Text(
+                                if (systemHaptics) "System"
+                                else HAPTIC_LEVEL_LABELS[hapticSlider.roundToInt().coerceIn(0, 4)],
+                                color = if (dark) Color(0xFF9AB8FF) else accentBlue,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                    Slider(
+                        value = hapticSlider,
+                        onValueChange = { v ->
+                            hapticSlider = v
+                            val step = v.roundToInt().coerceIn(0, 4)
+                            if (step != lastHapticPreview) {
+                                lastHapticPreview = step
+                                previewHaptic(step)
+                            }
                         },
-                        p = p,
+                        onValueChangeFinished = {
+                            val step = hapticSlider.roundToInt().coerceIn(0, 4)
+                            hapticSlider = step.toFloat()
+                            lastHapticPreview = -1
+                            writeHapticLevel(step)
+                        },
+                        valueRange = 0f..4f,
+                        steps = 3,
+                        colors = SliderDefaults.colors(
+                            thumbColor = Color.White,
+                            activeTrackColor = accentBlue,
+                            inactiveTrackColor = if (dark) Color(0xFF33333A) else Color(0xFFD1D1D6),
+                        ),
                     )
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Very light", color = p.subtitle, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                        Text("Very strong", color = p.subtitle, fontSize = 11.sp)
+                        Spacer(Modifier.width(10.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(
+                                    if (systemHaptics) accentBlue
+                                    else accentBlue.copy(alpha = if (dark) 0.18f else 0.10f)
+                                )
+                                .clickable {
+                                    prefs.edit {
+                                        putInt(Settings.PREF_HAPTIC_LEVEL, Defaults.PREF_HAPTIC_LEVEL)
+                                        putString(Settings.PREF_VIBRATION_STRENGTH, SMBoardFeedbackHelper.VIB_SYSTEM)
+                                    }
+                                    SMBoardFeedbackHelper.invalidateCache()
+                                    SMBoardTapticHelper.invalidateCache()
+                                    SMBoardFeedbackHelper.previewVibration(
+                                        ctx, view, SMBoardFeedbackHelper.VIB_SYSTEM
+                                    )
+                                }
+                                .padding(horizontal = 12.dp, vertical = 5.dp),
+                        ) {
+                            Text(
+                                "System",
+                                color = if (systemHaptics) Color.White else accentBlue,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
                 }
                 IosInsetDivider(p, inset = 16.dp)
                 Row(
@@ -471,7 +628,98 @@ fun VibrationSoundScreen(onClickBack: () -> Unit) {
 
             Spacer(Modifier.height(18.dp))
 
-            // 3. When Matrix (10 rows)
+            // 3. Timing & preview
+            VsSectionTitle("Timing & preview", accentBlue, p)
+            IosFrostedCard(p = p) {
+                VsMsSlider(
+                    title = "Long-press delay",
+                    mm = "ဖိထားပြီး Popup ပွင့်ရန် ကြာချိန် (မူလ 300 ms · နည်းလေ မြန်လေ)",
+                    valueLabel = "${longPressSlider.roundToInt()} ms",
+                    value = longPressSlider,
+                    range = 150f..500f,
+                    steps = 34,
+                    accent = accentBlue,
+                    dark = dark,
+                    p = p,
+                    onChange = { longPressSlider = it },
+                    onFinished = {
+                        val ms = (longPressSlider.roundToInt() / 10 * 10).coerceIn(150, 500)
+                        longPressSlider = ms.toFloat()
+                        prefs.edit { putInt(Settings.PREF_KEY_LONGPRESS_TIMEOUT, ms) }
+                    },
+                )
+                IosInsetDivider(p, inset = 16.dp)
+                VsMsSlider(
+                    title = "Double-tap speed",
+                    mm = "Shift နှစ်ချက်နှိပ် Caps · မြန်မာ နှစ်ချက်နှိပ် အစားထိုး (နည်းလေ မြန်လေ)",
+                    valueLabel = if (doubleTapPref == 0 && doubleTapSlider.roundToInt() == 300) {
+                        "300 ms · default"
+                    } else {
+                        "${doubleTapSlider.roundToInt()} ms"
+                    },
+                    value = doubleTapSlider,
+                    range = 180f..500f,
+                    steps = 31,
+                    accent = accentBlue,
+                    dark = dark,
+                    p = p,
+                    onChange = { doubleTapSlider = it },
+                    onFinished = {
+                        val ms = (doubleTapSlider.roundToInt() / 10 * 10).coerceIn(180, 500)
+                        doubleTapSlider = ms.toFloat()
+                        prefs.edit { putInt(Settings.PREF_DOUBLE_TAP_TIMEOUT, ms) }
+                    },
+                )
+                IosInsetDivider(p, inset = 16.dp)
+                VsToggleRow(
+                    title = "Key preview popup",
+                    mm = "နှိပ်ထားတဲ့ စာလုံး အပေါ်မှာ ကြီးကြီးပြမည်",
+                    checked = keyPreviewOn,
+                    accent = accentBlue,
+                    dark = dark,
+                    p = p,
+                    onToggle = { next ->
+                        prefs.edit { putBoolean(Settings.PREF_POPUP_ON, next) }
+                        KeyboardSwitcher.getInstance().reloadKeyboard()
+                    },
+                )
+            }
+
+            Spacer(Modifier.height(18.dp))
+
+            // 4. Compact preset & pressed state (both opt-in, default unchanged)
+            VsSectionTitle("Compact & pressed", accentBlue, p)
+            IosFrostedCard(p = p) {
+                VsToggleRow(
+                    title = "Compact (TT-like)",
+                    mm = "Key အမြင့် 92% · Gap 75% · စာလုံး 95% · Hint 80% — ပိတ်လျှင် မူလအတိုင်း ပြန်ရမည်",
+                    checked = compactOn,
+                    accent = accentBlue,
+                    dark = dark,
+                    p = p,
+                    onToggle = { next ->
+                        if (next) applyCompactFeel(prefs) else restoreCompactFeel(prefs)
+                        KeyboardSwitcher.getInstance().setThemeNeedsReload()
+                    },
+                )
+                IosInsetDivider(p, inset = 16.dp)
+                VsToggleRow(
+                    title = "Firmer pressed key",
+                    mm = "နှိပ်ထားချိန် Key ပိုခိုင်ပြီး အရောင် ပိုပြတ်သားမည်",
+                    checked = pressedFirmer,
+                    accent = accentBlue,
+                    dark = dark,
+                    p = p,
+                    onToggle = { next ->
+                        prefs.edit { putBoolean(Settings.PREF_PRESSED_FIRMER, next) }
+                        SMBoardMotionHelper.setPressedFirmer(next)
+                    },
+                )
+            }
+
+            Spacer(Modifier.height(18.dp))
+
+            // 5. When Matrix (10 rows)
             VsSectionTitle("When", accentBlue, p)
             IosFrostedCard(p = p) {
                 Row(
@@ -545,7 +793,11 @@ fun VibrationSoundScreen(onClickBack: () -> Unit) {
                                     prefs.edit { putInt(Settings.PREF_WHEN_VIB_MASK, next) }
                                     SMBoardFeedbackHelper.invalidateCache()
                                     if (vibrateOn && SMBoardFeedbackHelper.isBitOn(next, item.cat)) {
-                                        SMBoardFeedbackHelper.previewVibration(ctx, view, vibStrength)
+                                        if (systemHaptics) {
+                                            SMBoardFeedbackHelper.previewVibration(ctx, view, vibStrength)
+                                        } else {
+                                            previewHaptic(effectiveLevel)
+                                        }
                                     }
                                 },
                             )
@@ -572,15 +824,24 @@ fun VibrationSoundScreen(onClickBack: () -> Unit) {
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
                         .clickable {
+                            if (compactOn) restoreCompactFeel(prefs)
                             prefs.edit {
                                 putString(Settings.PREF_SOUND_TYPE, Defaults.PREF_SOUND_TYPE)
                                 putString(Settings.PREF_VIBRATION_STRENGTH, Defaults.PREF_VIBRATION_STRENGTH)
+                                putInt(Settings.PREF_HAPTIC_LEVEL, Defaults.PREF_HAPTIC_LEVEL)
                                 putFloat(Settings.PREF_KEYPRESS_SOUND_VOLUME, 1.0f)
                                 putInt(Settings.PREF_WHEN_SND_MASK, Defaults.PREF_WHEN_SND_MASK)
                                 putInt(Settings.PREF_WHEN_VIB_MASK, Defaults.PREF_WHEN_VIB_MASK)
+                                putInt(Settings.PREF_KEY_LONGPRESS_TIMEOUT, Defaults.PREF_KEY_LONGPRESS_TIMEOUT)
+                                putInt(Settings.PREF_DOUBLE_TAP_TIMEOUT, Defaults.PREF_DOUBLE_TAP_TIMEOUT)
+                                putBoolean(Settings.PREF_POPUP_ON, Defaults.PREF_POPUP_ON)
+                                putBoolean(Settings.PREF_PRESSED_FIRMER, Defaults.PREF_PRESSED_FIRMER)
                             }
                             volSlider = 1.0f
                             SMBoardFeedbackHelper.invalidateCache()
+                            SMBoardTapticHelper.invalidateCache()
+                            SMBoardMotionHelper.setPressedFirmer(Defaults.PREF_PRESSED_FIRMER)
+                            KeyboardSwitcher.getInstance().reloadKeyboard()
                             statusMsg = "✓ မူလဆက်တင်အတိုင်း ပြန်ထားပြီးပါပြီ"
                         }
                         .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -824,5 +1085,79 @@ private fun CustomSoundSlotRow(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun VsToggleRow(
+    title: String,
+    mm: String,
+    checked: Boolean,
+    accent: Color,
+    dark: Boolean,
+    p: IosPalette,
+    onToggle: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onToggle(!checked) }
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+            Text(title, color = p.title, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
+            Text(mm, color = p.subtitle, fontSize = 11.5.sp, lineHeight = 15.5.sp)
+        }
+        VsToggle(checked = checked, accent = accent, dark = dark, onToggle = onToggle)
+    }
+}
+
+@Composable
+private fun VsMsSlider(
+    title: String,
+    mm: String,
+    valueLabel: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    steps: Int,
+    accent: Color,
+    dark: Boolean,
+    p: IosPalette,
+    onChange: (Float) -> Unit,
+    onFinished: () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                Text(title, color = p.title, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
+                Text(mm, color = p.subtitle, fontSize = 11.5.sp, lineHeight = 15.5.sp)
+            }
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(accent.copy(alpha = if (dark) 0.24f else 0.14f))
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+            ) {
+                Text(
+                    valueLabel,
+                    color = if (dark) Color(0xFF9AB8FF) else accent,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+        Slider(
+            value = value,
+            onValueChange = onChange,
+            onValueChangeFinished = onFinished,
+            valueRange = range,
+            steps = steps,
+            colors = SliderDefaults.colors(
+                thumbColor = Color.White,
+                activeTrackColor = accent,
+                inactiveTrackColor = if (dark) Color(0xFF33333A) else Color(0xFFD1D1D6),
+            ),
+        )
     }
 }

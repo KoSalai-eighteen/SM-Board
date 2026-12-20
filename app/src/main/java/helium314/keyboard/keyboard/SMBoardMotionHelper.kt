@@ -35,6 +35,7 @@ object SMBoardMotionHelper {
     @Volatile private var cachedMode: String = Defaults.PREF_KEY_PRESS_MOTION
     @Volatile private var cachedShortcutAnim: Boolean = Defaults.PREF_SHORTCUT_BAR_ANIM
     @Volatile private var cachedPanelAnim: Boolean = Defaults.PREF_PANEL_ANIM
+    @Volatile private var cachedPressedFirmer: Boolean = Defaults.PREF_PRESSED_FIRMER
     @Volatile private var lastSyncMs: Long = 0L
 
     private val tmp = FloatArray(5) // tx, ty, sx, sy, rot
@@ -53,6 +54,16 @@ object SMBoardMotionHelper {
         cachedMode = p.getString(Settings.PREF_KEY_PRESS_MOTION, Defaults.PREF_KEY_PRESS_MOTION) ?: NONE
         cachedShortcutAnim = p.getBoolean(Settings.PREF_SHORTCUT_BAR_ANIM, Defaults.PREF_SHORTCUT_BAR_ANIM)
         cachedPanelAnim = p.getBoolean(Settings.PREF_PANEL_ANIM, Defaults.PREF_PANEL_ANIM)
+        cachedPressedFirmer = p.getBoolean(Settings.PREF_PRESSED_FIRMER, Defaults.PREF_PRESSED_FIRMER)
+    }
+
+    /** Firmer pressed-key look (opt-in); prefs are synced in onDrawKeyboard. */
+    @JvmStatic
+    fun isPressedFirmer(): Boolean = cachedPressedFirmer
+
+    fun setPressedFirmer(enabled: Boolean) {
+        cachedPressedFirmer = enabled
+        lastSyncMs = SystemClock.uptimeMillis()
     }
 
     fun setMode(mode: String) {

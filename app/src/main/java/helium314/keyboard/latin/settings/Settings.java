@@ -121,6 +121,17 @@ public final class Settings implements SharedPreferences.OnSharedPreferenceChang
     public static final String PREF_TWO_FINGER_SWIPE_DOWN = "smboard_two_finger_swipe_down";
     public static final String PREF_SOUND_TYPE = "smboard_sound_type";
     public static final String PREF_VIBRATION_STRENGTH = "smboard_vibration_strength";
+    // Keyboard feel bundle: -1 = unset (derive from PREF_VIBRATION_STRENGTH,
+    // including "system"); 0..4 = very light .. very strong slider steps.
+    public static final String PREF_HAPTIC_LEVEL = "smboard_haptic_level";
+    // 0 = unset (system double-tap timeout for shift, 320ms Myanmar window);
+    // >0 = explicit double-tap window in ms for both.
+    public static final String PREF_DOUBLE_TAP_TIMEOUT = "smboard_double_tap_timeout";
+    public static final String PREF_COMPACT_FEEL = "smboard_compact_feel";
+    // Effective height/gap/font/hint values saved before the compact preset
+    // overwrote them, comma-separated, restored when the preset is turned off.
+    public static final String PREF_COMPACT_FEEL_BACKUP = "smboard_compact_feel_backup";
+    public static final String PREF_PRESSED_FIRMER = "smboard_pressed_firmer";
     public static final String PREF_WHEN_SND_MASK = "smboard_when_snd_mask";
     public static final String PREF_WHEN_VIB_MASK = "smboard_when_vib_mask";
     public static final String PREF_CUSTOM_SND_NORMAL_NAME = "smboard_custom_snd_normal_name";

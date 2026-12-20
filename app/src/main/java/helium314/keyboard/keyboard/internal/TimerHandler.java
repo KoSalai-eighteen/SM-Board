@@ -8,7 +8,6 @@ package helium314.keyboard.keyboard.internal;
 
 import android.os.Message;
 import android.os.SystemClock;
-import android.view.ViewConfiguration;
 
 import androidx.annotation.NonNull;
 
@@ -16,6 +15,7 @@ import helium314.keyboard.keyboard.Key;
 import helium314.keyboard.keyboard.PointerTracker;
 import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode;
 import helium314.keyboard.latin.common.Constants;
+import helium314.keyboard.latin.settings.Settings;
 import helium314.keyboard.latin.utils.LeakGuardHandlerWrapper;
 
 public final class TimerHandler extends LeakGuardHandlerWrapper<DrawingProxy>
@@ -173,8 +173,9 @@ public final class TimerHandler extends LeakGuardHandlerWrapper<DrawingProxy>
 
     @Override
     public void startDoubleTapShiftKeyTimer() {
+        // SettingsValues resolves the pref, defaulting to the system timeout.
         sendMessageDelayed(obtainMessage(MSG_DOUBLE_TAP_SHIFT_KEY),
-                ViewConfiguration.getDoubleTapTimeout());
+                Settings.getValues().mDoubleTapTimeout);
     }
 
     @Override
