@@ -186,6 +186,16 @@ public final class InputLogic {
         // if this turns out to be the same editor and cursor position.
         orphanVoiceComposingText();
         mConnection.onStartInput();
+        mMyanmarEngine.setConfig(mMyanmarEngine.getConfig().copy(
+                mMyanmarEngine.getConfig().getReorderVowelE(),
+                mMyanmarEngine.getConfig().getReorderMedialRa(),
+                mMyanmarEngine.getConfig().getVisualFirstVowelE(),
+                mMyanmarEngine.getConfig().getVisualFirstMedialRa(),
+                mMyanmarEngine.getConfig().getSortMedials(),
+                mMyanmarEngine.getConfig().getNormalizeVowels(),
+                mMyanmarEngine.getConfig().getAutoSelectAa(),
+                mMyanmarEngine.getConfig().getEnableDoubleTapAlternate(),
+                settingsValues.mMyanmarDoubleTapWindowMs));
         mMyanmarEngine.reset();
         if (!mWordComposer.getTypedWord().isEmpty()) {
             // For messaging apps that offer send button, the IME does not get the opportunity

@@ -43,6 +43,8 @@ object SMBoardFeedbackHelper {
     const val SND_WOODEN = "wooden"
     const val SND_SYSTEM = "system"
     const val SND_IPHONE = "iphone"
+    // Own generated ~11-13ms firm click (scripts/generate_firm_click_sounds.py)
+    const val SND_FIRM = "firm"
     const val SND_CUSTOM = "custom"
 
     const val VIB_SYSTEM = "system"
@@ -58,6 +60,7 @@ object SMBoardFeedbackHelper {
 
     @Volatile private var cachedSoundType: String = Defaults.PREF_SOUND_TYPE
     @Volatile private var cachedVibStrength: String = Defaults.PREF_VIBRATION_STRENGTH
+    @Volatile private var cachedHapticLevel: Int = Defaults.PREF_HAPTIC_LEVEL
     @Volatile private var cachedSndMask: Int = Defaults.PREF_WHEN_SND_MASK
     @Volatile private var cachedVibMask: Int = Defaults.PREF_WHEN_VIB_MASK
     @Volatile private var cachedVolume: Float = Defaults.PREF_KEYPRESS_SOUND_VOLUME
@@ -77,6 +80,7 @@ object SMBoardFeedbackHelper {
         val p = ctx.prefs()
         cachedSoundType = p.getString(Settings.PREF_SOUND_TYPE, Defaults.PREF_SOUND_TYPE) ?: Defaults.PREF_SOUND_TYPE
         cachedVibStrength = p.getString(Settings.PREF_VIBRATION_STRENGTH, Defaults.PREF_VIBRATION_STRENGTH) ?: Defaults.PREF_VIBRATION_STRENGTH
+        cachedHapticLevel = p.getInt(Settings.PREF_HAPTIC_LEVEL, Defaults.PREF_HAPTIC_LEVEL)
         cachedSndMask = p.getInt(Settings.PREF_WHEN_SND_MASK, Defaults.PREF_WHEN_SND_MASK)
         cachedVibMask = p.getInt(Settings.PREF_WHEN_VIB_MASK, Defaults.PREF_WHEN_VIB_MASK)
         cachedVolume = p.getFloat(Settings.PREF_KEYPRESS_SOUND_VOLUME, Defaults.PREF_KEYPRESS_SOUND_VOLUME)
@@ -93,6 +97,7 @@ object SMBoardFeedbackHelper {
         SND_BUBBLE -> "Bubble"
         SND_WOODEN -> "Wooden"
         SND_SYSTEM -> "System"
+        SND_FIRM -> "Firm Click"
         SND_CUSTOM -> "Custom"
         else -> "iPhone"
     }
@@ -102,6 +107,48 @@ object SMBoardFeedbackHelper {
         VIB_STRONG -> "Strong"
         VIB_SYSTEM -> "System"
         else -> "Normal"
+    }
+
+    /**
+     * Effective 0..4 haptic slider step. An explicit level wins; while unset
+     * (-1) the legacy strength maps light=1, normal=2, strong=3 and system
+     * displays as 2 (see [isSystemHaptics]) so existing users feel no change.
+     */
+    fun effectiveHapticLevel(levelPref: Int, strength: String): Int =
+        if (levelPref in 0..4) levelPref else when (strength) {
+            VIB_LIGHT -> 1
+            VIB_STRONG -> 3
+            else -> 2
+        }
+
+    fun isSystemHaptics(levelPref: Int, strength: String): Boolean =
+        levelPref !in 0..4 && strength == VIB_SYSTEM
+
+    /** Legacy strength value kept in sync when the slider writes a level. */
+    fun legacyStrengthForLevel(level: Int): String = when (level.coerceIn(0, 4)) {
+        0, 1 -> VIB_LIGHT
+        3, 4 -> VIB_STRONG
+        else -> VIB_NORMAL
+    }
+
+    /** One-shot (duration ms, amplitude) per level; 1/2/3 match the old
+     *  light/normal/strong values exactly. */
+    fun hapticLevelParams(level: Int): Pair<Long, Int> = when (level.coerceIn(0, 4)) {
+        0 -> 8L to 55
+        1 -> 12L to 95
+        3 -> 30L to 250
+        4 -> 36L to 255
+        else -> 20L to 170
+    }
+
+    /** Taptic composition scale multiplier per level; 1/2/3 match the old
+     *  light/normal/strong multipliers exactly. */
+    fun hapticLevelMult(level: Int): Float = when (level.coerceIn(0, 4)) {
+        0 -> 0.45f
+        1 -> 0.68f
+        3 -> 1.32f
+        4 -> 1.60f
+        else -> 1.0f
     }
 
     fun volumeFloat(raw: Float): Float = if (raw < 0f) 1.0f else raw.coerceIn(0f, 1f)
@@ -152,6 +199,11 @@ object SMBoardFeedbackHelper {
             SLOT_DELETE -> R.raw.sm_snd_wooden_delete
             SLOT_MOD -> R.raw.sm_snd_wooden_mod
             else -> R.raw.sm_snd_wooden_normal
+        }
+        SND_FIRM -> when (slot) {
+            SLOT_DELETE -> R.raw.sm_snd_firm_delete
+            SLOT_MOD -> R.raw.sm_snd_firm_mod
+            else -> R.raw.sm_snd_firm_normal
         }
         else -> when (slot) {
             SLOT_DELETE -> R.raw.sm_snd_iphone_delete
@@ -426,18 +478,15 @@ object SMBoardFeedbackHelper {
             syncPrefs(ctx)
             cachedVibStrength
         } else VIB_SYSTEM
+        val levelPref = if (ctx != null) cachedHapticLevel else Defaults.PREF_HAPTIC_LEVEL
 
-        if (vibrator != null && strength != VIB_SYSTEM) {
+        if (vibrator != null && !isSystemHaptics(levelPref, strength)) {
             val scale = when (hapticEvent) {
                 HapticEvent.KEY_LONG_PRESS -> 1.35f
                 HapticEvent.GESTURE_MOVE, HapticEvent.KEY_REPEAT -> 0.65f
                 else -> 1f
             }
-            val (baseMs, baseAmp) = when (strength) {
-                VIB_LIGHT -> 12L to 95
-                VIB_STRONG -> 30L to 250
-                else -> 20L to 170
-            }
+            val (baseMs, baseAmp) = hapticLevelParams(effectiveHapticLevel(levelPref, strength))
             vibrateOneShot(vibrator, (baseMs * scale).roundToInt().toLong().coerceAtLeast(6L), baseAmp)
             return
         }
@@ -451,14 +500,24 @@ object SMBoardFeedbackHelper {
         )
     }
 
+    /** Slider audition for one 0..4 level (one-shot path). */
+    fun previewHapticLevel(ctx: Context, view: View?, level: Int) {
+        val vib = ctx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        if (vib != null) {
+            val (ms, amp) = hapticLevelParams(level)
+            vibrateOneShot(vib, ms, amp)
+        } else {
+            view?.performHapticFeedback(
+                HapticFeedbackConstants.KEYBOARD_TAP,
+                HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING
+            )
+        }
+    }
+
     fun previewVibration(ctx: Context, view: View?, strength: String) {
         val vib = ctx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
         if (vib != null && strength != VIB_SYSTEM) {
-            val (ms, amp) = when (strength) {
-                VIB_LIGHT -> 12L to 95
-                VIB_STRONG -> 30L to 250
-                else -> 20L to 170
-            }
+            val (ms, amp) = hapticLevelParams(effectiveHapticLevel(Defaults.PREF_HAPTIC_LEVEL, strength))
             vibrateOneShot(vib, ms, amp)
         } else {
             view?.performHapticFeedback(

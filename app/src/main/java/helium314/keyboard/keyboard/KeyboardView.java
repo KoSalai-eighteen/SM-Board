@@ -366,6 +366,10 @@ public class KeyboardView extends View {
         canvas.translate(keyDrawX, keyDrawY);
         if (!key.isSpacer()) {
             SMBoardMotionHelper.applyKeyTransform(this, key, canvas);
+            if (key.isPressed() && SMBoardMotionHelper.isPressedFirmer()) {
+                // Slight firm sink while held; label and background move together.
+                canvas.scale(0.98f, 0.955f, key.getDrawWidth() * 0.5f, key.getHeight() * 0.5f);
+            }
         }
 
         final KeyVisualAttributes attr = key.getVisualAttributes();
@@ -465,6 +469,34 @@ public class KeyboardView extends View {
             }
         }
         SMBoardGlassHelper.drawKeyGlassOverlay(this, key, canvas, bgWidth, bgHeight);
+        if (key.isPressed() && SMBoardMotionHelper.isPressedFirmer()) {
+            // Stronger pressed contrast than the theme's pressed drawable:
+            // dark keys get a light wash, light keys a dark wash, plus a
+            // firmer edge. Inset matches the iOS shift overlay above.
+            final float d = getResources().getDisplayMetrics().density;
+            final float left = 0.7f * d;
+            final float top = 0.7f * d;
+            final float right = bgWidth - 0.7f * d;
+            final float bottom = bgHeight - 1.6f * d;
+            if (right > left + 2f && bottom > top + 2f) {
+                final int keyBg = mColors.get(ColorType.KEY_BACKGROUND);
+                final double luminance = (0.299 * Color.red(keyBg)
+                        + 0.587 * Color.green(keyBg) + 0.114 * Color.blue(keyBg)) / 255.0;
+                final int wash = luminance < 0.5 ? Color.WHITE : Color.BLACK;
+                final float r = Math.min(9f * d, Math.min(right - left, bottom - top) * 0.45f);
+                mSmRectF.set(left, top, right, bottom);
+                mPaint.setStyle(Paint.Style.FILL);
+                mPaint.setColor(wash);
+                mPaint.setAlpha(luminance < 0.5 ? 52 : 42);
+                canvas.drawRoundRect(mSmRectF, r, r, mPaint);
+                mPaint.setStyle(Paint.Style.STROKE);
+                mPaint.setStrokeWidth(1.1f * d);
+                mPaint.setAlpha(luminance < 0.5 ? 110 : 90);
+                canvas.drawRoundRect(mSmRectF, r, r, mPaint);
+                mPaint.setStyle(Paint.Style.FILL);
+                mPaint.setAlpha(255);
+            }
+        }
         canvas.translate(-bgX, -bgY);
     }
 

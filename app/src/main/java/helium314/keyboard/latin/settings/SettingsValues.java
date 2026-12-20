@@ -12,6 +12,7 @@ import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.text.InputType;
+import android.view.ViewConfiguration;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodSubtype;
 
@@ -115,6 +116,10 @@ public class SettingsValues {
     public final int mGestureTrailFadeoutDuration;
     public final boolean mSlidingKeyInputPreviewEnabled;
     public final int mKeyLongpressTimeout;
+    // Resolved double-tap windows: explicit pref wins; while unset the shift
+    // timer keeps the system timeout and Myanmar alternates keep 320ms.
+    public final int mDoubleTapTimeout;
+    public final long mMyanmarDoubleTapWindowMs;
     public final boolean mEnableEmojiAltPhysicalKey;
     public final boolean mEnableHardwareKeyboard;
     public final boolean mIsSplitKeyboardEnabled;
@@ -252,6 +257,9 @@ public class SettingsValues {
 
         // Compute other readable settings
         mKeyLongpressTimeout = prefs.getInt(Settings.PREF_KEY_LONGPRESS_TIMEOUT, Defaults.PREF_KEY_LONGPRESS_TIMEOUT);
+        int doubleTapPref = prefs.getInt(Settings.PREF_DOUBLE_TAP_TIMEOUT, Defaults.PREF_DOUBLE_TAP_TIMEOUT);
+        mDoubleTapTimeout = doubleTapPref > 0 ? doubleTapPref : ViewConfiguration.getDoubleTapTimeout();
+        mMyanmarDoubleTapWindowMs = doubleTapPref > 0 ? doubleTapPref : 320L;
         mKeypressVibrationDuration = prefs.getInt(Settings.PREF_VIBRATION_DURATION_SETTINGS, Defaults.PREF_VIBRATION_DURATION_SETTINGS);
         mKeypressSoundVolume = prefs.getFloat(Settings.PREF_KEYPRESS_SOUND_VOLUME, Defaults.PREF_KEYPRESS_SOUND_VOLUME);
         mEnableEmojiAltPhysicalKey = prefs.getBoolean(Settings.PREF_ENABLE_EMOJI_ALT_PHYSICAL_KEY, Defaults.PREF_ENABLE_EMOJI_ALT_PHYSICAL_KEY);
