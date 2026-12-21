@@ -131,23 +131,23 @@ object SMBoardFeedbackHelper {
         else -> VIB_NORMAL
     }
 
-    /** One-shot (duration ms, amplitude) per level; 1/2/3 match the old
-     *  light/normal/strong values exactly. */
+    /** One-shot (duration ms, amplitude) per level. Feel v2: short + strong
+     *  reads firm/tight; long + weak read soft/buzzy. */
     fun hapticLevelParams(level: Int): Pair<Long, Int> = when (level.coerceIn(0, 4)) {
-        0 -> 8L to 55
-        1 -> 12L to 95
-        3 -> 30L to 250
-        4 -> 36L to 255
-        else -> 20L to 170
+        0 -> 8L to 80
+        1 -> 10L to 130
+        3 -> 14L to 235
+        4 -> 16L to 255
+        else -> 12L to 190
     }
 
-    /** Taptic composition scale multiplier per level; 1/2/3 match the old
-     *  light/normal/strong multipliers exactly. */
+    /** Taptic composition scale multiplier per level. Feel v2 base scales are
+     *  already firm, so Normal (1.0) is the TT-like default feel. */
     fun hapticLevelMult(level: Int): Float = when (level.coerceIn(0, 4)) {
-        0 -> 0.45f
-        1 -> 0.68f
-        3 -> 1.32f
-        4 -> 1.60f
+        0 -> 0.55f
+        1 -> 0.75f
+        3 -> 1.15f
+        4 -> 1.30f
         else -> 1.0f
     }
 

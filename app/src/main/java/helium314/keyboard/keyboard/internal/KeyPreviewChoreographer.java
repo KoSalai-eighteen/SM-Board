@@ -141,6 +141,11 @@ public final class KeyPreviewChoreographer {
         // arbitrary offset.
         int previewY = key.getY() - previewHeight + key.getHeight() - mParams.mPreviewOffset
                 + CoordinateUtils.y(originCoords);
+        if (balloon) {
+            // Real iOS: popup sits above the key/finger, bottom edge near
+            // the key's top edge instead of covering the key itself
+            previewY -= (int) (key.getHeight() * 0.72f);
+        }
 
         ViewLayoutUtils.placeViewAt(keyPreviewView, previewX, previewY, previewWidth, previewHeight);
         keyPreviewView.setPivotX(previewWidth / 2.0f);
@@ -150,13 +155,14 @@ public final class KeyPreviewChoreographer {
     void showKeyPreview(final Key key, final KeyPreviewView keyPreviewView) {
         keyPreviewView.setVisibility(View.VISIBLE);
         mShowingKeyPreviewViews.put(key, keyPreviewView);
-        // iOS balloon pops in from the key: scale up from bottom-center pivot
+        // iOS popup is opaque from the first frame: scale pop only, no
+        // alpha fade (a fade makes the solid fill look translucent glass)
         if (helium314.keyboard.keyboard.SMBoardGlassHelper.isBalloonPreviewEnabled(keyPreviewView.getContext())) {
             keyPreviewView.animate().cancel();
-            keyPreviewView.setAlpha(0.4f);
-            keyPreviewView.setScaleX(0.72f);
-            keyPreviewView.setScaleY(0.72f);
-            keyPreviewView.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(110L).start();
+            keyPreviewView.setAlpha(1f);
+            keyPreviewView.setScaleX(0.85f);
+            keyPreviewView.setScaleY(0.85f);
+            keyPreviewView.animate().scaleX(1f).scaleY(1f).setDuration(90L).start();
         }
     }
 

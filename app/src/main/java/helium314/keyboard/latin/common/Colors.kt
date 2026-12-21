@@ -411,7 +411,10 @@ class DefaultColors (
     private val keyRadiusDp: Float? = null,
     /** suggestion strip floats as a glass pill: strip elements stay transparent */
     private val stripPill: Boolean = false,
+    /** explicit return/action key color; null keeps accent (or functional gray if [grayActionKey]) */
+    private val actionKey: Int? = null,
 ) : Colors {
+    private val actionKeyColor: Int = actionKey ?: if (grayActionKey) functionalKey else accent
     private val navBar: Int
     /** brightened or darkened variant of [background], to be used if exact background color would be
      *  bad contrast, e.g. popup keys popup or no border space bar */
@@ -487,7 +490,8 @@ class DefaultColors (
             keyStateList = if (themeStyle == STYLE_HOLO) pressedStateList(keyBackground, keyBackground)
                 else pressedStateList(brightenOrDarken(keyBackground, true), keyBackground)
             functionalKeyStateList = pressedStateList(brightenOrDarken(functionalKey, true), functionalKey)
-            actionKeyStateList = if (themeStyle == STYLE_HOLO || grayActionKey) functionalKeyStateList
+            actionKeyStateList = if (actionKey != null) pressedStateList(brightenOrDarken(actionKey, true), actionKey)
+                else if (themeStyle == STYLE_HOLO || grayActionKey) functionalKeyStateList
                 else pressedStateList(brightenOrDarken(accent, true), accent)
             spaceBarStateList = if (themeStyle == STYLE_HOLO) pressedStateList(spaceBar, spaceBar)
                 else pressedStateList(brightenOrDarken(spaceBar, true), spaceBar)
@@ -497,6 +501,7 @@ class DefaultColors (
             keyStateList = pressedStateList(keyBackground, Color.TRANSPARENT)
             functionalKeyStateList = keyStateList
             actionKeyStateList = when {
+                actionKey != null -> pressedStateList(brightenOrDarken(actionKey, true), actionKey)
                 themeStyle == STYLE_HOLO -> functionalKeyStateList
                 grayActionKey -> pressedStateList(brightenOrDarken(functionalKey, true), functionalKey)
                 else -> pressedStateList(brightenOrDarken(accent, true), accent)
@@ -519,7 +524,7 @@ class DefaultColors (
     }
 
     override fun get(color: ColorType): Int = when (color) {
-        ACTION_KEY_BACKGROUND -> if (grayActionKey) functionalKey else accent
+        ACTION_KEY_BACKGROUND -> actionKeyColor
         TOOL_BAR_KEY_ENABLED_BACKGROUND, EMOJI_CATEGORY_SELECTED, CLIPBOARD_PIN -> accent
         SHIFT_KEY_ICON -> if (accentShiftedIcon) accent else keyText
         AUTOFILL_BACKGROUND_CHIP -> if (themeStyle == STYLE_MATERIAL && !hasKeyBorders) background else adjustedBackground

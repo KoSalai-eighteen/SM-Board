@@ -72,9 +72,91 @@ import androidx.compose.ui.unit.sp
 import helium314.keyboard.latin.R
 import helium314.keyboard.latin.utils.CloseIcon
 import helium314.keyboard.latin.utils.SearchIcon
+import helium314.keyboard.settings.screens.SMBoardColors
 import helium314.keyboard.settings.screens.SMBoardDimens
 import helium314.keyboard.settings.screens.SMBoardInterFontFamily
 import helium314.keyboard.settings.screens.rememberSMBoardColors
+
+/** Marker for SearchSettingsScreen lists: items after it are folded under
+ *  an expandable "More options" row (settings cleanup B). Search still
+ *  finds them because their Setting definitions stay registered. */
+object SettingsMoreSection
+
+private fun buildSections(settings: List<Any?>): List<Pair<Int?, List<Any>>> {
+    val sections = mutableListOf<Pair<Int?, MutableList<Any>>>()
+    var currentHeader: Int? = null
+    var currentList = mutableListOf<Any>()
+    settings.forEach { item ->
+        when (item) {
+            is Int -> {
+                if (currentList.isNotEmpty()) {
+                    sections.add(currentHeader to currentList)
+                    currentList = mutableListOf()
+                }
+                currentHeader = item
+            }
+            null -> {}
+            else -> currentList.add(item)
+        }
+    }
+    if (currentList.isNotEmpty()) sections.add(currentHeader to currentList)
+    return sections
+}
+
+@Composable
+private fun SettingsSectionCards(
+    sections: List<Pair<Int?, List<Any>>>,
+    colors: SMBoardColors,
+    firstTopPadding: Dp = 4.dp,
+) {
+    sections.forEachIndexed { sIdx, (headerRes, keys) ->
+        if (headerRes != null) {
+            Text(
+                text = stringResource(headerRes).uppercase(),
+                color = colors.sectionHeader,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = SMBoardInterFontFamily,
+                letterSpacing = 0.7.sp,
+                modifier = Modifier.padding(
+                    start = SMBoardDimens.sectionHeaderStartInset,
+                    top = if (sIdx == 0) firstTopPadding else 18.dp,
+                    bottom = 8.dp
+                )
+            )
+        } else if (sIdx > 0) {
+            Spacer(Modifier.height(14.dp))
+        }
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(SMBoardDimens.cardRadius),
+            color = colors.card,
+            border = BorderStroke(0.5.dp, colors.cardBorder)
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                var shown = 0
+                keys.forEach { key ->
+                    val setting = SettingsActivity.settingsContainer[key]
+                    if (setting != null) {
+                        if (shown > 0) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(
+                                    start = SMBoardDimens.rowHorizontalPadding,
+                                    end = SMBoardDimens.separatorEndInset,
+                                ),
+                                thickness = SMBoardDimens.separatorThickness,
+                                color = colors.separator
+                            )
+                        }
+                        setting.Preference()
+                        shown++
+                    }
+                }
+            }
+        }
+    }
+}
 
 @Composable
 fun SearchSettingsScreen(
@@ -84,6 +166,7 @@ fun SearchSettingsScreen(
     content: @Composable (ColumnScope.() -> Unit)? = null
 ) {
     val colors = rememberSMBoardColors()
+    var moreExpanded by remember { mutableStateOf(false) }
 
     SearchScreen(
         onClickBack = onClickBack,
@@ -92,25 +175,11 @@ fun SearchSettingsScreen(
             if (content != null) {
                 content()
             } else {
-                val sections = mutableListOf<Pair<Int?, MutableList<Any>>>()
-                var currentHeader: Int? = null
-                var currentList = mutableListOf<Any>()
-                settings.forEach { item ->
-                    when (item) {
-                        is Int -> {
-                            if (currentList.isNotEmpty()) {
-                                sections.add(currentHeader to currentList)
-                                currentList = mutableListOf()
-                            }
-                            currentHeader = item
-                        }
-                        null -> {}
-                        else -> currentList.add(item)
-                    }
-                }
-                if (currentList.isNotEmpty()) {
-                    sections.add(currentHeader to currentList)
-                }
+                val moreIndex = settings.indexOf(SettingsMoreSection)
+                val mainItems = if (moreIndex >= 0) settings.subList(0, moreIndex) else settings
+                val moreItems = if (moreIndex >= 0) settings.subList(moreIndex + 1, settings.size) else emptyList()
+                val sections = buildSections(mainItems)
+                val moreSections = buildSections(moreItems)
 
                 Column(
                     modifier = Modifier
@@ -119,49 +188,40 @@ fun SearchSettingsScreen(
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
                         .padding(horizontal = SMBoardDimens.screenHorizontal, vertical = 6.dp)
                 ) {
-                    sections.forEachIndexed { sIdx, (headerRes, keys) ->
-                        if (headerRes != null) {
-                            Text(
-                                text = stringResource(headerRes).uppercase(),
-                                color = colors.sectionHeader,
-                                fontSize = 13.sp,
-                                lineHeight = 18.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                fontFamily = SMBoardInterFontFamily,
-                                letterSpacing = 0.7.sp,
-                                modifier = Modifier.padding(
-                                    start = SMBoardDimens.sectionHeaderStartInset,
-                                    top = if (sIdx == 0) 4.dp else 18.dp,
-                                    bottom = 8.dp
-                                )
-                            )
-                        } else if (sIdx > 0) {
-                            Spacer(Modifier.height(14.dp))
-                        }
+                    SettingsSectionCards(sections, colors)
+                    if (moreSections.isNotEmpty()) {
+                        Spacer(Modifier.height(18.dp))
                         Surface(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { moreExpanded = !moreExpanded },
                             shape = RoundedCornerShape(SMBoardDimens.cardRadius),
                             color = colors.card,
                             border = BorderStroke(0.5.dp, colors.cardBorder)
                         ) {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                keys.forEachIndexed { kIdx, key ->
-                                    val setting = SettingsActivity.settingsContainer[key]
-                                    if (setting != null) {
-                                        if (kIdx > 0) {
-                                            HorizontalDivider(
-                                                modifier = Modifier.padding(
-                                                    start = SMBoardDimens.rowHorizontalPadding,
-                                                    end = SMBoardDimens.separatorEndInset,
-                                                ),
-                                                thickness = SMBoardDimens.separatorThickness,
-                                                color = colors.separator
-                                            )
-                                        }
-                                        setting.Preference()
-                                    }
-                                }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = SMBoardDimens.rowHorizontalPadding, vertical = 16.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "More options · နောက်ထပ်",
+                                    color = colors.title,
+                                    fontSize = 16.sp,
+                                    fontFamily = SMBoardInterFontFamily,
+                                )
+                                Text(
+                                    text = if (moreExpanded) "⌄" else "›",
+                                    color = colors.subtitle,
+                                    fontSize = 20.sp,
+                                    fontFamily = SMBoardInterFontFamily,
+                                )
                             }
+                        }
+                        if (moreExpanded) {
+                            SettingsSectionCards(moreSections, colors, firstTopPadding = 14.dp)
                         }
                     }
                     Spacer(Modifier.height(24.dp))

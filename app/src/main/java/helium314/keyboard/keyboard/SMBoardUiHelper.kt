@@ -87,7 +87,7 @@ object SMBoardUiHelper {
     /** iOS 27: suggestion strip + toolbar float inside one glass pill. */
     private fun applyStripPill(ctx: Context, stripContainer: View) {
         val d = ctx.resources.displayMetrics.density
-        val pill = SMBoardGlassHelper.isIosFamilyTheme(KeyboardTheme.resolveActiveThemeName(ctx))
+        val pill = SMBoardGlassHelper.usesStripPill(KeyboardTheme.resolveActiveThemeName(ctx))
         (stripContainer.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
             val h = if (pill) (8 * d).toInt() else 0
             val top = if (pill) (4 * d).toInt() else 0

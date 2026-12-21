@@ -70,25 +70,23 @@ object SMBoardTapticHelper {
 
         return runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                // Feel v2: CLICK everywhere (TICK felt soft even at max);
+                // toolbar keeps the lighter TICK.
                 val prim = when (category) {
-                    SMBoardFeedbackHelper.CAT_SPACE,
-                    SMBoardFeedbackHelper.CAT_ENTER,
-                    SMBoardFeedbackHelper.CAT_FUNCTION,
-                    SMBoardFeedbackHelper.CAT_LONG_PRESS,
-                    SMBoardFeedbackHelper.CAT_AUTOCORRECT -> VibrationEffect.Composition.PRIMITIVE_CLICK
-                    else -> VibrationEffect.Composition.PRIMITIVE_TICK
+                    SMBoardFeedbackHelper.CAT_TOOLBAR -> VibrationEffect.Composition.PRIMITIVE_TICK
+                    else -> VibrationEffect.Composition.PRIMITIVE_CLICK
                 }
                 if (vibrator.areAllPrimitivesSupported(prim)) {
                     val baseScale = when (category) {
-                        SMBoardFeedbackHelper.CAT_LETTERS -> 0.42f
-                        SMBoardFeedbackHelper.CAT_TOOLBAR -> 0.36f
+                        SMBoardFeedbackHelper.CAT_LETTERS -> 0.80f
+                        SMBoardFeedbackHelper.CAT_TOOLBAR -> 0.65f
                         SMBoardFeedbackHelper.CAT_DELETE,
                         SMBoardFeedbackHelper.CAT_REPEAT_DELETE,
-                        SMBoardFeedbackHelper.CAT_SWIPE_DELETE -> 0.64f
+                        SMBoardFeedbackHelper.CAT_SWIPE_DELETE -> 0.95f
                         SMBoardFeedbackHelper.CAT_SPACE,
                         SMBoardFeedbackHelper.CAT_ENTER,
-                        SMBoardFeedbackHelper.CAT_FUNCTION -> 0.72f
-                        else -> 0.85f
+                        SMBoardFeedbackHelper.CAT_FUNCTION -> 1.0f
+                        else -> 1.0f
                     }
                     val scale = (baseScale * strengthMult).coerceIn(0.15f, 1.0f)
                     val eff = VibrationEffect.startComposition().addPrimitive(prim, scale).compose()
@@ -98,15 +96,15 @@ object SMBoardTapticHelper {
             }
 
             val (ms, baseAmp) = when (category) {
-                SMBoardFeedbackHelper.CAT_LETTERS -> 9L to 72
-                SMBoardFeedbackHelper.CAT_TOOLBAR -> 8L to 62
+                SMBoardFeedbackHelper.CAT_LETTERS -> 10L to 200
+                SMBoardFeedbackHelper.CAT_TOOLBAR -> 9L to 150
                 SMBoardFeedbackHelper.CAT_DELETE,
                 SMBoardFeedbackHelper.CAT_REPEAT_DELETE,
-                SMBoardFeedbackHelper.CAT_SWIPE_DELETE -> 11L to 112
+                SMBoardFeedbackHelper.CAT_SWIPE_DELETE -> 12L to 240
                 SMBoardFeedbackHelper.CAT_SPACE,
                 SMBoardFeedbackHelper.CAT_ENTER,
-                SMBoardFeedbackHelper.CAT_FUNCTION -> 14L to 136
-                else -> 17L to 168
+                SMBoardFeedbackHelper.CAT_FUNCTION -> 13L to 255
+                else -> 14L to 255
             }
             val amp = (baseAmp * strengthMult).roundToInt().coerceIn(24, 255)
             val eff = if (vibrator.hasAmplitudeControl()) {
