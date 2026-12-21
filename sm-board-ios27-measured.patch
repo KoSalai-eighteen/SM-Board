@@ -1,0 +1,230 @@
+diff --git a/app/src/main/java/helium314/keyboard/keyboard/KeyboardTheme.kt b/app/src/main/java/helium314/keyboard/keyboard/KeyboardTheme.kt
+index cd72538..23ef498 100644
+--- a/app/src/main/java/helium314/keyboard/keyboard/KeyboardTheme.kt
++++ b/app/src/main/java/helium314/keyboard/keyboard/KeyboardTheme.kt
+@@ -197,8 +197,9 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
+                     SMBoardGlassHelper.buildThemeColors(themeName, themeStyle, hasBorders, context, prefs, backgroundImage)
+                 // iOS-family: gray return key, theme-linked radius, glass pill strip.
+                 // Hint text alpha lowered so Myanmar hints stay subtle.
+-                THEME_IOS27_LIGHT -> DefaultColors(themeStyle, hasBorders, 0xFF007AFF.toInt(), 0xFFE5E7EC.toInt(), 0xFFFFFFFF.toInt(), 0xFFC8CCD4.toInt(), 0xFFFFFFFF.toInt(), 0xFF0D0E12.toInt(), 0x996C707A.toInt(), keyboardBackground = backgroundImage, grayActionKey = true, keyRadiusDp = 9f, stripPill = true)
+-                THEME_IOS27_DARK -> DefaultColors(themeStyle, hasBorders, 0xFF0A84FF.toInt(), 0xFF1E1F23.toInt(), 0xFF43454B.toInt(), 0xFF2E3036.toInt(), 0xFF43454B.toInt(), 0xFFFFFFFF.toInt(), 0x99A0A4AE.toInt(), keyboardBackground = backgroundImage, grayActionKey = true, keyRadiusDp = 9f, stripPill = true)
++                // measured from real iOS keyboard (2026-12-21): all keys one color, return gray, flat strip
++                THEME_IOS27_LIGHT -> DefaultColors(themeStyle, hasBorders, 0xFF007AFF.toInt(), 0xFFCFD0D5.toInt(), 0xFFEBEBEB.toInt(), 0xFFEBEBEB.toInt(), 0xFFEBEBEB.toInt(), 0xFF000000.toInt(), 0x996C707A.toInt(), keyboardBackground = backgroundImage, grayActionKey = true, keyRadiusDp = 7f, stripPill = false, actionKey = 0xFFB0B1B5.toInt())
++                THEME_IOS27_DARK -> DefaultColors(themeStyle, hasBorders, 0xFF0A84FF.toInt(), 0xFF1C1C1C.toInt(), 0xFF3D3D3D.toInt(), 0xFF3D3D3D.toInt(), 0xFF3D3D3D.toInt(), 0xFFFFFFFF.toInt(), 0x99A0A4AE.toInt(), keyboardBackground = backgroundImage, grayActionKey = true, keyRadiusDp = 7f, stripPill = false, actionKey = 0xFF6F6F6F.toInt())
+                 THEME_IOS_LIGHT -> DefaultColors(themeStyle, hasBorders, 0xFF007AFF.toInt(), 0xFFD1D3D9.toInt(), 0xFFFFFFFF.toInt(), 0xFFADB3BC.toInt(), 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), 0x996C6C70.toInt(), keyboardBackground = backgroundImage, grayActionKey = true, keyRadiusDp = 6f, stripPill = true)
+                 THEME_IOS_DARK -> DefaultColors(themeStyle, hasBorders, 0xFF0A84FF.toInt(), 0xFF1C1C1E.toInt(), 0xFF3F3F42.toInt(), 0xFF2C2C2E.toInt(), 0xFF3F3F42.toInt(), 0xFFFFFFFF.toInt(), 0x99AEAEB2.toInt(), keyboardBackground = backgroundImage, grayActionKey = true, keyRadiusDp = 6f, stripPill = true)
+                 THEME_IOS_GLASS_LIGHT -> DefaultColors(themeStyle, hasBorders, 0xFF007AFF.toInt(), 0xCCE5E9F0.toInt(), 0xD9FFFFFF.toInt(), 0xB8C7D0DC.toInt(), 0xD9FFFFFF.toInt(), 0xFF111827.toInt(), 0x99526071.toInt(), keyboardBackground = backgroundImage, grayActionKey = true, keyRadiusDp = 9f, stripPill = true)
+diff --git a/app/src/main/java/helium314/keyboard/keyboard/KeyboardView.java b/app/src/main/java/helium314/keyboard/keyboard/KeyboardView.java
+index e460d3c..cd0763a 100644
+--- a/app/src/main/java/helium314/keyboard/keyboard/KeyboardView.java
++++ b/app/src/main/java/helium314/keyboard/keyboard/KeyboardView.java
+@@ -92,6 +92,7 @@ public class KeyboardView extends View {
+     private Bitmap mOffscreenBuffer;
+     /** Flag for whether the key hints should be displayed */
+     private boolean mShowsHints;
++    private boolean mShowsMyanmarHints;
+     /** Scale for downscaling icons and fixed size backgrounds if keyboard height is set below 80% */
+     private float mIconScaleFactor;
+     /** The canvas for the above mutable keyboard bitmap */
+@@ -283,6 +284,15 @@ public class KeyboardView extends View {
+         }
+     }
+ 
++    private static boolean isMyanmarScript(final String s) {
++        if (s == null) return false;
++        for (int i = 0; i < s.length(); i++) {
++            final char c = s.charAt(i);
++            if (c >= '\u1000' && c <= '\u109F') return true;
++        }
++        return false;
++    }
++
+     private void onDrawKeyboard(@NonNull final Canvas canvas) {
+         final Keyboard keyboard = getKeyboard();
+         if (keyboard == null) {
+@@ -290,6 +300,7 @@ public class KeyboardView extends View {
+         }
+ 
+         mShowsHints = Settings.getValues().mShowsHints;
++        mShowsMyanmarHints = Settings.getValues().mShowsMyanmarHints;
+         final float scale = Settings.getValues().mKeyboardHeightScale;
+         mIconScaleFactor = scale < 0.8f ? scale + 0.2f : 1f;
+         final Paint paint = mPaint;
+@@ -553,11 +564,13 @@ public class KeyboardView extends View {
+             paint.setTextScaleX(1.0f);
+         }
+ 
+-        // Draw hint label.
++        // Draw hint label. Myanmar-script hints have their own on/off toggle.
+         String hintLabel = key.getHintLabel();
+-        Drawable hintIcon = (keyboard == null || !mShowsHints || hintLabel != null) ? null
++        final boolean showsThisHint = mShowsHints
++                && (mShowsMyanmarHints || !isMyanmarScript(hintLabel));
++        Drawable hintIcon = (keyboard == null || !showsThisHint || hintLabel != null) ? null
+                         : key.getHintIcon(keyboard.mIconsSet, params.mAnimAlpha);
+-        if (hintLabel != null && mShowsHints) {
++        if (hintLabel != null && showsThisHint) {
+             paint.setTextSize(key.selectHintTextSize(params) * mHintFontSizeMultiplier);
+             paint.setColor(key.selectHintTextColor(params));
+             paint.setTypeface(KeyboardTypeface.resolve(hintLabel, Typeface.DEFAULT_BOLD));
+diff --git a/app/src/main/java/helium314/keyboard/keyboard/SMBoardGlassHelper.kt b/app/src/main/java/helium314/keyboard/keyboard/SMBoardGlassHelper.kt
+index 82b169a..bf0a160 100644
+--- a/app/src/main/java/helium314/keyboard/keyboard/SMBoardGlassHelper.kt
++++ b/app/src/main/java/helium314/keyboard/keyboard/SMBoardGlassHelper.kt
+@@ -94,6 +94,9 @@ object SMBoardGlassHelper {
+         else -> false
+     }
+ 
++    /** Suggestion strip is flat (iOS style) in every theme; no glass pill. */
++    fun usesStripPill(name: String): Boolean = false
++
+     fun isDarkThemeName(name: String): Boolean = when (name) {
+         KeyboardTheme.THEME_XMAS_CRIMSON_DARK,
+         KeyboardTheme.THEME_XMAS_GLASS_DARK,
+diff --git a/app/src/main/java/helium314/keyboard/keyboard/SMBoardUiHelper.kt b/app/src/main/java/helium314/keyboard/keyboard/SMBoardUiHelper.kt
+index 712ef94..aaf75f3 100644
+--- a/app/src/main/java/helium314/keyboard/keyboard/SMBoardUiHelper.kt
++++ b/app/src/main/java/helium314/keyboard/keyboard/SMBoardUiHelper.kt
+@@ -87,7 +87,7 @@ object SMBoardUiHelper {
+     /** iOS 27: suggestion strip + toolbar float inside one glass pill. */
+     private fun applyStripPill(ctx: Context, stripContainer: View) {
+         val d = ctx.resources.displayMetrics.density
+-        val pill = SMBoardGlassHelper.isIosFamilyTheme(KeyboardTheme.resolveActiveThemeName(ctx))
++        val pill = SMBoardGlassHelper.usesStripPill(KeyboardTheme.resolveActiveThemeName(ctx))
+         (stripContainer.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+             val h = if (pill) (8 * d).toInt() else 0
+             val top = if (pill) (4 * d).toInt() else 0
+diff --git a/app/src/main/java/helium314/keyboard/latin/common/Colors.kt b/app/src/main/java/helium314/keyboard/latin/common/Colors.kt
+index 4bf9090..5a3b99b 100644
+--- a/app/src/main/java/helium314/keyboard/latin/common/Colors.kt
++++ b/app/src/main/java/helium314/keyboard/latin/common/Colors.kt
+@@ -411,7 +411,10 @@ class DefaultColors (
+     private val keyRadiusDp: Float? = null,
+     /** suggestion strip floats as a glass pill: strip elements stay transparent */
+     private val stripPill: Boolean = false,
++    /** explicit return/action key color; null keeps accent (or functional gray if [grayActionKey]) */
++    private val actionKey: Int? = null,
+ ) : Colors {
++    private val actionKeyColor: Int = actionKey ?: if (grayActionKey) functionalKey else accent
+     private val navBar: Int
+     /** brightened or darkened variant of [background], to be used if exact background color would be
+      *  bad contrast, e.g. popup keys popup or no border space bar */
+@@ -487,7 +490,8 @@ class DefaultColors (
+             keyStateList = if (themeStyle == STYLE_HOLO) pressedStateList(keyBackground, keyBackground)
+                 else pressedStateList(brightenOrDarken(keyBackground, true), keyBackground)
+             functionalKeyStateList = pressedStateList(brightenOrDarken(functionalKey, true), functionalKey)
+-            actionKeyStateList = if (themeStyle == STYLE_HOLO || grayActionKey) functionalKeyStateList
++            actionKeyStateList = if (actionKey != null) pressedStateList(brightenOrDarken(actionKey, true), actionKey)
++                else if (themeStyle == STYLE_HOLO || grayActionKey) functionalKeyStateList
+                 else pressedStateList(brightenOrDarken(accent, true), accent)
+             spaceBarStateList = if (themeStyle == STYLE_HOLO) pressedStateList(spaceBar, spaceBar)
+                 else pressedStateList(brightenOrDarken(spaceBar, true), spaceBar)
+@@ -497,6 +501,7 @@ class DefaultColors (
+             keyStateList = pressedStateList(keyBackground, Color.TRANSPARENT)
+             functionalKeyStateList = keyStateList
+             actionKeyStateList = when {
++                actionKey != null -> pressedStateList(brightenOrDarken(actionKey, true), actionKey)
+                 themeStyle == STYLE_HOLO -> functionalKeyStateList
+                 grayActionKey -> pressedStateList(brightenOrDarken(functionalKey, true), functionalKey)
+                 else -> pressedStateList(brightenOrDarken(accent, true), accent)
+@@ -519,7 +524,7 @@ class DefaultColors (
+     }
+ 
+     override fun get(color: ColorType): Int = when (color) {
+-        ACTION_KEY_BACKGROUND -> if (grayActionKey) functionalKey else accent
++        ACTION_KEY_BACKGROUND -> actionKeyColor
+         TOOL_BAR_KEY_ENABLED_BACKGROUND, EMOJI_CATEGORY_SELECTED, CLIPBOARD_PIN -> accent
+         SHIFT_KEY_ICON -> if (accentShiftedIcon) accent else keyText
+         AUTOFILL_BACKGROUND_CHIP -> if (themeStyle == STYLE_MATERIAL && !hasKeyBorders) background else adjustedBackground
+diff --git a/app/src/main/java/helium314/keyboard/latin/settings/Defaults.kt b/app/src/main/java/helium314/keyboard/latin/settings/Defaults.kt
+index 8ecb7df..c4da518 100644
+--- a/app/src/main/java/helium314/keyboard/latin/settings/Defaults.kt
++++ b/app/src/main/java/helium314/keyboard/latin/settings/Defaults.kt
+@@ -193,6 +193,7 @@ object Defaults {
+     const val PREF_SHOW_NUMBER_ROW_HINTS = false
+     const val PREF_CUSTOM_CURRENCY_KEY = ""
+     const val PREF_SHOW_HINTS = true
++    const val PREF_SHOW_MYANMAR_HINTS = true
+     const val PREF_POPUP_KEYS_ORDER = POPUP_KEYS_ORDER_DEFAULT
+     const val PREF_POPUP_KEYS_HINT_ORDER = POPUP_KEYS_LABEL_DEFAULT
+     const val PREF_SHOW_POPUP_HINTS = false
+diff --git a/app/src/main/java/helium314/keyboard/latin/settings/Settings.java b/app/src/main/java/helium314/keyboard/latin/settings/Settings.java
+index 26a4c57..b1100ef 100644
+--- a/app/src/main/java/helium314/keyboard/latin/settings/Settings.java
++++ b/app/src/main/java/helium314/keyboard/latin/settings/Settings.java
+@@ -203,6 +203,7 @@ public final class Settings implements SharedPreferences.OnSharedPreferenceChang
+     public static final String PREF_CUSTOM_CURRENCY_KEY = "custom_currency_key";
+ 
+     public static final String PREF_SHOW_HINTS = "show_hints";
++    public static final String PREF_SHOW_MYANMAR_HINTS = "show_myanmar_hints";
+     public static final String PREF_POPUP_KEYS_ORDER = "popup_keys_order";
+     public static final String PREF_POPUP_KEYS_HINT_ORDER = "popup_keys_labels_order";
+     public static final String PREF_SHOW_POPUP_HINTS = "show_popup_hints";
+diff --git a/app/src/main/java/helium314/keyboard/latin/settings/SettingsValues.java b/app/src/main/java/helium314/keyboard/latin/settings/SettingsValues.java
+index 1e29864..2ee231b 100644
+--- a/app/src/main/java/helium314/keyboard/latin/settings/SettingsValues.java
++++ b/app/src/main/java/helium314/keyboard/latin/settings/SettingsValues.java
+@@ -73,6 +73,7 @@ public class SettingsValues {
+     public final boolean mLocalizedNumberRow;
+     public final boolean mShowNumberRowHints;
+     public final boolean mShowsHints;
++    public final boolean mShowsMyanmarHints;
+     public final boolean mShowsPopupHints;
+     public final boolean mShowTldPopupKeys;
+     public final boolean mSpaceForLangChange;
+@@ -210,6 +211,7 @@ public class SettingsValues {
+         mLocalizedNumberRow = SubtypeUtilsKt.getHasLocalizedNumberRow(selectedSubtype, prefs);
+         mShowNumberRowHints = prefs.getBoolean(Settings.PREF_SHOW_NUMBER_ROW_HINTS, Defaults.PREF_SHOW_NUMBER_ROW_HINTS);
+         mShowsHints = prefs.getBoolean(Settings.PREF_SHOW_HINTS, Defaults.PREF_SHOW_HINTS);
++        mShowsMyanmarHints = prefs.getBoolean(Settings.PREF_SHOW_MYANMAR_HINTS, Defaults.PREF_SHOW_MYANMAR_HINTS);
+         mShowsPopupHints = prefs.getBoolean(Settings.PREF_SHOW_POPUP_HINTS, Defaults.PREF_SHOW_POPUP_HINTS);
+         mShowTldPopupKeys = prefs.getBoolean(Settings.PREF_SHOW_TLD_POPUP_KEYS, Defaults.PREF_SHOW_TLD_POPUP_KEYS);
+         mSpaceForLangChange = prefs.getBoolean(Settings.PREF_SPACE_TO_CHANGE_LANG, Defaults.PREF_SPACE_TO_CHANGE_LANG);
+diff --git a/app/src/main/java/helium314/keyboard/latin/suggestions/SuggestionStripView.kt b/app/src/main/java/helium314/keyboard/latin/suggestions/SuggestionStripView.kt
+index eab2768..007d18d 100644
+--- a/app/src/main/java/helium314/keyboard/latin/suggestions/SuggestionStripView.kt
++++ b/app/src/main/java/helium314/keyboard/latin/suggestions/SuggestionStripView.kt
+@@ -107,7 +107,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
+             wordViews.add(word)
+             val divider = inflater.inflate(R.layout.suggestion_divider, null)
+             // iOS 27 pill strip has no dividers between suggestions
+-            divider.alpha = if (SMBoardGlassHelper.isIosFamilyTheme(KeyboardTheme.resolveActiveThemeName(context))) 0f else 0.25f
++            divider.alpha = if (SMBoardGlassHelper.usesStripPill(KeyboardTheme.resolveActiveThemeName(context))) 0f else 0.25f
+             divider.scaleY = 0.48f
+             dividerViews.add(divider)
+             val info = TextView(context, null, R.attr.suggestionWordStyle)
+diff --git a/app/src/main/java/helium314/keyboard/settings/screens/PreferencesScreen.kt b/app/src/main/java/helium314/keyboard/settings/screens/PreferencesScreen.kt
+index 8145a8a..f44ad5c 100644
+--- a/app/src/main/java/helium314/keyboard/settings/screens/PreferencesScreen.kt
++++ b/app/src/main/java/helium314/keyboard/settings/screens/PreferencesScreen.kt
+@@ -73,6 +73,7 @@ fun PreferencesScreen(
+     val items = listOf(
+         R.string.settings_category_input,
+         Settings.PREF_SHOW_HINTS,
++        Settings.PREF_SHOW_MYANMAR_HINTS,
+         if (prefs.getBoolean(Settings.PREF_SHOW_HINTS, Defaults.PREF_SHOW_HINTS))
+             Settings.PREF_POPUP_KEYS_HINT_ORDER else null,
+         Settings.PREF_POPUP_KEYS_ORDER,
+@@ -142,6 +143,9 @@ fun createPreferencesSettings(context: Context) = listOf(
+     Setting(context, Settings.PREF_SHOW_HINTS, R.string.show_hints, R.string.show_hints_summary) {
+         SwitchPreference(it, Defaults.PREF_SHOW_HINTS) { KeyboardSwitcher.getInstance().reloadKeyboard() }
+     },
++    Setting(context, Settings.PREF_SHOW_MYANMAR_HINTS, R.string.show_myanmar_hints, R.string.show_myanmar_hints_summary) {
++        SwitchPreference(it, Defaults.PREF_SHOW_MYANMAR_HINTS) { KeyboardSwitcher.getInstance().reloadKeyboard() }
++    },
+     Setting(context, Settings.PREF_POPUP_KEYS_HINT_ORDER, R.string.hint_source) {
+         ReorderSwitchPreference(it, Defaults.PREF_POPUP_KEYS_HINT_ORDER)
+     },
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index 6a9f276..a9ff677 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -339,6 +339,8 @@
+     <string name="show_hints">Show key hints</string>
+     <!-- Description of the settings to show hints -->
+     <string name="show_hints_summary">Show long-press hints</string>
++    <string name="show_myanmar_hints">Myanmar key hints</string>
++    <string name="show_myanmar_hints_summary">Show small Myanmar hint letters on keys</string>
+     <!-- Preferences item to set popup key order and select hints source -->
+     <string name="popup_order_and_hint_source">Popup key order and hints source</string>
+     <!-- Title of the setting to select key hints source -->
