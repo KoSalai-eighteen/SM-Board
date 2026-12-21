@@ -8,7 +8,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
-import helium314.keyboard.keyboard.KeyboardSwitcher
 import helium314.keyboard.latin.R
 import helium314.keyboard.latin.settings.Defaults
 import helium314.keyboard.latin.settings.Settings
@@ -19,12 +18,10 @@ import helium314.keyboard.latin.utils.prefs
 import helium314.keyboard.settings.Setting
 import helium314.keyboard.settings.SearchSettingsScreen
 import helium314.keyboard.settings.SettingsActivity
-import helium314.keyboard.settings.preferences.SliderPreference
 import helium314.keyboard.settings.preferences.SwitchPreference
 import helium314.keyboard.latin.utils.Theme
 import helium314.keyboard.settings.initPreview
 import helium314.keyboard.latin.utils.previewDark
-import androidx.core.content.edit
 
 @Composable
 fun GestureTypingScreen(
@@ -63,18 +60,6 @@ fun createGestureTypingSettings(context: Context) = listOf(
         R.string.gesture_floating_preview_static, R.string.gesture_floating_preview_static_summary)
     {
         SwitchPreference(it, Defaults.PREF_GESTURE_FLOATING_PREVIEW_TEXT)
-    },
-    { def ->
-        val ctx = LocalContext.current
-        SwitchPreference(def, Defaults.PREF_GESTURE_FLOATING_PREVIEW_DYNAMIC) {
-            // is this complexity and 2 pref keys for one setting really needed?
-            // default value is based on system reduced motion
-            val default = Settings.readGestureDynamicPreviewDefault(ctx)
-            val followingSystem = it == default
-            // allow the default to be overridden
-            ctx.prefs().edit { putBoolean(Settings.PREF_GESTURE_DYNAMIC_PREVIEW_FOLLOW_SYSTEM, followingSystem) }
-            KeyboardSwitcher.getInstance().setThemeNeedsReload()
-        }
     },
     Setting(context, Settings.PREF_GESTURE_SPACE_AWARE, R.string.gesture_space_aware, R.string.gesture_space_aware_summary) {
         SwitchPreference(it, Defaults.PREF_GESTURE_SPACE_AWARE)
