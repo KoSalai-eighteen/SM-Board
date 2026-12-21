@@ -176,7 +176,6 @@ fun VibrationSoundScreen(onClickBack: () -> Unit) {
     }
 
     val vibrateOn = remember(prefTick) { prefs.getBoolean(Settings.PREF_VIBRATE_ON, Defaults.PREF_VIBRATE_ON) }
-    val vibrateDnd = remember(prefTick) { prefs.getBoolean(Settings.PREF_VIBRATE_IN_DND_MODE, Defaults.PREF_VIBRATE_IN_DND_MODE) }
     val vibStrength = remember(prefTick) { prefs.getString(Settings.PREF_VIBRATION_STRENGTH, Defaults.PREF_VIBRATION_STRENGTH) ?: Defaults.PREF_VIBRATION_STRENGTH }
     val soundOn = remember(prefTick) { prefs.getBoolean(Settings.PREF_SOUND_ON, Defaults.PREF_SOUND_ON) }
     val soundType = remember(prefTick) { prefs.getString(Settings.PREF_SOUND_TYPE, Defaults.PREF_SOUND_TYPE) ?: Defaults.PREF_SOUND_TYPE }
@@ -394,25 +393,6 @@ fun VibrationSoundScreen(onClickBack: () -> Unit) {
                             )
                         }
                     }
-                }
-                IosInsetDivider(p, inset = 16.dp)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { prefs.edit { putBoolean(Settings.PREF_VIBRATE_IN_DND_MODE, !vibrateDnd) } }
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Vibrate in Do Not Disturb", color = p.title, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
-                        Text("DND ဖွင့်ထားချိန်မှာပါ တုန်ခါမည်", color = p.subtitle, fontSize = 11.sp)
-                    }
-                    VsToggle(
-                        checked = vibrateDnd,
-                        accent = accentBlue,
-                        dark = dark,
-                        onToggle = { prefs.edit { putBoolean(Settings.PREF_VIBRATE_IN_DND_MODE, it) } },
-                    )
                 }
             }
 

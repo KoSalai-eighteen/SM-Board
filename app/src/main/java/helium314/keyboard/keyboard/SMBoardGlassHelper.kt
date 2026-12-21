@@ -8,9 +8,6 @@ import android.content.SharedPreferences
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.PixelFormat
-import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
@@ -489,11 +486,12 @@ object SMBoardGlassHelper {
         }
     }
 
-    /** iOS balloon key preview: only for iOS-family themes, respecting the glass popup pref. */
+    /** Real-iOS key-press popup for every theme; the Liquid Glass popup
+     *  setting still turns it off (classic preview then). */
     @JvmStatic
     fun isBalloonPreviewEnabled(ctx: Context): Boolean {
         syncPrefs(ctx)
-        return cachedGlassPopup && isIosFamilyTheme(cachedTheme)
+        return cachedGlassPopup
     }
 
     /**
@@ -504,23 +502,18 @@ object SMBoardGlassHelper {
     fun prepareBalloonPreview(view: KeyPreviewView, keyDrawWidthPx: Int, keyHeightPx: Int): Boolean {
         if (!isBalloonPreviewEnabled(view.context)) return false
         val d = view.resources.displayMetrics.density
-        // iOS balloon proportions: ~1.35x key width, ~2.0x key height total
-        // (body + short neck). Exact size is enforced via min=max and an
-        // EXACTLY measure in the choreographer; without it the balloon
-        // drawable has no intrinsic size and the preview height explodes.
-        val widthPx = (keyDrawWidthPx * 1.35f).roundToInt()
-            .coerceIn((56f * d).roundToInt(), (76f * d).roundToInt())
-        val heightPx = (keyHeightPx * 2.0f).roundToInt()
-            .coerceIn((84f * d).roundToInt(), (112f * d).roundToInt())
-        // Glyph at normal aspect, magnified but capped so it fits the body:
-        // the stock preview size is already ~0.82x key size.
+        // Real iOS (measured from iDroid video): small solid rounded square
+        // about key size, glyph centred — no tall balloon/neck. Exact size
+        // via min=max + EXACTLY measure in the choreographer.
+        val widthPx = (keyDrawWidthPx * 1.18f).roundToInt()
+            .coerceIn((44f * d).roundToInt(), (62f * d).roundToInt())
+        val heightPx = (keyHeightPx * 1.08f).roundToInt()
+            .coerceIn((44f * d).roundToInt(), (58f * d).roundToInt())
         if (!view.text.isNullOrEmpty()) {
-            view.textSize = min(view.textSize * 1.15f, keyHeightPx * 0.60f)
+            view.textSize = min(view.textSize * 1.10f, keyHeightPx * 0.58f)
         }
-        view.setPadding(
-            (8f * d).roundToInt(), (8f * d).roundToInt(),
-            (8f * d).roundToInt(), (26f * d).roundToInt() // short neck
-        )
+        val pad = (4f * d).roundToInt()
+        view.setPadding(pad, pad, pad, pad)
         view.minWidth = widthPx
         view.maxWidth = widthPx
         view.minHeight = heightPx
@@ -533,26 +526,31 @@ object SMBoardGlassHelper {
      * center sits across the (possibly edge-clamped) preview, 0..1.
      */
     @JvmStatic
-    fun applyBalloonPreview(view: KeyPreviewView, tailCenterFraction: Float): Boolean {
+    fun applyBalloonPreview(view: KeyPreviewView, @Suppress("UNUSED_PARAMETER") tailCenterFraction: Float): Boolean {
         if (!isBalloonPreviewEnabled(view.context)) return false
         val d = view.resources.displayMetrics.density
         val theme = cachedTheme
         val dark = isDarkThemeName(theme)
+        // Opaque iOS popup grays (dark ~#484848, light white)
         val fillColor = when (theme) {
-            KeyboardTheme.THEME_XMAS_CRIMSON_DARK -> 0xF2952A3C.toInt()
-            KeyboardTheme.THEME_XMAS_SNOW_LIGHT -> 0xF2F7FBF6.toInt()
-            KeyboardTheme.THEME_XMAS_GLASS_DARK -> 0xF21B5440.toInt()
-            KeyboardTheme.THEME_XMAS_GLASS_LIGHT -> 0xF2F4FBF2.toInt()
-            KeyboardTheme.THEME_LIQUID_CLEAR_DARK -> 0xF0252832.toInt()
-            else -> if (dark) 0xF23B3E47.toInt() else 0xF2FFFFFF.toInt()
+            KeyboardTheme.THEME_XMAS_CRIMSON_DARK -> 0xFF952A3C.toInt()
+            KeyboardTheme.THEME_XMAS_SNOW_LIGHT -> 0xFFF7FBF6.toInt()
+            KeyboardTheme.THEME_XMAS_GLASS_DARK -> 0xFF1B5440.toInt()
+            KeyboardTheme.THEME_XMAS_GLASS_LIGHT -> 0xFFF4FBF2.toInt()
+            else -> if (dark) 0xFF484848.toInt() else 0xFFFFFFFF.toInt()
         }
-        val strokeColor = if (dark) 0x62FFFFFF.toInt() else 0xD9FFFFFF.toInt()
-        view.background = BalloonDrawable(
-            fillColor, strokeColor, tailCenterFraction.coerceIn(0.18f, 0.82f), d
-        )
+        view.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 10f * d
+            setColor(fillColor)
+            setStroke(
+                (0.8f * d).roundToInt().coerceAtLeast(1),
+                if (dark) 0x33FFFFFF.toInt() else 0x1A000000.toInt()
+            )
+        }
         view.setTextColor(if (dark) 0xFFFFFFFF.toInt() else 0xFF0D0E12.toInt())
         view.setTextScaleX(1.0f)
-        view.elevation = 0f // soft shadow is drawn by the drawable itself
+        view.elevation = 6f * d
         return true
     }
 
@@ -567,8 +565,8 @@ object SMBoardGlassHelper {
         val dark = isDarkThemeName(cachedTheme)
         val gd = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = 15f * d
-            setColor(if (dark) 0xE83B3E47.toInt() else 0xEBFFFFFF.toInt())
+            cornerRadius = 10f * d
+            setColor(if (dark) 0xFF484848.toInt() else 0xFFFFFFFF.toInt())
             setStroke(
                 (1.15f * d).roundToInt().coerceAtLeast(1),
                 if (dark) 0x62FFFFFF.toInt() else 0xE6FFFFFF.toInt()
@@ -585,20 +583,20 @@ object SMBoardGlassHelper {
         return true
     }
 
-    /** iOS long-press popup: single-row glass pill, only for iOS-family themes. */
+    /** Real-iOS long-press popup pill for every theme (glass popup pref). */
     @JvmStatic
     fun isIosPopupPillEnabled(ctx: Context): Boolean {
         syncPrefs(ctx)
-        return isIosFamilyTheme(cachedTheme)
+        return cachedGlassPopup
     }
 
     private fun popupPillFillColor(): Int = when (cachedTheme) {
-        KeyboardTheme.THEME_XMAS_CRIMSON_DARK -> 0xF2952A3C.toInt()
-        KeyboardTheme.THEME_XMAS_SNOW_LIGHT -> 0xF2F7FBF6.toInt()
-        KeyboardTheme.THEME_XMAS_GLASS_DARK -> 0xF21B5440.toInt()
-        KeyboardTheme.THEME_XMAS_GLASS_LIGHT -> 0xF2F4FBF2.toInt()
-        KeyboardTheme.THEME_LIQUID_CLEAR_DARK -> 0xF0252832.toInt()
-        else -> if (isDarkThemeName(cachedTheme)) 0xF23B3E47.toInt() else 0xF2FFFFFF.toInt()
+        KeyboardTheme.THEME_XMAS_CRIMSON_DARK -> 0xFF952A3C.toInt()
+        KeyboardTheme.THEME_XMAS_SNOW_LIGHT -> 0xFFF7FBF6.toInt()
+        KeyboardTheme.THEME_XMAS_GLASS_DARK -> 0xFF1B5440.toInt()
+        KeyboardTheme.THEME_XMAS_GLASS_LIGHT -> 0xFFF4FBF2.toInt()
+        // opaque iOS pill gray (measured ~#383838 dark, white light)
+        else -> if (isDarkThemeName(cachedTheme)) 0xFF383838.toInt() else 0xFFFFFFFF.toInt()
     }
 
     /** Glass pill background for the long-press popup panel. */
@@ -612,8 +610,8 @@ object SMBoardGlassHelper {
             cornerRadius = 999f * d // fully rounded ends, iOS pill
             setColor(popupPillFillColor())
             setStroke(
-                (1f * d).roundToInt().coerceAtLeast(1),
-                if (dark) 0x62FFFFFF.toInt() else 0xD9FFFFFF.toInt()
+                (0.8f * d).roundToInt().coerceAtLeast(1),
+                if (dark) 0x33FFFFFF.toInt() else 0x1A000000.toInt()
             )
         }
         view.elevation = 8f * d
@@ -628,19 +626,16 @@ object SMBoardGlassHelper {
         val insetY = 4f * density
         val rect = RectF(insetX, insetY, keyWidth - insetX, keyHeight - insetY)
         if (rect.width() <= 2f || rect.height() <= 2f) return
-        val r = rect.height() / 2f
+        val r = 9f * density // iOS selected = lighter rounded rect
         fillPaint.color = when {
             cachedTheme == KeyboardTheme.THEME_XMAS_CRIMSON_DARK -> 0xFFB03A4B.toInt()
             cachedTheme == KeyboardTheme.THEME_XMAS_GLASS_DARK -> 0xFF2E7D5B.toInt()
             cachedTheme == KeyboardTheme.THEME_XMAS_GLASS_LIGHT -> 0xFFCFE6D6.toInt()
             cachedTheme == KeyboardTheme.THEME_XMAS_SNOW_LIGHT -> 0xFFDCEADF.toInt()
-            dark -> 0xFF55585F.toInt()
-            else -> 0xFFD9E4F5.toInt()
+            dark -> 0xFF585858.toInt()
+            else -> 0xFFE3E3E8.toInt()
         }
         canvas.drawRoundRect(rect, r, r, fillPaint)
-        strokePaint.strokeWidth = 0.9f * density
-        strokePaint.color = if (dark) 0x8CFFFFFF.toInt() else 0xFFFFFFFF.toInt()
-        canvas.drawRoundRect(rect, r, r, strokePaint)
     }
 
     /** Reset balloon padding/min-size when falling back to the legacy preview. */
@@ -653,92 +648,4 @@ object SMBoardGlassHelper {
         view.maxHeight = Int.MAX_VALUE
     }
 
-    /**
-     * iOS-style callout: rounded balloon body on top, neck narrowing down to a
-     * tail that points at the parent key, soft shadow underneath.
-     */
-    private class BalloonDrawable(
-        private val fillColor: Int,
-        private val strokeColor: Int,
-        private val tailFraction: Float,
-        private val density: Float,
-    ) : Drawable() {
-        private val path = Path()
-        private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-        private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-        private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            color = Color.argb(46, 0, 0, 0)
-        }
-
-        override fun draw(canvas: Canvas) {
-            val b = bounds
-            if (b.width() <= 0 || b.height() <= 0) return
-            buildPath(b)
-            // soft shadow: same silhouette nudged down, drawn twice for falloff
-            canvas.save()
-            canvas.translate(0f, 2.5f * density)
-            canvas.drawPath(path, shadowPaint)
-            canvas.translate(0f, 2f * density)
-            shadowPaint.alpha = 26
-            canvas.drawPath(path, shadowPaint)
-            shadowPaint.alpha = 46
-            canvas.restore()
-            fillPaint.color = fillColor
-            canvas.drawPath(path, fillPaint)
-            strokePaint.color = strokeColor
-            strokePaint.strokeWidth = 1f * density
-            canvas.drawPath(path, strokePaint)
-        }
-
-        private fun buildPath(b: Rect) {
-            val d = density
-            val left = b.left + 1f * d
-            val right = b.right - 1f * d
-            val top = b.top + 1f * d
-            val bottom = b.bottom - 4f * d // room for shadow
-            val w = right - left
-            val h = bottom - top
-            val r = min(16f * d, w * 0.32f)
-            val neckTop = top + h * 0.62f // where body starts narrowing
-            val tailHalf = min(13f * d, w * 0.30f)
-            val tailCenter = (left + w * tailFraction)
-                .coerceIn(left + tailHalf + 2f * d, right - tailHalf - 2f * d)
-            val tailLeft = tailCenter - tailHalf
-            val tailRight = tailCenter + tailHalf
-            path.reset()
-            path.moveTo(left + r, top)
-            path.lineTo(right - r, top)
-            path.arcTo(RectF(right - 2 * r, top, right, top + 2 * r), -90f, 90f)
-            path.lineTo(right, neckTop)
-            // right side curves in to the tail
-            path.cubicTo(
-                right, neckTop + h * 0.16f,
-                tailRight + tailHalf * 0.55f, bottom - h * 0.14f,
-                tailRight, bottom - 3f * d
-            )
-            path.quadTo(tailCenter, bottom + 1.5f * d, tailLeft, bottom - 3f * d)
-            path.cubicTo(
-                tailLeft - tailHalf * 0.55f, bottom - h * 0.14f,
-                left, neckTop + h * 0.16f,
-                left, neckTop
-            )
-            path.lineTo(left, top + r)
-            path.arcTo(RectF(left, top, left + 2 * r, top + 2 * r), 180f, 90f)
-            path.close()
-        }
-
-        override fun setAlpha(alpha: Int) {
-            fillPaint.alpha = alpha
-            strokePaint.alpha = alpha
-        }
-
-        override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {
-            fillPaint.colorFilter = colorFilter
-            strokePaint.colorFilter = colorFilter
-        }
-
-        @Deprecated("Deprecated in Java")
-        override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
-    }
 }

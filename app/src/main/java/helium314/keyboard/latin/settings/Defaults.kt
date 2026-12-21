@@ -129,7 +129,7 @@ object Defaults {
     const val PREF_TRANS_AUTO_SPEAK = false
     const val PREF_TRANS_GEMINI_KEY = ""
     const val PREF_TRANS_GEMINI_MODEL = "gemini-3.5-flash-lite"
-    const val PREF_SHOW_DPAD_KEY = true
+    const val PREF_SHOW_DPAD_KEY = false // settings cleanup: fixed off, no UI
     const val PREF_VARIABLE_TOOLBAR_DIRECTION = true
     const val PREF_ADDITIONAL_SUBTYPES = "de${Separators.SET}${ExtraValue.KEYBOARD_LAYOUT_SET}=MAIN:qwerty${Separators.SETS}" +
             "fr${Separators.SET}${ExtraValue.KEYBOARD_LAYOUT_SET}=MAIN:qwertz${Separators.SETS}" +
@@ -236,7 +236,7 @@ object Defaults {
     const val PREF_ABC_AFTER_CLIP = false
     const val PREF_ABC_AFTER_SYMBOL_SPACE = true
     const val PREF_ABC_AFTER_NUMPAD_SPACE = false
-    const val PREF_REMOVE_REDUNDANT_POPUPS = false
+    const val PREF_REMOVE_REDUNDANT_POPUPS = true // settings cleanup: fixed on, no UI
     const val PREF_SPACE_BAR_TEXT = ""
     const val PREF_TIMESTAMP_FORMAT = "yyyy-MM-dd HH:mm:ss"
     const val PREF_RECENT_EMOJIS = ""

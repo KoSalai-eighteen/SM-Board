@@ -326,19 +326,24 @@ fun AppearanceScreen(
     if (showClassicAll) {
         val items = listOf(
             R.string.settings_screen_theme,
-            Settings.PREF_THEME_STYLE,
-            Settings.PREF_ICON_STYLE,
-            Settings.PREF_ACCENT_SHIFTED_ICON,
-            Settings.PREF_CUSTOM_ICON_NAMES,
-            Settings.PREF_THEME_KEY_BORDERS,
             if (canAutoDayNight) Settings.PREF_THEME_DAY_NIGHT else null,
             Settings.PREF_THEME_COLORS,
             if (dayNightMode) Settings.PREF_THEME_COLORS_NIGHT else null,
-            Settings.PREF_ROUNDED_CORNERS,
-            Settings.PREF_NAVBAR_COLOR,
             SettingsWithoutKey.BACKGROUND_IMAGE,
             SettingsWithoutKey.BACKGROUND_IMAGE_LANDSCAPE,
             R.string.settings_category_miscellaneous,
+            Settings.PREF_KEYBOARD_HEIGHT_SCALE_PREFIX,
+            Settings.PREF_SPACE_BAR_TEXT,
+            SettingsWithoutKey.CUSTOM_FONT,
+            SettingsWithoutKey.CUSTOM_EMOJI_FONT,
+            if (prefs.getInt(Settings.PREF_EMOJI_MAX_SDK, 0) >= 24)
+                Settings.PREF_EMOJI_SKIN_TONE else null,
+            helium314.keyboard.settings.SettingsMoreSection,
+            Settings.PREF_THEME_STYLE,
+            Settings.PREF_ICON_STYLE,
+            Settings.PREF_THEME_KEY_BORDERS,
+            Settings.PREF_ROUNDED_CORNERS,
+            Settings.PREF_NAVBAR_COLOR,
             Settings.PREF_ENABLE_SPLIT_KEYBOARD,
             if (prefs.getBoolean(Settings.PREF_ENABLE_SPLIT_KEYBOARD_LANDSCAPE, Defaults.PREF_ENABLE_SPLIT_KEYBOARD)
                 || prefs.getBoolean(Settings.PREF_ENABLE_SPLIT_KEYBOARD, Defaults.PREF_ENABLE_SPLIT_KEYBOARD)
@@ -347,20 +352,11 @@ fun AppearanceScreen(
             ) Settings.PREF_SPLIT_SPACER_SCALE_PREFIX else null,
             if (prefs.getBoolean(Settings.PREF_THEME_KEY_BORDERS, Defaults.PREF_THEME_KEY_BORDERS))
                 Settings.PREF_KEY_GAP_SCALE_PREFIX else null,
-            Settings.PREF_KEYBOARD_HEIGHT_SCALE_PREFIX,
             Settings.PREF_BOTTOM_ROW_SCALE_PREFIX,
             Settings.PREF_BOTTOM_PADDING_SCALE_PREFIX,
             Settings.PREF_SIDE_PADDING_SCALE_PREFIX,
-            Settings.PREF_SPACE_BAR_TEXT,
-            SettingsWithoutKey.CUSTOM_FONT,
             Settings.PREF_FONT_SCALE,
             if (prefs.getBoolean(Settings.PREF_SHOW_HINTS, Defaults.PREF_SHOW_HINTS)) Settings.PREF_HINT_FONT_SCALE else null,
-            SettingsWithoutKey.CUSTOM_EMOJI_FONT,
-            Settings.PREF_EMOJI_FONT_SCALE,
-            if (prefs.getFloat(Settings.PREF_EMOJI_FONT_SCALE, Defaults.PREF_EMOJI_FONT_SCALE) != 1f)
-                Settings.PREF_EMOJI_KEY_FIT else null,
-            if (prefs.getInt(Settings.PREF_EMOJI_MAX_SDK, 0) >= 24)
-                Settings.PREF_EMOJI_SKIN_TONE else null,
         )
         SearchSettingsScreen(
             onClickBack = { showClassicAll = false },
@@ -922,18 +918,6 @@ fun AppearanceScreen(
                             Settings.getCustomEmojiFontFile(ctx),
                             R.string.custom_emoji_font
                         )
-                        SliderPreference(
-                            name = stringResource(R.string.prefs_emoji_font_scale),
-                            key = Settings.PREF_EMOJI_FONT_SCALE,
-                            default = Defaults.PREF_EMOJI_FONT_SCALE,
-                            range = 0.5f..1.5f,
-                            description = { "${(100 * it).toInt()}%" }
-                        ) { reloadKeyboardNow() }
-                        SwitchPreference(
-                            name = stringResource(R.string.prefs_emoji_key_fit),
-                            key = Settings.PREF_EMOJI_KEY_FIT,
-                            default = Defaults.PREF_EMOJI_KEY_FIT
-                        ) { reloadKeyboardNow() }
                     }
                 }
             }
@@ -1212,20 +1196,6 @@ fun createAppearanceSettings(context: Context) = listOf(
             KeyboardSwitcher.getInstance().setThemeNeedsReload()
         }
     },
-    Setting(context, Settings.PREF_ACCENT_SHIFTED_ICON, R.string.accent_shifted_icon) {
-        SwitchPreference(it, Defaults.PREF_ACCENT_SHIFTED_ICON) { KeyboardSwitcher.getInstance().setThemeNeedsReload() }
-    },
-    Setting(context, Settings.PREF_CUSTOM_ICON_NAMES, R.string.customize_icons) { setting ->
-        var showDialog by rememberSaveable { mutableStateOf(false) }
-        Preference(
-            name = setting.title,
-            onClick = { showDialog = true }
-        )
-        if (showDialog) {
-            KeyboardIconsSet.instance.loadIcons(LocalContext.current)
-            CustomizeIconsDialog(setting.key) { showDialog = false }
-        }
-    },
     Setting(context, Settings.PREF_THEME_COLORS, R.string.theme_colors) { setting ->
         val ctx = LocalContext.current
         val prefs = ctx.prefs()
@@ -1416,18 +1386,6 @@ fun createAppearanceSettings(context: Context) = listOf(
     },
     Setting(context, SettingsWithoutKey.CUSTOM_EMOJI_FONT, R.string.custom_emoji_font) {
         CustomFontPreference(it, Settings.getCustomEmojiFontFile(LocalContext.current), R.string.custom_emoji_font)
-    },
-    Setting(context, Settings.PREF_EMOJI_FONT_SCALE, R.string.prefs_emoji_font_scale) { setting ->
-        SliderPreference(
-            name = setting.title,
-            key = setting.key,
-            default = Defaults.PREF_EMOJI_FONT_SCALE,
-            range = 0.5f..1.5f,
-            description = { "${(100 * it).toInt()}%" }
-        ) { KeyboardSwitcher.getInstance().setThemeNeedsReload() }
-    },
-    Setting(context, Settings.PREF_EMOJI_KEY_FIT, R.string.prefs_emoji_key_fit) {
-        SwitchPreference(it, Defaults.PREF_EMOJI_KEY_FIT) { KeyboardSwitcher.getInstance().setThemeNeedsReload() }
     },
     Setting(context, Settings.PREF_EMOJI_SKIN_TONE, R.string.prefs_emoji_skin_tone) { setting ->
         val items = listOf(
