@@ -14,6 +14,7 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.SystemClock
+import android.util.TypedValue
 import android.view.View
 import android.view.WindowManager
 import androidx.core.content.ContextCompat
@@ -514,10 +515,17 @@ object SMBoardGlassHelper {
             // iOS shows only the glyph — strip any trailing ellipsis/dots
             val clean = view.text.toString().trimEnd('…', '.', '·', ' ')
             if (clean.isNotEmpty() && clean != view.text.toString()) view.text = clean
-            view.textSize = min(view.textSize * 1.35f, keyHeightPx * 0.72f)
+            // view.textSize is in px; setTextSize(Float) would treat it as
+            // sp and inflate the glyph ~density x, clipping it to an arc.
+            // Cap at half the popup height so tall Myanmar glyphs fit whole.
+            view.setTextSize(
+                TypedValue.COMPLEX_UNIT_PX,
+                min(view.textSize * 1.2f, heightPx * 0.5f)
+            )
         }
         view.ellipsize = null
-        view.maxLines = 2
+        view.maxLines = 1
+        view.includeFontPadding = false
         val pad = (2f * d).roundToInt()
         view.setPadding(pad, pad, pad, pad)
         view.minWidth = widthPx
@@ -557,6 +565,7 @@ object SMBoardGlassHelper {
         }
         view.setTextColor(if (dark) 0xFFFFFFFF.toInt() else 0xFF0D0E12.toInt())
         view.setTextScaleX(1.0f)
+        view.alpha = 1f // fully opaque solid fill, like real iOS
         view.elevation = 10f * d // subtle iOS-like shadow
         return true
     }
