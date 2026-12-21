@@ -92,6 +92,7 @@ public class KeyboardView extends View {
     private Bitmap mOffscreenBuffer;
     /** Flag for whether the key hints should be displayed */
     private boolean mShowsHints;
+    private boolean mShowsMyanmarHints;
     /** Scale for downscaling icons and fixed size backgrounds if keyboard height is set below 80% */
     private float mIconScaleFactor;
     /** The canvas for the above mutable keyboard bitmap */
@@ -283,6 +284,15 @@ public class KeyboardView extends View {
         }
     }
 
+    private static boolean isMyanmarScript(final String s) {
+        if (s == null) return false;
+        for (int i = 0; i < s.length(); i++) {
+            final char c = s.charAt(i);
+            if (c >= '\u1000' && c <= '\u109F') return true;
+        }
+        return false;
+    }
+
     private void onDrawKeyboard(@NonNull final Canvas canvas) {
         final Keyboard keyboard = getKeyboard();
         if (keyboard == null) {
@@ -290,6 +300,7 @@ public class KeyboardView extends View {
         }
 
         mShowsHints = Settings.getValues().mShowsHints;
+        mShowsMyanmarHints = Settings.getValues().mShowsMyanmarHints;
         final float scale = Settings.getValues().mKeyboardHeightScale;
         mIconScaleFactor = scale < 0.8f ? scale + 0.2f : 1f;
         final Paint paint = mPaint;
@@ -585,11 +596,13 @@ public class KeyboardView extends View {
             paint.setTextScaleX(1.0f);
         }
 
-        // Draw hint label.
+        // Draw hint label. Myanmar-script hints have their own on/off toggle.
         String hintLabel = key.getHintLabel();
-        Drawable hintIcon = (keyboard == null || !mShowsHints || hintLabel != null) ? null
+        final boolean showsThisHint = mShowsHints
+                && (mShowsMyanmarHints || !isMyanmarScript(hintLabel));
+        Drawable hintIcon = (keyboard == null || !showsThisHint || hintLabel != null) ? null
                         : key.getHintIcon(keyboard.mIconsSet, params.mAnimAlpha);
-        if (hintLabel != null && mShowsHints) {
+        if (hintLabel != null && showsThisHint) {
             paint.setTextSize(key.selectHintTextSize(params) * mHintFontSizeMultiplier);
             paint.setColor(key.selectHintTextColor(params));
             paint.setTypeface(KeyboardTypeface.resolve(hintLabel, Typeface.DEFAULT_BOLD));

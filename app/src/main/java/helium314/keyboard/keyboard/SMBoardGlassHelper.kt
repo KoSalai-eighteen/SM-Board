@@ -94,6 +94,9 @@ object SMBoardGlassHelper {
         else -> false
     }
 
+    /** Suggestion strip is flat (iOS style) in every theme; no glass pill. */
+    fun usesStripPill(name: String): Boolean = false
+
     fun isDarkThemeName(name: String): Boolean = when (name) {
         KeyboardTheme.THEME_XMAS_CRIMSON_DARK,
         KeyboardTheme.THEME_XMAS_GLASS_DARK,

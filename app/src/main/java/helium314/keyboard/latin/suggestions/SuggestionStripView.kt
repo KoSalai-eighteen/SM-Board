@@ -107,7 +107,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
             wordViews.add(word)
             val divider = inflater.inflate(R.layout.suggestion_divider, null)
             // iOS 27 pill strip has no dividers between suggestions
-            divider.alpha = if (SMBoardGlassHelper.isIosFamilyTheme(KeyboardTheme.resolveActiveThemeName(context))) 0f else 0.25f
+            divider.alpha = if (SMBoardGlassHelper.usesStripPill(KeyboardTheme.resolveActiveThemeName(context))) 0f else 0.25f
             divider.scaleY = 0.48f
             dividerViews.add(divider)
             val info = TextView(context, null, R.attr.suggestionWordStyle)

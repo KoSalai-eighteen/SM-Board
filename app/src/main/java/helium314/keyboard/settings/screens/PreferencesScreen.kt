@@ -73,6 +73,7 @@ fun PreferencesScreen(
     val items = listOf(
         R.string.settings_category_input,
         Settings.PREF_SHOW_HINTS,
+        Settings.PREF_SHOW_MYANMAR_HINTS,
         if (prefs.getBoolean(Settings.PREF_SHOW_HINTS, Defaults.PREF_SHOW_HINTS))
             Settings.PREF_POPUP_KEYS_HINT_ORDER else null,
         Settings.PREF_POPUP_KEYS_ORDER,
@@ -141,6 +142,9 @@ fun createPreferencesSettings(context: Context) = listOf(
     },
     Setting(context, Settings.PREF_SHOW_HINTS, R.string.show_hints, R.string.show_hints_summary) {
         SwitchPreference(it, Defaults.PREF_SHOW_HINTS) { KeyboardSwitcher.getInstance().reloadKeyboard() }
+    },
+    Setting(context, Settings.PREF_SHOW_MYANMAR_HINTS, R.string.show_myanmar_hints, R.string.show_myanmar_hints_summary) {
+        SwitchPreference(it, Defaults.PREF_SHOW_MYANMAR_HINTS) { KeyboardSwitcher.getInstance().reloadKeyboard() }
     },
     Setting(context, Settings.PREF_POPUP_KEYS_HINT_ORDER, R.string.hint_source) {
         ReorderSwitchPreference(it, Defaults.PREF_POPUP_KEYS_HINT_ORDER)
