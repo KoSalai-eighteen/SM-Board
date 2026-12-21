@@ -1,0 +1,1277 @@
+diff --git a/app/src/main/java/helium314/keyboard/keyboard/SMBoardGlassHelper.kt b/app/src/main/java/helium314/keyboard/keyboard/SMBoardGlassHelper.kt
+index bf0a160..e4889a8 100644
+--- a/app/src/main/java/helium314/keyboard/keyboard/SMBoardGlassHelper.kt
++++ b/app/src/main/java/helium314/keyboard/keyboard/SMBoardGlassHelper.kt
+@@ -8,9 +8,6 @@ import android.content.SharedPreferences
+ import android.graphics.Canvas
+ import android.graphics.Color
+ import android.graphics.Paint
+-import android.graphics.Path
+-import android.graphics.PixelFormat
+-import android.graphics.Rect
+ import android.graphics.RectF
+ import android.graphics.drawable.ColorDrawable
+ import android.graphics.drawable.Drawable
+@@ -489,11 +486,12 @@ object SMBoardGlassHelper {
+         }
+     }
+ 
+-    /** iOS balloon key preview: only for iOS-family themes, respecting the glass popup pref. */
++    /** Real-iOS key-press popup for every theme; the Liquid Glass popup
++     *  setting still turns it off (classic preview then). */
+     @JvmStatic
+     fun isBalloonPreviewEnabled(ctx: Context): Boolean {
+         syncPrefs(ctx)
+-        return cachedGlassPopup && isIosFamilyTheme(cachedTheme)
++        return cachedGlassPopup
+     }
+ 
+     /**
+@@ -504,23 +502,18 @@ object SMBoardGlassHelper {
+     fun prepareBalloonPreview(view: KeyPreviewView, keyDrawWidthPx: Int, keyHeightPx: Int): Boolean {
+         if (!isBalloonPreviewEnabled(view.context)) return false
+         val d = view.resources.displayMetrics.density
+-        // iOS balloon proportions: ~1.35x key width, ~2.0x key height total
+-        // (body + short neck). Exact size is enforced via min=max and an
+-        // EXACTLY measure in the choreographer; without it the balloon
+-        // drawable has no intrinsic size and the preview height explodes.
+-        val widthPx = (keyDrawWidthPx * 1.35f).roundToInt()
+-            .coerceIn((56f * d).roundToInt(), (76f * d).roundToInt())
+-        val heightPx = (keyHeightPx * 2.0f).roundToInt()
+-            .coerceIn((84f * d).roundToInt(), (112f * d).roundToInt())
+-        // Glyph at normal aspect, magnified but capped so it fits the body:
+-        // the stock preview size is already ~0.82x key size.
++        // Real iOS (measured from iDroid video): small solid rounded square
++        // about key size, glyph centred — no tall balloon/neck. Exact size
++        // via min=max + EXACTLY measure in the choreographer.
++        val widthPx = (keyDrawWidthPx * 1.18f).roundToInt()
++            .coerceIn((44f * d).roundToInt(), (62f * d).roundToInt())
++        val heightPx = (keyHeightPx * 1.08f).roundToInt()
++            .coerceIn((44f * d).roundToInt(), (58f * d).roundToInt())
+         if (!view.text.isNullOrEmpty()) {
+-            view.textSize = min(view.textSize * 1.15f, keyHeightPx * 0.60f)
++            view.textSize = min(view.textSize * 1.10f, keyHeightPx * 0.58f)
+         }
+-        view.setPadding(
+-            (8f * d).roundToInt(), (8f * d).roundToInt(),
+-            (8f * d).roundToInt(), (26f * d).roundToInt() // short neck
+-        )
++        val pad = (4f * d).roundToInt()
++        view.setPadding(pad, pad, pad, pad)
+         view.minWidth = widthPx
+         view.maxWidth = widthPx
+         view.minHeight = heightPx
+@@ -533,26 +526,31 @@ object SMBoardGlassHelper {
+      * center sits across the (possibly edge-clamped) preview, 0..1.
+      */
+     @JvmStatic
+-    fun applyBalloonPreview(view: KeyPreviewView, tailCenterFraction: Float): Boolean {
++    fun applyBalloonPreview(view: KeyPreviewView, @Suppress("UNUSED_PARAMETER") tailCenterFraction: Float): Boolean {
+         if (!isBalloonPreviewEnabled(view.context)) return false
+         val d = view.resources.displayMetrics.density
+         val theme = cachedTheme
+         val dark = isDarkThemeName(theme)
++        // Opaque iOS popup grays (dark ~#484848, light white)
+         val fillColor = when (theme) {
+-            KeyboardTheme.THEME_XMAS_CRIMSON_DARK -> 0xF2952A3C.toInt()
+-            KeyboardTheme.THEME_XMAS_SNOW_LIGHT -> 0xF2F7FBF6.toInt()
+-            KeyboardTheme.THEME_XMAS_GLASS_DARK -> 0xF21B5440.toInt()
+-            KeyboardTheme.THEME_XMAS_GLASS_LIGHT -> 0xF2F4FBF2.toInt()
+-            KeyboardTheme.THEME_LIQUID_CLEAR_DARK -> 0xF0252832.toInt()
+-            else -> if (dark) 0xF23B3E47.toInt() else 0xF2FFFFFF.toInt()
++            KeyboardTheme.THEME_XMAS_CRIMSON_DARK -> 0xFF952A3C.toInt()
++            KeyboardTheme.THEME_XMAS_SNOW_LIGHT -> 0xFFF7FBF6.toInt()
++            KeyboardTheme.THEME_XMAS_GLASS_DARK -> 0xFF1B5440.toInt()
++            KeyboardTheme.THEME_XMAS_GLASS_LIGHT -> 0xFFF4FBF2.toInt()
++            else -> if (dark) 0xFF484848.toInt() else 0xFFFFFFFF.toInt()
++        }
++        view.background = GradientDrawable().apply {
++            shape = GradientDrawable.RECTANGLE
++            cornerRadius = 10f * d
++            setColor(fillColor)
++            setStroke(
++                (0.8f * d).roundToInt().coerceAtLeast(1),
++                if (dark) 0x33FFFFFF.toInt() else 0x1A000000.toInt()
++            )
+         }
+-        val strokeColor = if (dark) 0x62FFFFFF.toInt() else 0xD9FFFFFF.toInt()
+-        view.background = BalloonDrawable(
+-            fillColor, strokeColor, tailCenterFraction.coerceIn(0.18f, 0.82f), d
+-        )
+         view.setTextColor(if (dark) 0xFFFFFFFF.toInt() else 0xFF0D0E12.toInt())
+         view.setTextScaleX(1.0f)
+-        view.elevation = 0f // soft shadow is drawn by the drawable itself
++        view.elevation = 6f * d
+         return true
+     }
+ 
+@@ -567,8 +565,8 @@ object SMBoardGlassHelper {
+         val dark = isDarkThemeName(cachedTheme)
+         val gd = GradientDrawable().apply {
+             shape = GradientDrawable.RECTANGLE
+-            cornerRadius = 15f * d
+-            setColor(if (dark) 0xE83B3E47.toInt() else 0xEBFFFFFF.toInt())
++            cornerRadius = 10f * d
++            setColor(if (dark) 0xFF484848.toInt() else 0xFFFFFFFF.toInt())
+             setStroke(
+                 (1.15f * d).roundToInt().coerceAtLeast(1),
+                 if (dark) 0x62FFFFFF.toInt() else 0xE6FFFFFF.toInt()
+@@ -585,20 +583,20 @@ object SMBoardGlassHelper {
+         return true
+     }
+ 
+-    /** iOS long-press popup: single-row glass pill, only for iOS-family themes. */
++    /** Real-iOS long-press popup pill for every theme (glass popup pref). */
+     @JvmStatic
+     fun isIosPopupPillEnabled(ctx: Context): Boolean {
+         syncPrefs(ctx)
+-        return isIosFamilyTheme(cachedTheme)
++        return cachedGlassPopup
+     }
+ 
+     private fun popupPillFillColor(): Int = when (cachedTheme) {
+-        KeyboardTheme.THEME_XMAS_CRIMSON_DARK -> 0xF2952A3C.toInt()
+-        KeyboardTheme.THEME_XMAS_SNOW_LIGHT -> 0xF2F7FBF6.toInt()
+-        KeyboardTheme.THEME_XMAS_GLASS_DARK -> 0xF21B5440.toInt()
+-        KeyboardTheme.THEME_XMAS_GLASS_LIGHT -> 0xF2F4FBF2.toInt()
+-        KeyboardTheme.THEME_LIQUID_CLEAR_DARK -> 0xF0252832.toInt()
+-        else -> if (isDarkThemeName(cachedTheme)) 0xF23B3E47.toInt() else 0xF2FFFFFF.toInt()
++        KeyboardTheme.THEME_XMAS_CRIMSON_DARK -> 0xFF952A3C.toInt()
++        KeyboardTheme.THEME_XMAS_SNOW_LIGHT -> 0xFFF7FBF6.toInt()
++        KeyboardTheme.THEME_XMAS_GLASS_DARK -> 0xFF1B5440.toInt()
++        KeyboardTheme.THEME_XMAS_GLASS_LIGHT -> 0xFFF4FBF2.toInt()
++        // opaque iOS pill gray (measured ~#383838 dark, white light)
++        else -> if (isDarkThemeName(cachedTheme)) 0xFF383838.toInt() else 0xFFFFFFFF.toInt()
+     }
+ 
+     /** Glass pill background for the long-press popup panel. */
+@@ -612,8 +610,8 @@ object SMBoardGlassHelper {
+             cornerRadius = 999f * d // fully rounded ends, iOS pill
+             setColor(popupPillFillColor())
+             setStroke(
+-                (1f * d).roundToInt().coerceAtLeast(1),
+-                if (dark) 0x62FFFFFF.toInt() else 0xD9FFFFFF.toInt()
++                (0.8f * d).roundToInt().coerceAtLeast(1),
++                if (dark) 0x33FFFFFF.toInt() else 0x1A000000.toInt()
+             )
+         }
+         view.elevation = 8f * d
+@@ -628,19 +626,16 @@ object SMBoardGlassHelper {
+         val insetY = 4f * density
+         val rect = RectF(insetX, insetY, keyWidth - insetX, keyHeight - insetY)
+         if (rect.width() <= 2f || rect.height() <= 2f) return
+-        val r = rect.height() / 2f
++        val r = 9f * density // iOS selected = lighter rounded rect
+         fillPaint.color = when {
+             cachedTheme == KeyboardTheme.THEME_XMAS_CRIMSON_DARK -> 0xFFB03A4B.toInt()
+             cachedTheme == KeyboardTheme.THEME_XMAS_GLASS_DARK -> 0xFF2E7D5B.toInt()
+             cachedTheme == KeyboardTheme.THEME_XMAS_GLASS_LIGHT -> 0xFFCFE6D6.toInt()
+             cachedTheme == KeyboardTheme.THEME_XMAS_SNOW_LIGHT -> 0xFFDCEADF.toInt()
+-            dark -> 0xFF55585F.toInt()
+-            else -> 0xFFD9E4F5.toInt()
++            dark -> 0xFF585858.toInt()
++            else -> 0xFFE3E3E8.toInt()
+         }
+         canvas.drawRoundRect(rect, r, r, fillPaint)
+-        strokePaint.strokeWidth = 0.9f * density
+-        strokePaint.color = if (dark) 0x8CFFFFFF.toInt() else 0xFFFFFFFF.toInt()
+-        canvas.drawRoundRect(rect, r, r, strokePaint)
+     }
+ 
+     /** Reset balloon padding/min-size when falling back to the legacy preview. */
+@@ -653,92 +648,4 @@ object SMBoardGlassHelper {
+         view.maxHeight = Int.MAX_VALUE
+     }
+ 
+-    /**
+-     * iOS-style callout: rounded balloon body on top, neck narrowing down to a
+-     * tail that points at the parent key, soft shadow underneath.
+-     */
+-    private class BalloonDrawable(
+-        private val fillColor: Int,
+-        private val strokeColor: Int,
+-        private val tailFraction: Float,
+-        private val density: Float,
+-    ) : Drawable() {
+-        private val path = Path()
+-        private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+-        private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+-        private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+-            style = Paint.Style.FILL
+-            color = Color.argb(46, 0, 0, 0)
+-        }
+-
+-        override fun draw(canvas: Canvas) {
+-            val b = bounds
+-            if (b.width() <= 0 || b.height() <= 0) return
+-            buildPath(b)
+-            // soft shadow: same silhouette nudged down, drawn twice for falloff
+-            canvas.save()
+-            canvas.translate(0f, 2.5f * density)
+-            canvas.drawPath(path, shadowPaint)
+-            canvas.translate(0f, 2f * density)
+-            shadowPaint.alpha = 26
+-            canvas.drawPath(path, shadowPaint)
+-            shadowPaint.alpha = 46
+-            canvas.restore()
+-            fillPaint.color = fillColor
+-            canvas.drawPath(path, fillPaint)
+-            strokePaint.color = strokeColor
+-            strokePaint.strokeWidth = 1f * density
+-            canvas.drawPath(path, strokePaint)
+-        }
+-
+-        private fun buildPath(b: Rect) {
+-            val d = density
+-            val left = b.left + 1f * d
+-            val right = b.right - 1f * d
+-            val top = b.top + 1f * d
+-            val bottom = b.bottom - 4f * d // room for shadow
+-            val w = right - left
+-            val h = bottom - top
+-            val r = min(16f * d, w * 0.32f)
+-            val neckTop = top + h * 0.62f // where body starts narrowing
+-            val tailHalf = min(13f * d, w * 0.30f)
+-            val tailCenter = (left + w * tailFraction)
+-                .coerceIn(left + tailHalf + 2f * d, right - tailHalf - 2f * d)
+-            val tailLeft = tailCenter - tailHalf
+-            val tailRight = tailCenter + tailHalf
+-            path.reset()
+-            path.moveTo(left + r, top)
+-            path.lineTo(right - r, top)
+-            path.arcTo(RectF(right - 2 * r, top, right, top + 2 * r), -90f, 90f)
+-            path.lineTo(right, neckTop)
+-            // right side curves in to the tail
+-            path.cubicTo(
+-                right, neckTop + h * 0.16f,
+-                tailRight + tailHalf * 0.55f, bottom - h * 0.14f,
+-                tailRight, bottom - 3f * d
+-            )
+-            path.quadTo(tailCenter, bottom + 1.5f * d, tailLeft, bottom - 3f * d)
+-            path.cubicTo(
+-                tailLeft - tailHalf * 0.55f, bottom - h * 0.14f,
+-                left, neckTop + h * 0.16f,
+-                left, neckTop
+-            )
+-            path.lineTo(left, top + r)
+-            path.arcTo(RectF(left, top, left + 2 * r, top + 2 * r), 180f, 90f)
+-            path.close()
+-        }
+-
+-        override fun setAlpha(alpha: Int) {
+-            fillPaint.alpha = alpha
+-            strokePaint.alpha = alpha
+-        }
+-
+-        override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {
+-            fillPaint.colorFilter = colorFilter
+-            strokePaint.colorFilter = colorFilter
+-        }
+-
+-        @Deprecated("Deprecated in Java")
+-        override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+-    }
+ }
+diff --git a/app/src/main/java/helium314/keyboard/latin/SMBoardFeedbackHelper.kt b/app/src/main/java/helium314/keyboard/latin/SMBoardFeedbackHelper.kt
+index 196e251..ed58855 100644
+--- a/app/src/main/java/helium314/keyboard/latin/SMBoardFeedbackHelper.kt
++++ b/app/src/main/java/helium314/keyboard/latin/SMBoardFeedbackHelper.kt
+@@ -131,23 +131,23 @@ object SMBoardFeedbackHelper {
+         else -> VIB_NORMAL
+     }
+ 
+-    /** One-shot (duration ms, amplitude) per level; 1/2/3 match the old
+-     *  light/normal/strong values exactly. */
++    /** One-shot (duration ms, amplitude) per level. Feel v2: short + strong
++     *  reads firm/tight; long + weak read soft/buzzy. */
+     fun hapticLevelParams(level: Int): Pair<Long, Int> = when (level.coerceIn(0, 4)) {
+-        0 -> 8L to 55
+-        1 -> 12L to 95
+-        3 -> 30L to 250
+-        4 -> 36L to 255
+-        else -> 20L to 170
++        0 -> 8L to 80
++        1 -> 10L to 130
++        3 -> 14L to 235
++        4 -> 16L to 255
++        else -> 12L to 190
+     }
+ 
+-    /** Taptic composition scale multiplier per level; 1/2/3 match the old
+-     *  light/normal/strong multipliers exactly. */
++    /** Taptic composition scale multiplier per level. Feel v2 base scales are
++     *  already firm, so Normal (1.0) is the TT-like default feel. */
+     fun hapticLevelMult(level: Int): Float = when (level.coerceIn(0, 4)) {
+-        0 -> 0.45f
+-        1 -> 0.68f
+-        3 -> 1.32f
+-        4 -> 1.60f
++        0 -> 0.55f
++        1 -> 0.75f
++        3 -> 1.15f
++        4 -> 1.30f
+         else -> 1.0f
+     }
+ 
+diff --git a/app/src/main/java/helium314/keyboard/latin/SMBoardTapticHelper.kt b/app/src/main/java/helium314/keyboard/latin/SMBoardTapticHelper.kt
+index 79d06d8..a7c2119 100644
+--- a/app/src/main/java/helium314/keyboard/latin/SMBoardTapticHelper.kt
++++ b/app/src/main/java/helium314/keyboard/latin/SMBoardTapticHelper.kt
+@@ -70,25 +70,23 @@ object SMBoardTapticHelper {
+ 
+         return runCatching {
+             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
++                // Feel v2: CLICK everywhere (TICK felt soft even at max);
++                // toolbar keeps the lighter TICK.
+                 val prim = when (category) {
+-                    SMBoardFeedbackHelper.CAT_SPACE,
+-                    SMBoardFeedbackHelper.CAT_ENTER,
+-                    SMBoardFeedbackHelper.CAT_FUNCTION,
+-                    SMBoardFeedbackHelper.CAT_LONG_PRESS,
+-                    SMBoardFeedbackHelper.CAT_AUTOCORRECT -> VibrationEffect.Composition.PRIMITIVE_CLICK
+-                    else -> VibrationEffect.Composition.PRIMITIVE_TICK
++                    SMBoardFeedbackHelper.CAT_TOOLBAR -> VibrationEffect.Composition.PRIMITIVE_TICK
++                    else -> VibrationEffect.Composition.PRIMITIVE_CLICK
+                 }
+                 if (vibrator.areAllPrimitivesSupported(prim)) {
+                     val baseScale = when (category) {
+-                        SMBoardFeedbackHelper.CAT_LETTERS -> 0.42f
+-                        SMBoardFeedbackHelper.CAT_TOOLBAR -> 0.36f
++                        SMBoardFeedbackHelper.CAT_LETTERS -> 0.80f
++                        SMBoardFeedbackHelper.CAT_TOOLBAR -> 0.65f
+                         SMBoardFeedbackHelper.CAT_DELETE,
+                         SMBoardFeedbackHelper.CAT_REPEAT_DELETE,
+-                        SMBoardFeedbackHelper.CAT_SWIPE_DELETE -> 0.64f
++                        SMBoardFeedbackHelper.CAT_SWIPE_DELETE -> 0.95f
+                         SMBoardFeedbackHelper.CAT_SPACE,
+                         SMBoardFeedbackHelper.CAT_ENTER,
+-                        SMBoardFeedbackHelper.CAT_FUNCTION -> 0.72f
+-                        else -> 0.85f
++                        SMBoardFeedbackHelper.CAT_FUNCTION -> 1.0f
++                        else -> 1.0f
+                     }
+                     val scale = (baseScale * strengthMult).coerceIn(0.15f, 1.0f)
+                     val eff = VibrationEffect.startComposition().addPrimitive(prim, scale).compose()
+@@ -98,15 +96,15 @@ object SMBoardTapticHelper {
+             }
+ 
+             val (ms, baseAmp) = when (category) {
+-                SMBoardFeedbackHelper.CAT_LETTERS -> 9L to 72
+-                SMBoardFeedbackHelper.CAT_TOOLBAR -> 8L to 62
++                SMBoardFeedbackHelper.CAT_LETTERS -> 10L to 200
++                SMBoardFeedbackHelper.CAT_TOOLBAR -> 9L to 150
+                 SMBoardFeedbackHelper.CAT_DELETE,
+                 SMBoardFeedbackHelper.CAT_REPEAT_DELETE,
+-                SMBoardFeedbackHelper.CAT_SWIPE_DELETE -> 11L to 112
++                SMBoardFeedbackHelper.CAT_SWIPE_DELETE -> 12L to 240
+                 SMBoardFeedbackHelper.CAT_SPACE,
+                 SMBoardFeedbackHelper.CAT_ENTER,
+-                SMBoardFeedbackHelper.CAT_FUNCTION -> 14L to 136
+-                else -> 17L to 168
++                SMBoardFeedbackHelper.CAT_FUNCTION -> 13L to 255
++                else -> 14L to 255
+             }
+             val amp = (baseAmp * strengthMult).roundToInt().coerceIn(24, 255)
+             val eff = if (vibrator.hasAmplitudeControl()) {
+diff --git a/app/src/main/java/helium314/keyboard/latin/settings/Defaults.kt b/app/src/main/java/helium314/keyboard/latin/settings/Defaults.kt
+index f11574f..04b1087 100644
+--- a/app/src/main/java/helium314/keyboard/latin/settings/Defaults.kt
++++ b/app/src/main/java/helium314/keyboard/latin/settings/Defaults.kt
+@@ -129,7 +129,7 @@ object Defaults {
+     const val PREF_TRANS_AUTO_SPEAK = false
+     const val PREF_TRANS_GEMINI_KEY = ""
+     const val PREF_TRANS_GEMINI_MODEL = "gemini-3.5-flash-lite"
+-    const val PREF_SHOW_DPAD_KEY = true
++    const val PREF_SHOW_DPAD_KEY = false // settings cleanup: fixed off, no UI
+     const val PREF_VARIABLE_TOOLBAR_DIRECTION = true
+     const val PREF_ADDITIONAL_SUBTYPES = "de${Separators.SET}${ExtraValue.KEYBOARD_LAYOUT_SET}=MAIN:qwerty${Separators.SETS}" +
+             "fr${Separators.SET}${ExtraValue.KEYBOARD_LAYOUT_SET}=MAIN:qwertz${Separators.SETS}" +
+@@ -236,7 +236,7 @@ object Defaults {
+     const val PREF_ABC_AFTER_CLIP = false
+     const val PREF_ABC_AFTER_SYMBOL_SPACE = true
+     const val PREF_ABC_AFTER_NUMPAD_SPACE = false
+-    const val PREF_REMOVE_REDUNDANT_POPUPS = false
++    const val PREF_REMOVE_REDUNDANT_POPUPS = true // settings cleanup: fixed on, no UI
+     const val PREF_SPACE_BAR_TEXT = ""
+     const val PREF_TIMESTAMP_FORMAT = "yyyy-MM-dd HH:mm:ss"
+     const val PREF_RECENT_EMOJIS = ""
+diff --git a/app/src/main/java/helium314/keyboard/settings/SearchScreen.kt b/app/src/main/java/helium314/keyboard/settings/SearchScreen.kt
+index 504a25c..baf5618 100644
+--- a/app/src/main/java/helium314/keyboard/settings/SearchScreen.kt
++++ b/app/src/main/java/helium314/keyboard/settings/SearchScreen.kt
+@@ -72,10 +72,92 @@ import androidx.compose.ui.unit.sp
+ import helium314.keyboard.latin.R
+ import helium314.keyboard.latin.utils.CloseIcon
+ import helium314.keyboard.latin.utils.SearchIcon
++import helium314.keyboard.settings.screens.SMBoardColors
+ import helium314.keyboard.settings.screens.SMBoardDimens
+ import helium314.keyboard.settings.screens.SMBoardInterFontFamily
+ import helium314.keyboard.settings.screens.rememberSMBoardColors
+ 
++/** Marker for SearchSettingsScreen lists: items after it are folded under
++ *  an expandable "More options" row (settings cleanup B). Search still
++ *  finds them because their Setting definitions stay registered. */
++object SettingsMoreSection
++
++private fun buildSections(settings: List<Any?>): List<Pair<Int?, List<Any>>> {
++    val sections = mutableListOf<Pair<Int?, MutableList<Any>>>()
++    var currentHeader: Int? = null
++    var currentList = mutableListOf<Any>()
++    settings.forEach { item ->
++        when (item) {
++            is Int -> {
++                if (currentList.isNotEmpty()) {
++                    sections.add(currentHeader to currentList)
++                    currentList = mutableListOf()
++                }
++                currentHeader = item
++            }
++            null -> {}
++            else -> currentList.add(item)
++        }
++    }
++    if (currentList.isNotEmpty()) sections.add(currentHeader to currentList)
++    return sections
++}
++
++@Composable
++private fun SettingsSectionCards(
++    sections: List<Pair<Int?, List<Any>>>,
++    colors: SMBoardColors,
++    firstTopPadding: Dp = 4.dp,
++) {
++    sections.forEachIndexed { sIdx, (headerRes, keys) ->
++        if (headerRes != null) {
++            Text(
++                text = stringResource(headerRes).uppercase(),
++                color = colors.sectionHeader,
++                fontSize = 13.sp,
++                lineHeight = 18.sp,
++                fontWeight = FontWeight.SemiBold,
++                fontFamily = SMBoardInterFontFamily,
++                letterSpacing = 0.7.sp,
++                modifier = Modifier.padding(
++                    start = SMBoardDimens.sectionHeaderStartInset,
++                    top = if (sIdx == 0) firstTopPadding else 18.dp,
++                    bottom = 8.dp
++                )
++            )
++        } else if (sIdx > 0) {
++            Spacer(Modifier.height(14.dp))
++        }
++        Surface(
++            modifier = Modifier.fillMaxWidth(),
++            shape = RoundedCornerShape(SMBoardDimens.cardRadius),
++            color = colors.card,
++            border = BorderStroke(0.5.dp, colors.cardBorder)
++        ) {
++            Column(modifier = Modifier.fillMaxWidth()) {
++                var shown = 0
++                keys.forEach { key ->
++                    val setting = SettingsActivity.settingsContainer[key]
++                    if (setting != null) {
++                        if (shown > 0) {
++                            HorizontalDivider(
++                                modifier = Modifier.padding(
++                                    start = SMBoardDimens.rowHorizontalPadding,
++                                    end = SMBoardDimens.separatorEndInset,
++                                ),
++                                thickness = SMBoardDimens.separatorThickness,
++                                color = colors.separator
++                            )
++                        }
++                        setting.Preference()
++                        shown++
++                    }
++                }
++            }
++        }
++    }
++}
++
+ @Composable
+ fun SearchSettingsScreen(
+     onClickBack: () -> Unit,
+@@ -84,6 +166,7 @@ fun SearchSettingsScreen(
+     content: @Composable (ColumnScope.() -> Unit)? = null
+ ) {
+     val colors = rememberSMBoardColors()
++    var moreExpanded by remember { mutableStateOf(false) }
+ 
+     SearchScreen(
+         onClickBack = onClickBack,
+@@ -92,25 +175,11 @@ fun SearchSettingsScreen(
+             if (content != null) {
+                 content()
+             } else {
+-                val sections = mutableListOf<Pair<Int?, MutableList<Any>>>()
+-                var currentHeader: Int? = null
+-                var currentList = mutableListOf<Any>()
+-                settings.forEach { item ->
+-                    when (item) {
+-                        is Int -> {
+-                            if (currentList.isNotEmpty()) {
+-                                sections.add(currentHeader to currentList)
+-                                currentList = mutableListOf()
+-                            }
+-                            currentHeader = item
+-                        }
+-                        null -> {}
+-                        else -> currentList.add(item)
+-                    }
+-                }
+-                if (currentList.isNotEmpty()) {
+-                    sections.add(currentHeader to currentList)
+-                }
++                val moreIndex = settings.indexOf(SettingsMoreSection)
++                val mainItems = if (moreIndex >= 0) settings.subList(0, moreIndex) else settings
++                val moreItems = if (moreIndex >= 0) settings.subList(moreIndex + 1, settings.size) else emptyList()
++                val sections = buildSections(mainItems)
++                val moreSections = buildSections(moreItems)
+ 
+                 Column(
+                     modifier = Modifier
+@@ -119,50 +188,41 @@ fun SearchSettingsScreen(
+                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+                         .padding(horizontal = SMBoardDimens.screenHorizontal, vertical = 6.dp)
+                 ) {
+-                    sections.forEachIndexed { sIdx, (headerRes, keys) ->
+-                        if (headerRes != null) {
+-                            Text(
+-                                text = stringResource(headerRes).uppercase(),
+-                                color = colors.sectionHeader,
+-                                fontSize = 13.sp,
+-                                lineHeight = 18.sp,
+-                                fontWeight = FontWeight.SemiBold,
+-                                fontFamily = SMBoardInterFontFamily,
+-                                letterSpacing = 0.7.sp,
+-                                modifier = Modifier.padding(
+-                                    start = SMBoardDimens.sectionHeaderStartInset,
+-                                    top = if (sIdx == 0) 4.dp else 18.dp,
+-                                    bottom = 8.dp
+-                                )
+-                            )
+-                        } else if (sIdx > 0) {
+-                            Spacer(Modifier.height(14.dp))
+-                        }
++                    SettingsSectionCards(sections, colors)
++                    if (moreSections.isNotEmpty()) {
++                        Spacer(Modifier.height(18.dp))
+                         Surface(
+-                            modifier = Modifier.fillMaxWidth(),
++                            modifier = Modifier
++                                .fillMaxWidth()
++                                .clickable { moreExpanded = !moreExpanded },
+                             shape = RoundedCornerShape(SMBoardDimens.cardRadius),
+                             color = colors.card,
+                             border = BorderStroke(0.5.dp, colors.cardBorder)
+                         ) {
+-                            Column(modifier = Modifier.fillMaxWidth()) {
+-                                keys.forEachIndexed { kIdx, key ->
+-                                    val setting = SettingsActivity.settingsContainer[key]
+-                                    if (setting != null) {
+-                                        if (kIdx > 0) {
+-                                            HorizontalDivider(
+-                                                modifier = Modifier.padding(
+-                                                    start = SMBoardDimens.rowHorizontalPadding,
+-                                                    end = SMBoardDimens.separatorEndInset,
+-                                                ),
+-                                                thickness = SMBoardDimens.separatorThickness,
+-                                                color = colors.separator
+-                                            )
+-                                        }
+-                                        setting.Preference()
+-                                    }
+-                                }
++                            Row(
++                                modifier = Modifier
++                                    .fillMaxWidth()
++                                    .padding(horizontal = SMBoardDimens.rowHorizontalPadding, vertical = 16.dp),
++                                horizontalArrangement = Arrangement.SpaceBetween,
++                                verticalAlignment = Alignment.CenterVertically
++                            ) {
++                                Text(
++                                    text = "More options · နောက်ထပ်",
++                                    color = colors.title,
++                                    fontSize = 16.sp,
++                                    fontFamily = SMBoardInterFontFamily,
++                                )
++                                Text(
++                                    text = if (moreExpanded) "⌄" else "›",
++                                    color = colors.subtitle,
++                                    fontSize = 20.sp,
++                                    fontFamily = SMBoardInterFontFamily,
++                                )
+                             }
+                         }
++                        if (moreExpanded) {
++                            SettingsSectionCards(moreSections, colors, firstTopPadding = 14.dp)
++                        }
+                     }
+                     Spacer(Modifier.height(24.dp))
+                 }
+diff --git a/app/src/main/java/helium314/keyboard/settings/SettingsContainer.kt b/app/src/main/java/helium314/keyboard/settings/SettingsContainer.kt
+index 781f5f0..4a6cef2 100644
+--- a/app/src/main/java/helium314/keyboard/settings/SettingsContainer.kt
++++ b/app/src/main/java/helium314/keyboard/settings/SettingsContainer.kt
+@@ -32,7 +32,14 @@ class SettingsContainer(context: Context) {
+     //  show as disabled (i.e. no interaction possible) -> users confused
+     //  show, but change will not do anything because another setting needs to be enabled first -> probably best
+     fun filter(searchTerm: String): List<Setting> {
+-        val term = searchTerm.lowercase()
++        // Burmese search keywords -> English title words
++        val burmeseKeywords = mapOf(
++            "အမြင့်" to "height", "တုန်ခါ" to "vibration", "အသံ" to "sound",
++            "မြန်မာ" to "myanmar", "အရောင်" to "theme", "ဘာသာ" to "language",
++            "ကလစ်ဘုတ်" to "clipboard", "အကြီး" to "scale",
++        )
++        val term = burmeseKeywords.entries.firstOrNull { searchTerm.contains(it.key) }?.value
++            ?: searchTerm.lowercase()
+         val results = mutableSetOf<Setting>()
+         list.forEach { setting -> if (setting.title.lowercase().startsWith(term)) results.add(setting) }
+         list.forEach { setting -> if (setting.title.lowercase().split(' ').any { it.startsWith(term) }) results.add(setting) }
+diff --git a/app/src/main/java/helium314/keyboard/settings/screens/AdvancedScreen.kt b/app/src/main/java/helium314/keyboard/settings/screens/AdvancedScreen.kt
+index 19a1b58..5efb8d1 100644
+--- a/app/src/main/java/helium314/keyboard/settings/screens/AdvancedScreen.kt
++++ b/app/src/main/java/helium314/keyboard/settings/screens/AdvancedScreen.kt
+@@ -61,6 +61,13 @@ fun AdvancedSettingsScreen(
+     val items = listOf(
+         Settings.PREF_ALWAYS_INCOGNITO_MODE,
+         Settings.PREF_KEY_LONGPRESS_TIMEOUT,
++        Settings.PREF_DELETE_SWIPE,
++        Settings.PREF_SPACE_TO_CHANGE_LANG,
++        Settings.PREFS_LONG_PRESS_SYMBOLS_FOR_NUMPAD,
++        SettingsWithoutKey.BACKUP_RESTORE,
++        if (BuildConfig.DEBUG || prefs.getBoolean(DebugSettings.PREF_SHOW_DEBUG_SETTINGS, Defaults.PREF_SHOW_DEBUG_SETTINGS))
++            SettingsWithoutKey.DEBUG_SETTINGS else null,
++        helium314.keyboard.settings.SettingsMoreSection,
+         Settings.PREF_SPACE_HORIZONTAL_SWIPE,
+         Settings.PREF_SPACE_VERTICAL_SWIPE,
+         if (Settings.readHorizontalSpaceSwipe(prefs) == KeyboardActionListener.SwipeAction.SWITCH_LANGUAGE
+@@ -70,25 +77,7 @@ fun AdvancedSettingsScreen(
+             Settings.PREF_TOUCHPAD_SENSITIVITY else null,
+         if (Settings.readVerticalSpaceSwipe(prefs) == KeyboardActionListener.SwipeAction.TOUCHPAD_MODE)
+             Settings.PREF_TOUCHPAD_EDGE_SCROLL else null,
+-        Settings.PREF_DELETE_SWIPE,
+-        Settings.PREF_SPACE_TO_CHANGE_LANG,
+-        Settings.PREFS_LONG_PRESS_SYMBOLS_FOR_NUMPAD,
+-        Settings.PREF_ENABLE_EMOJI_ALT_PHYSICAL_KEY,
+-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) Settings.PREF_SHOW_SETUP_WIZARD_ICON else null,
+-        Settings.PREF_ABC_AFTER_SYMBOL_SPACE,
+-        Settings.PREF_ABC_AFTER_NUMPAD_SPACE,
+-        Settings.PREF_ABC_AFTER_EMOJI,
+-        Settings.PREF_ABC_AFTER_CLIP,
+-        Settings.PREF_CUSTOM_CURRENCY_KEY,
+-        Settings.PREF_MORE_POPUP_KEYS,
+-        Settings.PREF_TIMESTAMP_FORMAT,
+-        SettingsWithoutKey.BACKUP_RESTORE,
+-        if (BuildConfig.DEBUG || prefs.getBoolean(DebugSettings.PREF_SHOW_DEBUG_SETTINGS, Defaults.PREF_SHOW_DEBUG_SETTINGS))
+-            SettingsWithoutKey.DEBUG_SETTINGS else null,
+         R.string.settings_category_experimental,
+-        Settings.PREF_EMOJI_MAX_SDK,
+-        Settings.PREF_URL_DETECTION,
+-        Settings.PREF_ENABLE_HARDWARE_KEYBOARD,
+         if (BuildConfig.BUILD_TYPE != "nouserlib") SettingsWithoutKey.LOAD_GESTURE_LIB else null
+     )
+     SearchSettingsScreen(
+@@ -174,114 +163,15 @@ fun createAdvancedSettings(context: Context) = listOf(
+     Setting(context, Settings.PREFS_LONG_PRESS_SYMBOLS_FOR_NUMPAD, R.string.prefs_long_press_symbol_for_numpad) {
+         SwitchPreference(it, Defaults.PREFS_LONG_PRESS_SYMBOLS_FOR_NUMPAD)
+     },
+-    Setting(context, Settings.PREF_ENABLE_EMOJI_ALT_PHYSICAL_KEY, R.string.prefs_enable_emoji_alt_physical_key,
+-        R.string.prefs_enable_emoji_alt_physical_key_summary)
+-    {
+-        SwitchPreference(it, Defaults.PREF_ENABLE_EMOJI_ALT_PHYSICAL_KEY)
+-    },
+-    Setting(context, Settings.PREF_SHOW_SETUP_WIZARD_ICON, R.string.show_setup_wizard_icon, R.string.show_setup_wizard_icon_summary) {
+-        val ctx = LocalContext.current
+-        SwitchPreference(it, Defaults.PREF_SHOW_SETUP_WIZARD_ICON) { SystemBroadcastReceiver.toggleAppIcon(ctx) }
+-    },
+-    Setting(context, Settings.PREF_ABC_AFTER_SYMBOL_SPACE,
+-        R.string.switch_keyboard_after, R.string.after_symbol_and_space)
+-    {
+-        SwitchPreference(it, Defaults.PREF_ABC_AFTER_SYMBOL_SPACE)
+-    },
+-    Setting(context, Settings.PREF_ABC_AFTER_NUMPAD_SPACE,
+-        R.string.switch_keyboard_after, R.string.after_numpad_and_space)
+-    {
+-        SwitchPreference(it, Defaults.PREF_ABC_AFTER_NUMPAD_SPACE)
+-    },
+-    Setting(context, Settings.PREF_ABC_AFTER_EMOJI, R.string.switch_keyboard_after, R.string.after_emoji) {
+-        SwitchPreference(it, Defaults.PREF_ABC_AFTER_EMOJI)
+-    },
+-    Setting(context, Settings.PREF_ABC_AFTER_CLIP, R.string.switch_keyboard_after, R.string.after_clip) {
+-        SwitchPreference(it, Defaults.PREF_ABC_AFTER_EMOJI)
+-    },
+-    Setting(context, Settings.PREF_CUSTOM_CURRENCY_KEY, R.string.customize_currencies) { setting ->
+-        var showDialog by rememberSaveable { mutableStateOf(false) }
+-        Preference(
+-            name = setting.title,
+-            onClick = { showDialog = true }
+-        )
+-        if (showDialog) {
+-            val prefs = LocalContext.current.prefs()
+-            TextInputDialog(
+-                onDismissRequest = { showDialog = false },
+-                textInputLabel = { Text(stringResource(R.string.customize_currencies_detail)) },
+-                initialText = prefs.getString(setting.key, Defaults.PREF_CUSTOM_CURRENCY_KEY)!!,
+-                onConfirmed = { prefs.edit { putString(setting.key, it) }; KeyboardLayoutSet.onSystemLocaleChanged() },
+-                title = { Text(stringResource(R.string.customize_currencies)) },
+-                neutralButtonText = if (prefs.contains(setting.key)) stringResource(R.string.button_default) else null,
+-                onNeutral = { prefs.edit { remove(setting.key)}; KeyboardLayoutSet.onSystemLocaleChanged() },
+-                checkTextValid = { text -> text.splitOnWhitespace().none { it.length > 8 } }
+-            )
+-        }
+-    },
+-    Setting(context, Settings.PREF_MORE_POPUP_KEYS, R.string.show_popup_keys_title) {
+-        val items = listOf(
+-            LocaleKeyboardInfos.POPUP_KEYS_NORMAL,
+-            LocaleKeyboardInfos.POPUP_KEYS_MAIN,
+-            LocaleKeyboardInfos.POPUP_KEYS_MORE,
+-            LocaleKeyboardInfos.POPUP_KEYS_ALL
+-        ).map { setting ->
+-            stringResource(LocaleKeyboardInfos.morePopupKeysResId(setting)) to setting
+-        }
+-        ListPreference(it, items, Defaults.PREF_MORE_POPUP_KEYS) { KeyboardLayoutSet.onSystemLocaleChanged() }
+-    },
+     Setting(context, SettingsWithoutKey.BACKUP_RESTORE, R.string.backup_restore_title) {
+         BackupRestorePreference(it)
+     },
+-    Setting(context, Settings.PREF_TIMESTAMP_FORMAT, R.string.timestamp_format_title) { setting ->
+-        TextInputPreference(setting, Defaults.PREF_TIMESTAMP_FORMAT, stringResource(R.string.timestamp_description)) { checkTimestampFormat(it) }
+-    },
+     Setting(context, SettingsWithoutKey.DEBUG_SETTINGS, R.string.debug_settings_title) {
+         Preference(
+             name = it.title,
+             onClick = { SettingsDestination.navigateTo(SettingsDestination.Debug) }
+         ) { NextScreenIcon() }
+     },
+-    Setting(context, Settings.PREF_EMOJI_MAX_SDK, R.string.prefs_key_emoji_max_sdk) { setting ->
+-        val ctx = LocalContext.current
+-        SliderPreference(
+-            name = setting.title,
+-            key = setting.key,
+-            default = 0,
+-            range = 21f..36f,
+-            description = {
+-                "Android " + when(it) {
+-                    21 -> "5.0"
+-                    22 -> "5.1"
+-                    23 -> "6"
+-                    24 -> "7.0"
+-                    25 -> "7.1"
+-                    26 -> "8.0"
+-                    27 -> "8.1"
+-                    28 -> "9"
+-                    29 -> "10"
+-                    30 -> "11"
+-                    31 -> "12"
+-                    32 -> "12L"
+-                    33 -> "13"
+-                    34 -> "14"
+-                    35 -> "15"
+-                    36 -> "16"
+-                    else -> "version unknown"
+-                }
+-            },
+-            onConfirmed = {
+-                SupportedEmojis.load(ctx)
+-                KeyboardSwitcher.getInstance().setThemeNeedsReload()
+-            }
+-        )
+-    },
+-    Setting(context, Settings.PREF_URL_DETECTION, R.string.url_detection_title, R.string.url_detection_summary) {
+-        SwitchPreference(it, Defaults.PREF_URL_DETECTION)
+-    },
+-    Setting(context, Settings.PREF_ENABLE_HARDWARE_KEYBOARD, R.string.prefs_enable_hardware_keyboard) {
+-        SwitchPreference(it, Defaults.PREF_ENABLE_HARDWARE_KEYBOARD)
+-    },
+     Setting(context, SettingsWithoutKey.LOAD_GESTURE_LIB, R.string.load_gesture_library, R.string.load_gesture_library_summary) {
+         LoadGestureLibPreference(it)
+     },
+diff --git a/app/src/main/java/helium314/keyboard/settings/screens/AppearanceScreen.kt b/app/src/main/java/helium314/keyboard/settings/screens/AppearanceScreen.kt
+index f0b6510..3247c8c 100644
+--- a/app/src/main/java/helium314/keyboard/settings/screens/AppearanceScreen.kt
++++ b/app/src/main/java/helium314/keyboard/settings/screens/AppearanceScreen.kt
+@@ -326,19 +326,24 @@ fun AppearanceScreen(
+     if (showClassicAll) {
+         val items = listOf(
+             R.string.settings_screen_theme,
+-            Settings.PREF_THEME_STYLE,
+-            Settings.PREF_ICON_STYLE,
+-            Settings.PREF_ACCENT_SHIFTED_ICON,
+-            Settings.PREF_CUSTOM_ICON_NAMES,
+-            Settings.PREF_THEME_KEY_BORDERS,
+             if (canAutoDayNight) Settings.PREF_THEME_DAY_NIGHT else null,
+             Settings.PREF_THEME_COLORS,
+             if (dayNightMode) Settings.PREF_THEME_COLORS_NIGHT else null,
+-            Settings.PREF_ROUNDED_CORNERS,
+-            Settings.PREF_NAVBAR_COLOR,
+             SettingsWithoutKey.BACKGROUND_IMAGE,
+             SettingsWithoutKey.BACKGROUND_IMAGE_LANDSCAPE,
+             R.string.settings_category_miscellaneous,
++            Settings.PREF_KEYBOARD_HEIGHT_SCALE_PREFIX,
++            Settings.PREF_SPACE_BAR_TEXT,
++            SettingsWithoutKey.CUSTOM_FONT,
++            SettingsWithoutKey.CUSTOM_EMOJI_FONT,
++            if (prefs.getInt(Settings.PREF_EMOJI_MAX_SDK, 0) >= 24)
++                Settings.PREF_EMOJI_SKIN_TONE else null,
++            helium314.keyboard.settings.SettingsMoreSection,
++            Settings.PREF_THEME_STYLE,
++            Settings.PREF_ICON_STYLE,
++            Settings.PREF_THEME_KEY_BORDERS,
++            Settings.PREF_ROUNDED_CORNERS,
++            Settings.PREF_NAVBAR_COLOR,
+             Settings.PREF_ENABLE_SPLIT_KEYBOARD,
+             if (prefs.getBoolean(Settings.PREF_ENABLE_SPLIT_KEYBOARD_LANDSCAPE, Defaults.PREF_ENABLE_SPLIT_KEYBOARD)
+                 || prefs.getBoolean(Settings.PREF_ENABLE_SPLIT_KEYBOARD, Defaults.PREF_ENABLE_SPLIT_KEYBOARD)
+@@ -347,20 +352,11 @@ fun AppearanceScreen(
+             ) Settings.PREF_SPLIT_SPACER_SCALE_PREFIX else null,
+             if (prefs.getBoolean(Settings.PREF_THEME_KEY_BORDERS, Defaults.PREF_THEME_KEY_BORDERS))
+                 Settings.PREF_KEY_GAP_SCALE_PREFIX else null,
+-            Settings.PREF_KEYBOARD_HEIGHT_SCALE_PREFIX,
+             Settings.PREF_BOTTOM_ROW_SCALE_PREFIX,
+             Settings.PREF_BOTTOM_PADDING_SCALE_PREFIX,
+             Settings.PREF_SIDE_PADDING_SCALE_PREFIX,
+-            Settings.PREF_SPACE_BAR_TEXT,
+-            SettingsWithoutKey.CUSTOM_FONT,
+             Settings.PREF_FONT_SCALE,
+             if (prefs.getBoolean(Settings.PREF_SHOW_HINTS, Defaults.PREF_SHOW_HINTS)) Settings.PREF_HINT_FONT_SCALE else null,
+-            SettingsWithoutKey.CUSTOM_EMOJI_FONT,
+-            Settings.PREF_EMOJI_FONT_SCALE,
+-            if (prefs.getFloat(Settings.PREF_EMOJI_FONT_SCALE, Defaults.PREF_EMOJI_FONT_SCALE) != 1f)
+-                Settings.PREF_EMOJI_KEY_FIT else null,
+-            if (prefs.getInt(Settings.PREF_EMOJI_MAX_SDK, 0) >= 24)
+-                Settings.PREF_EMOJI_SKIN_TONE else null,
+         )
+         SearchSettingsScreen(
+             onClickBack = { showClassicAll = false },
+@@ -922,18 +918,6 @@ fun AppearanceScreen(
+                             Settings.getCustomEmojiFontFile(ctx),
+                             R.string.custom_emoji_font
+                         )
+-                        SliderPreference(
+-                            name = stringResource(R.string.prefs_emoji_font_scale),
+-                            key = Settings.PREF_EMOJI_FONT_SCALE,
+-                            default = Defaults.PREF_EMOJI_FONT_SCALE,
+-                            range = 0.5f..1.5f,
+-                            description = { "${(100 * it).toInt()}%" }
+-                        ) { reloadKeyboardNow() }
+-                        SwitchPreference(
+-                            name = stringResource(R.string.prefs_emoji_key_fit),
+-                            key = Settings.PREF_EMOJI_KEY_FIT,
+-                            default = Defaults.PREF_EMOJI_KEY_FIT
+-                        ) { reloadKeyboardNow() }
+                     }
+                 }
+             }
+@@ -1212,20 +1196,6 @@ fun createAppearanceSettings(context: Context) = listOf(
+             KeyboardSwitcher.getInstance().setThemeNeedsReload()
+         }
+     },
+-    Setting(context, Settings.PREF_ACCENT_SHIFTED_ICON, R.string.accent_shifted_icon) {
+-        SwitchPreference(it, Defaults.PREF_ACCENT_SHIFTED_ICON) { KeyboardSwitcher.getInstance().setThemeNeedsReload() }
+-    },
+-    Setting(context, Settings.PREF_CUSTOM_ICON_NAMES, R.string.customize_icons) { setting ->
+-        var showDialog by rememberSaveable { mutableStateOf(false) }
+-        Preference(
+-            name = setting.title,
+-            onClick = { showDialog = true }
+-        )
+-        if (showDialog) {
+-            KeyboardIconsSet.instance.loadIcons(LocalContext.current)
+-            CustomizeIconsDialog(setting.key) { showDialog = false }
+-        }
+-    },
+     Setting(context, Settings.PREF_THEME_COLORS, R.string.theme_colors) { setting ->
+         val ctx = LocalContext.current
+         val prefs = ctx.prefs()
+@@ -1417,18 +1387,6 @@ fun createAppearanceSettings(context: Context) = listOf(
+     Setting(context, SettingsWithoutKey.CUSTOM_EMOJI_FONT, R.string.custom_emoji_font) {
+         CustomFontPreference(it, Settings.getCustomEmojiFontFile(LocalContext.current), R.string.custom_emoji_font)
+     },
+-    Setting(context, Settings.PREF_EMOJI_FONT_SCALE, R.string.prefs_emoji_font_scale) { setting ->
+-        SliderPreference(
+-            name = setting.title,
+-            key = setting.key,
+-            default = Defaults.PREF_EMOJI_FONT_SCALE,
+-            range = 0.5f..1.5f,
+-            description = { "${(100 * it).toInt()}%" }
+-        ) { KeyboardSwitcher.getInstance().setThemeNeedsReload() }
+-    },
+-    Setting(context, Settings.PREF_EMOJI_KEY_FIT, R.string.prefs_emoji_key_fit) {
+-        SwitchPreference(it, Defaults.PREF_EMOJI_KEY_FIT) { KeyboardSwitcher.getInstance().setThemeNeedsReload() }
+-    },
+     Setting(context, Settings.PREF_EMOJI_SKIN_TONE, R.string.prefs_emoji_skin_tone) { setting ->
+         val items = listOf(
+             stringResource(R.string.prefs_emoji_skin_tone_neutral) to "",
+diff --git a/app/src/main/java/helium314/keyboard/settings/screens/GestureTypingScreen.kt b/app/src/main/java/helium314/keyboard/settings/screens/GestureTypingScreen.kt
+index 39e1312..4d23ab7 100644
+--- a/app/src/main/java/helium314/keyboard/settings/screens/GestureTypingScreen.kt
++++ b/app/src/main/java/helium314/keyboard/settings/screens/GestureTypingScreen.kt
+@@ -42,15 +42,8 @@ fun GestureTypingScreen(
+             Settings.PREF_GESTURE_PREVIEW_TRAIL else null,
+         if (gestureEnabled)
+             Settings.PREF_GESTURE_FLOATING_PREVIEW_TEXT else null,
+-        if (gestureEnabled && gestureFloatingPreviewEnabled)
+-            Settings.PREF_GESTURE_FLOATING_PREVIEW_DYNAMIC else null,
+         if (gestureEnabled)
+             Settings.PREF_GESTURE_SPACE_AWARE else null,
+-        if (gestureEnabled)
+-            Settings.PREF_GESTURE_FAST_TYPING_COOLDOWN else null,
+-        if (gestureEnabled &&
+-            (prefs.getBoolean(Settings.PREF_GESTURE_PREVIEW_TRAIL, Defaults.PREF_GESTURE_PREVIEW_TRAIL) || gestureFloatingPreviewEnabled))
+-            Settings.PREF_GESTURE_TRAIL_FADEOUT_DURATION else null
+         )
+     SearchSettingsScreen(
+         onClickBack = onClickBack,
+@@ -71,8 +64,6 @@ fun createGestureTypingSettings(context: Context) = listOf(
+     {
+         SwitchPreference(it, Defaults.PREF_GESTURE_FLOATING_PREVIEW_TEXT)
+     },
+-    Setting(context, Settings.PREF_GESTURE_FLOATING_PREVIEW_DYNAMIC,
+-        R.string.gesture_floating_preview_text, R.string.gesture_floating_preview_dynamic_summary)
+     { def ->
+         val ctx = LocalContext.current
+         SwitchPreference(def, Defaults.PREF_GESTURE_FLOATING_PREVIEW_DYNAMIC) {
+@@ -88,28 +79,6 @@ fun createGestureTypingSettings(context: Context) = listOf(
+     Setting(context, Settings.PREF_GESTURE_SPACE_AWARE, R.string.gesture_space_aware, R.string.gesture_space_aware_summary) {
+         SwitchPreference(it, Defaults.PREF_GESTURE_SPACE_AWARE)
+     },
+-    Setting(context, Settings.PREF_GESTURE_FAST_TYPING_COOLDOWN, R.string.gesture_fast_typing_cooldown) { def ->
+-        SliderPreference(
+-            name = def.title,
+-            key = def.key,
+-            default = Defaults.PREF_GESTURE_FAST_TYPING_COOLDOWN,
+-            range = 0f..500f,
+-            description = {
+-                if (it <= 0) stringResource(R.string.gesture_fast_typing_cooldown_instant)
+-                else stringResource(R.string.abbreviation_unit_milliseconds, it.toString())
+-            }
+-        )
+-    },
+-    Setting(context, Settings.PREF_GESTURE_TRAIL_FADEOUT_DURATION, R.string.gesture_trail_fadeout_duration) { def ->
+-        SliderPreference(
+-            name = def.title,
+-            key = def.key,
+-            default = Defaults.PREF_GESTURE_TRAIL_FADEOUT_DURATION,
+-            range = 100f..1900f,
+-            description = { stringResource(R.string.abbreviation_unit_milliseconds, (it + 100).toString()) },
+-            stepSize = 10,
+-        ) { KeyboardSwitcher.getInstance().setThemeNeedsReload() }
+-    },
+ )
+ 
+ @Preview
+diff --git a/app/src/main/java/helium314/keyboard/settings/screens/PreferencesScreen.kt b/app/src/main/java/helium314/keyboard/settings/screens/PreferencesScreen.kt
+index f44ad5c..3883e20 100644
+--- a/app/src/main/java/helium314/keyboard/settings/screens/PreferencesScreen.kt
++++ b/app/src/main/java/helium314/keyboard/settings/screens/PreferencesScreen.kt
+@@ -74,23 +74,12 @@ fun PreferencesScreen(
+         R.string.settings_category_input,
+         Settings.PREF_SHOW_HINTS,
+         Settings.PREF_SHOW_MYANMAR_HINTS,
+-        if (prefs.getBoolean(Settings.PREF_SHOW_HINTS, Defaults.PREF_SHOW_HINTS))
+-            Settings.PREF_POPUP_KEYS_HINT_ORDER else null,
+-        Settings.PREF_POPUP_KEYS_ORDER,
+-        Settings.PREF_SHOW_POPUP_HINTS,
+         Settings.PREF_SHOW_TLD_POPUP_KEYS,
+         Settings.PREF_POPUP_ON,
+         if (AudioAndHapticFeedbackManager.getInstance().hasVibrator())
+             Settings.PREF_VIBRATE_ON else null,
+-        if (prefs.getBoolean(Settings.PREF_VIBRATE_ON, Defaults.PREF_VIBRATE_ON))
+-            Settings.PREF_VIBRATION_DURATION_SETTINGS else null,
+-        if (prefs.getBoolean(Settings.PREF_VIBRATE_ON, Defaults.PREF_VIBRATE_ON))
+-            Settings.PREF_VIBRATE_IN_DND_MODE else null,
+         Settings.PREF_SOUND_ON,
+-        if (prefs.getBoolean(Settings.PREF_SOUND_ON, Defaults.PREF_SOUND_ON))
+-            Settings.PREF_KEYPRESS_SOUND_VOLUME else null,
+         Settings.PREF_SAVE_SUBTYPE_PER_APP,
+-        Settings.PREF_SHOW_EMOJI_DESCRIPTIONS,
+         R.string.settings_category_additional_keys,
+         Settings.PREF_IPHONE_LAYOUT,
+         Settings.PREF_IPHONE_BOTTOM_BAR,
+@@ -117,14 +106,16 @@ fun PreferencesScreen(
+         if (!prefs.getBoolean(Settings.PREF_SHOW_NUMBER_ROW, Defaults.PREF_SHOW_NUMBER_ROW))
+             Settings.PREF_SHOW_NUMBER_ROW_IN_SYMBOLS else null,
+         Settings.PREF_SHOW_LANGUAGE_SWITCH_KEY,
+-        Settings.PREF_LANGUAGE_SWITCH_KEY,
+         Settings.PREF_SHOW_EMOJI_KEY,
+-        Settings.PREF_SHOW_DPAD_KEY,
+-        Settings.PREF_REMOVE_REDUNDANT_POPUPS,
+         R.string.settings_category_clipboard_history,
+         Settings.PREF_ENABLE_CLIPBOARD_HISTORY,
+-        if (clipboardHistoryEnabled) Settings.PREF_CLIPBOARD_HISTORY_RETENTION_TIME else null,
+         if (clipboardHistoryEnabled) Settings.PREF_CLIPBOARD_HISTORY_PINNED_FIRST else null,
++        helium314.keyboard.settings.SettingsMoreSection,
++        if (prefs.getBoolean(Settings.PREF_VIBRATE_ON, Defaults.PREF_VIBRATE_ON))
++            Settings.PREF_VIBRATION_DURATION_SETTINGS else null,
++        if (prefs.getBoolean(Settings.PREF_SOUND_ON, Defaults.PREF_SOUND_ON))
++            Settings.PREF_KEYPRESS_SOUND_VOLUME else null,
++        if (clipboardHistoryEnabled) Settings.PREF_CLIPBOARD_HISTORY_RETENTION_TIME else null,
+         if (clipboardHistoryEnabled) Settings.PREF_CLIPBOARD_USE_FILES else null,
+         if (clipboardHistoryEnabled && prefs.getBoolean(Settings.PREF_CLIPBOARD_USE_FILES, Defaults.PREF_CLIPBOARD_USE_FILES))
+             Settings.PREF_CLIPBOARD_FILES_SIZE_LIMIT else null,
+@@ -146,36 +137,21 @@ fun createPreferencesSettings(context: Context) = listOf(
+     Setting(context, Settings.PREF_SHOW_MYANMAR_HINTS, R.string.show_myanmar_hints, R.string.show_myanmar_hints_summary) {
+         SwitchPreference(it, Defaults.PREF_SHOW_MYANMAR_HINTS) { KeyboardSwitcher.getInstance().reloadKeyboard() }
+     },
+-    Setting(context, Settings.PREF_POPUP_KEYS_HINT_ORDER, R.string.hint_source) {
+-        ReorderSwitchPreference(it, Defaults.PREF_POPUP_KEYS_HINT_ORDER)
+-    },
+-    Setting(context, Settings.PREF_POPUP_KEYS_ORDER, R.string.popup_order) {
+-        ReorderSwitchPreference(it, Defaults.PREF_POPUP_KEYS_ORDER)
+-    },
+     Setting(
+         context, Settings.PREF_SHOW_TLD_POPUP_KEYS, R.string.show_tld_popup_keys,
+         R.string.show_tld_popup_keys_summary
+     ) {
+         SwitchPreference(it, Defaults.PREF_SHOW_TLD_POPUP_KEYS) { KeyboardSwitcher.getInstance().setThemeNeedsReload() }
+     },
+-    Setting(context, Settings.PREF_SHOW_POPUP_HINTS, R.string.show_popup_hints, R.string.show_popup_hints_summary) {
+-        SwitchPreference(it, Defaults.PREF_SHOW_POPUP_HINTS) { KeyboardSwitcher.getInstance().setThemeNeedsReload() }
+-    },
+     Setting(context, Settings.PREF_POPUP_ON, R.string.popup_on_keypress) {
+         SwitchPreference(it, Defaults.PREF_POPUP_ON) { KeyboardSwitcher.getInstance().reloadKeyboard() }
+     },
+     Setting(context, Settings.PREF_VIBRATE_ON, R.string.vibrate_on_keypress) {
+         SwitchPreference(it, Defaults.PREF_VIBRATE_ON)
+     },
+-    Setting(context, Settings.PREF_VIBRATE_IN_DND_MODE, R.string.vibrate_in_dnd_mode) {
+-        SwitchPreference(it, Defaults.PREF_VIBRATE_IN_DND_MODE)
+-    },
+     Setting(context, Settings.PREF_SOUND_ON, R.string.sound_on_keypress) {
+         SwitchPreference(it, Defaults.PREF_SOUND_ON)
+     },
+-    Setting(context, Settings.PREF_SHOW_EMOJI_DESCRIPTIONS, R.string.show_emoji_descriptions) {
+-        SwitchPreferenceWithEmojiDictWarning(it, Defaults.PREF_SHOW_EMOJI_DESCRIPTIONS)
+-    },
+     Setting(context, Settings.PREF_IPHONE_LAYOUT, R.string.smboard_iphone_layout, R.string.smboard_iphone_layout_summary) {
+         SwitchPreference(it, Defaults.PREF_IPHONE_LAYOUT) {
+             KeyboardLayoutSet.onSystemLocaleChanged()
+@@ -428,28 +404,9 @@ fun createPreferencesSettings(context: Context) = listOf(
+     Setting(context, Settings.PREF_SHOW_LANGUAGE_SWITCH_KEY, R.string.show_language_switch_key) {
+         SwitchPreference(it, Defaults.PREF_SHOW_LANGUAGE_SWITCH_KEY) { KeyboardSwitcher.getInstance().reloadKeyboard() }
+     },
+-    Setting(context, Settings.PREF_LANGUAGE_SWITCH_KEY, R.string.language_switch_key_behavior) {
+-        ListPreference(
+-            it,
+-            listOf(
+-                stringResource(R.string.switch_language) to "internal",
+-                stringResource(R.string.language_switch_key_switch_input_method) to "input_method",
+-                stringResource(R.string.language_switch_key_switch_both) to "both"
+-            ),
+-            Defaults.PREF_LANGUAGE_SWITCH_KEY
+-        ) { KeyboardSwitcher.getInstance().setThemeNeedsReload() }
+-    },
+     Setting(context, Settings.PREF_SHOW_EMOJI_KEY, R.string.show_emoji_key) {
+         SwitchPreference(it, Defaults.PREF_SHOW_EMOJI_KEY) { KeyboardSwitcher.getInstance().reloadKeyboard() }
+     },
+-    Setting(context, Settings.PREF_SHOW_DPAD_KEY, R.string.show_dpad_key) {
+-        SwitchPreference(it, Defaults.PREF_SHOW_DPAD_KEY) { KeyboardSwitcher.getInstance().reloadKeyboard() }
+-    },
+-    Setting(context, Settings.PREF_REMOVE_REDUNDANT_POPUPS,
+-        R.string.remove_redundant_popups, R.string.remove_redundant_popups_summary)
+-    {
+-        SwitchPreference(it, Defaults.PREF_REMOVE_REDUNDANT_POPUPS) { KeyboardSwitcher.getInstance().setThemeNeedsReload() }
+-    },
+     Setting(context, Settings.PREF_ENABLE_CLIPBOARD_HISTORY,
+         R.string.enable_clipboard_history, R.string.enable_clipboard_history_summary)
+     {
+diff --git a/app/src/main/java/helium314/keyboard/settings/screens/TextCorrectionScreen.kt b/app/src/main/java/helium314/keyboard/settings/screens/TextCorrectionScreen.kt
+index 65412a1..58ed025 100644
+--- a/app/src/main/java/helium314/keyboard/settings/screens/TextCorrectionScreen.kt
++++ b/app/src/main/java/helium314/keyboard/settings/screens/TextCorrectionScreen.kt
+@@ -61,41 +61,39 @@ fun TextCorrectionScreen(
+     val items = listOf(
+         SettingsWithoutKey.EDIT_PERSONAL_DICTIONARY,
+         R.string.settings_category_correction,
+-        Settings.PREF_BLOCK_POTENTIALLY_OFFENSIVE,
+         Settings.PREF_AUTO_CORRECTION,
++        Settings.PREF_AUTO_CAP,
++        R.string.settings_category_space,
++        Settings.PREF_KEY_USE_DOUBLE_SPACE_PERIOD,
++        R.string.settings_category_suggestions,
++        if (suggestionsVisible) Settings.PREF_SHOW_SUGGESTIONS else null,
++        if (suggestionsEnabled || autocorrectEnabled) Settings.PREF_SUGGEST_EMOJIS else null,
++        if (suggestionsEnabled || autocorrectEnabled) Settings.PREF_INLINE_EMOJI_SEARCH else null,
++        Settings.PREF_KEY_USE_PERSONALIZED_DICTS,
++        Settings.PREF_BIGRAM_PREDICTIONS,
++        Settings.PREF_SUGGEST_CLIPBOARD_CONTENT,
++        if (prefs.getBoolean(Settings.PREF_KEY_USE_PERSONALIZED_DICTS, Defaults.PREF_KEY_USE_PERSONALIZED_DICTS))
++            Settings.PREF_ADD_TO_PERSONAL_DICTIONARY else null,
++        helium314.keyboard.settings.SettingsMoreSection,
+         if (autocorrectEnabled) Settings.PREF_MORE_AUTO_CORRECTION else null,
+         if (autocorrectEnabled) Settings.PREF_AUTOCORRECT_SHORTCUTS else null,
+         if (autocorrectEnabled) Settings.PREF_AUTOCORRECT_CAPITALIZED_SUGGESTION else null,
+         if (autocorrectEnabled) Settings.PREF_AUTO_CORRECT_CONFIDENCE else null,
+         if (autocorrectEnabled) Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT else null,
+-        Settings.PREF_AUTO_CAP,
+-        R.string.settings_category_space,
+-        Settings.PREF_KEY_USE_DOUBLE_SPACE_PERIOD,
+         Settings.PREF_AUTOSPACE_AFTER_PUNCTUATION,
+         Settings.PREF_AUTOSPACE_AFTER_SUGGESTION,
+         if (gestureEnabled) Settings.PREF_AUTOSPACE_BEFORE_GESTURE_TYPING else null,
+         if (gestureEnabled) Settings.PREF_AUTOSPACE_AFTER_GESTURE_TYPING else null,
+         Settings.PREF_SHIFT_REMOVES_AUTOSPACE,
+-        R.string.settings_category_suggestions,
+-        if (suggestionsVisible) Settings.PREF_SHOW_SUGGESTIONS else null,
+         if (suggestionsEnabled) Settings.PREF_ALWAYS_SHOW_SUGGESTIONS else null,
+         if (suggestionsEnabled && prefs.getBoolean(Settings.PREF_ALWAYS_SHOW_SUGGESTIONS, Defaults.PREF_ALWAYS_SHOW_SUGGESTIONS))
+             Settings.PREF_ALWAYS_SHOW_SUGGESTIONS_EXCEPT_WEB_TEXT else null,
+         if (suggestionsEnabled) Settings.PREF_CENTER_SUGGESTION_TEXT_TO_ENTER else null,
+-        if (suggestionsEnabled || autocorrectEnabled) Settings.PREF_SUGGEST_EMOJIS else null,
+-        if (suggestionsEnabled || autocorrectEnabled) Settings.PREF_INLINE_EMOJI_SEARCH else null,
+-        Settings.PREF_KEY_USE_PERSONALIZED_DICTS,
+-        Settings.PREF_BIGRAM_PREDICTIONS,
+         Settings.PREF_SUGGEST_PUNCTUATION,
+         if (prefs.getBoolean(Settings.PREF_SUGGEST_PUNCTUATION, Defaults.PREF_SUGGEST_PUNCTUATION))
+             Settings.PREF_PUNCTUATION_SUGGESTIONS else null,
+-        Settings.PREF_SUGGEST_CLIPBOARD_CONTENT,
+         Settings.PREF_USE_CONTACTS,
+         Settings.PREF_USE_APPS,
+-        if (prefs.getBoolean(Settings.PREF_KEY_USE_PERSONALIZED_DICTS, Defaults.PREF_KEY_USE_PERSONALIZED_DICTS))
+-            Settings.PREF_ADD_TO_PERSONAL_DICTIONARY else null,
+-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+-            Settings.PREF_SPELLCHECK_SUGGEST else null,
+     )
+     SearchSettingsScreen(
+         onClickBack = onClickBack,
+@@ -111,11 +109,6 @@ fun createCorrectionSettings(context: Context) = listOf(
+             onClick = { SettingsDestination.navigateTo(SettingsDestination.PersonalDictionaries) },
+         ) { NextScreenIcon() }
+     },
+-    Setting(context, Settings.PREF_BLOCK_POTENTIALLY_OFFENSIVE,
+-        R.string.prefs_block_potentially_offensive_title, R.string.prefs_block_potentially_offensive_summary
+-    ) {
+-        SwitchPreference(it, Defaults.PREF_BLOCK_POTENTIALLY_OFFENSIVE)
+-    },
+     Setting(context, Settings.PREF_AUTO_CORRECTION,
+         R.string.autocorrect, R.string.auto_correction_summary
+     ) {
+@@ -281,11 +274,6 @@ fun createCorrectionSettings(context: Context) = listOf(
+     ) {
+         SwitchPreference(it, Defaults.PREF_ADD_TO_PERSONAL_DICTIONARY)
+     },
+-    Setting(context, Settings.PREF_SPELLCHECK_SUGGEST,
+-        R.string.spell_check_suggestions, R.string.spell_check_suggestions_summary
+-    ) {
+-        SwitchPreference(it, Defaults.PREF_SPELLCHECK_SUGGEST)
+-    },
+ )
+ 
+ @Preview
+diff --git a/app/src/main/java/helium314/keyboard/settings/screens/ToolbarScreen.kt b/app/src/main/java/helium314/keyboard/settings/screens/ToolbarScreen.kt
+index 5bc9281..accfec5 100644
+--- a/app/src/main/java/helium314/keyboard/settings/screens/ToolbarScreen.kt
++++ b/app/src/main/java/helium314/keyboard/settings/screens/ToolbarScreen.kt
+@@ -47,7 +47,6 @@ fun ToolbarScreen(
+         || !prefs.getBoolean(Settings.PREF_TOOLBAR_HIDING_GLOBAL, Defaults.PREF_TOOLBAR_HIDING_GLOBAL)
+     val items = listOf(
+         Settings.PREF_TOOLBAR_MODE,
+-        if (toolbarMode == ToolbarMode.HIDDEN) Settings.PREF_TOOLBAR_HIDING_GLOBAL else null,
+         if (toolbarMode != ToolbarMode.HIDDEN) Settings.PREF_TOOLBAR_SWIPE_DOWN_TO_HIDE else null,
+         when (toolbarMode) {
+              ToolbarMode.EXPANDABLE, ToolbarMode.TOOLBAR_KEYS -> Settings.PREF_TOOLBAR_KEYS
+@@ -58,12 +57,10 @@ fun ToolbarScreen(
+             else -> null
+         },
+         if (clipboardToolbarVisible) Settings.PREF_CLIPBOARD_TOOLBAR_KEYS else null,
+-        if (clipboardToolbarVisible) Settings.PREF_TOOLBAR_CUSTOM_KEY_CODES else null,
++        helium314.keyboard.settings.SettingsMoreSection,
+         if (toolbarMode == ToolbarMode.EXPANDABLE) Settings.PREF_QUICK_PIN_TOOLBAR_KEYS else null,
+         if (toolbarMode == ToolbarMode.EXPANDABLE) Settings.PREF_AUTO_SHOW_TOOLBAR else null,
+         if (toolbarMode == ToolbarMode.EXPANDABLE) Settings.PREF_AUTO_HIDE_TOOLBAR else null,
+-        if (toolbarMode != ToolbarMode.HIDDEN) Settings.PREF_SHOW_ONLY_TOOLBAR_WITH_HARDWARE_KEYBOARD else null,
+-        if (toolbarMode != ToolbarMode.HIDDEN) Settings.PREF_VARIABLE_TOOLBAR_DIRECTION else null,
+     )
+     SearchSettingsScreen(
+         onClickBack = onClickBack,
+@@ -85,11 +82,6 @@ fun createToolbarSettings(context: Context) = listOf(
+             KeyboardSwitcher.getInstance().setThemeNeedsReload()
+         }
+     },
+-    Setting(context, Settings.PREF_TOOLBAR_HIDING_GLOBAL, R.string.toolbar_hiding_global) {
+-        SwitchPreference(it, Defaults.PREF_TOOLBAR_HIDING_GLOBAL) {
+-            KeyboardSwitcher.getInstance().setThemeNeedsReload()
+-        }
+-    },
+     Setting(context, Settings.PREF_TOOLBAR_SWIPE_DOWN_TO_HIDE, R.string.toolbar_swipe_down_to_hide, R.string.toolbar_swipe_down_to_hide_summary) {
+         SwitchPreference(it, Defaults.PREF_TOOLBAR_SWIPE_DOWN_TO_HIDE)
+     },
+@@ -105,18 +97,6 @@ fun createToolbarSettings(context: Context) = listOf(
+         val keys = Defaults.PREF_CLIPBOARD_TOOLBAR_KEYS.filterBackgroundGatheringToolbarKeys(LocalContext.current.prefs())
+         ReorderSwitchPreference(it, keys)
+     },
+-    Setting(context, Settings.PREF_TOOLBAR_CUSTOM_KEY_CODES, R.string.customize_toolbar_key_codes) {
+-        var showDialog by rememberSaveable { mutableStateOf(false) }
+-        Preference(
+-            name = it.title,
+-            onClick = { showDialog = true },
+-        )
+-        if (showDialog)
+-            ToolbarKeysCustomizer(
+-                key = it.key,
+-                onDismissRequest = { showDialog = false }
+-            )
+-    },
+     Setting(context, Settings.PREF_QUICK_PIN_TOOLBAR_KEYS,
+         R.string.quick_pin_toolbar_keys, R.string.quick_pin_toolbar_keys_summary)
+     {
+@@ -129,18 +109,6 @@ fun createToolbarSettings(context: Context) = listOf(
+     Setting(context, Settings.PREF_AUTO_HIDE_TOOLBAR, R.string.auto_hide_toolbar, R.string.auto_hide_toolbar_summary)
+     {
+         SwitchPreference(it, Defaults.PREF_AUTO_HIDE_TOOLBAR)
+-    },
+-    Setting(context, Settings.PREF_SHOW_ONLY_TOOLBAR_WITH_HARDWARE_KEYBOARD,
+-        R.string.toolbar_only_with_hw_keyboard, R.string.toolbar_only_with_hw_keyboard_summary)
+-    {
+-        SwitchPreference(it, Defaults.PREF_SHOW_ONLY_TOOLBAR_WITH_HARDWARE_KEYBOARD) {
+-            KeyboardSwitcher.getInstance().setThemeNeedsReload() // necessary for updating insets
+-        }
+-    },
+-    Setting(context, Settings.PREF_VARIABLE_TOOLBAR_DIRECTION,
+-        R.string.var_toolbar_direction, R.string.var_toolbar_direction_summary)
+-    {
+-        SwitchPreference(it, Defaults.PREF_VARIABLE_TOOLBAR_DIRECTION)
+     }
+ )
+ 
+diff --git a/app/src/main/java/helium314/keyboard/settings/screens/VibrationSoundScreen.kt b/app/src/main/java/helium314/keyboard/settings/screens/VibrationSoundScreen.kt
+index fe13bd2..6f56402 100644
+--- a/app/src/main/java/helium314/keyboard/settings/screens/VibrationSoundScreen.kt
++++ b/app/src/main/java/helium314/keyboard/settings/screens/VibrationSoundScreen.kt
+@@ -176,7 +176,6 @@ fun VibrationSoundScreen(onClickBack: () -> Unit) {
+     }
+ 
+     val vibrateOn = remember(prefTick) { prefs.getBoolean(Settings.PREF_VIBRATE_ON, Defaults.PREF_VIBRATE_ON) }
+-    val vibrateDnd = remember(prefTick) { prefs.getBoolean(Settings.PREF_VIBRATE_IN_DND_MODE, Defaults.PREF_VIBRATE_IN_DND_MODE) }
+     val vibStrength = remember(prefTick) { prefs.getString(Settings.PREF_VIBRATION_STRENGTH, Defaults.PREF_VIBRATION_STRENGTH) ?: Defaults.PREF_VIBRATION_STRENGTH }
+     val soundOn = remember(prefTick) { prefs.getBoolean(Settings.PREF_SOUND_ON, Defaults.PREF_SOUND_ON) }
+     val soundType = remember(prefTick) { prefs.getString(Settings.PREF_SOUND_TYPE, Defaults.PREF_SOUND_TYPE) ?: Defaults.PREF_SOUND_TYPE }
+@@ -395,25 +394,6 @@ fun VibrationSoundScreen(onClickBack: () -> Unit) {
+                         }
+                     }
+                 }
+-                IosInsetDivider(p, inset = 16.dp)
+-                Row(
+-                    modifier = Modifier
+-                        .fillMaxWidth()
+-                        .clickable { prefs.edit { putBoolean(Settings.PREF_VIBRATE_IN_DND_MODE, !vibrateDnd) } }
+-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+-                    verticalAlignment = Alignment.CenterVertically,
+-                ) {
+-                    Column(modifier = Modifier.weight(1f)) {
+-                        Text("Vibrate in Do Not Disturb", color = p.title, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+-                        Text("DND ဖွင့်ထားချိန်မှာပါ တုန်ခါမည်", color = p.subtitle, fontSize = 11.sp)
+-                    }
+-                    VsToggle(
+-                        checked = vibrateDnd,
+-                        accent = accentBlue,
+-                        dark = dark,
+-                        onToggle = { prefs.edit { putBoolean(Settings.PREF_VIBRATE_IN_DND_MODE, it) } },
+-                    )
+-                }
+             }
+ 
+             Spacer(Modifier.height(16.dp))
