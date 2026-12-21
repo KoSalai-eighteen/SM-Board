@@ -1,0 +1,25 @@
+name: Apply Popup Fix2 Patch
+on:
+  push:
+    branches: [ios27-measured]
+    paths: [".github/workflows/apply-popup-fix2.yml"]
+permissions:
+  contents: write
+jobs:
+  apply:
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ios27-measured
+      - name: Apply patch
+        run: |
+          if [ ! -f sm-board-popup-fix2.patch ]; then echo "::error::patch not found"; exit 1; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git apply --binary sm-board-popup-fix2.patch
+          rm -f sm-board-popup-fix2.patch .github/workflows/apply-popup-fix2.yml
+          git add -A
+          git commit -m "fix: popup glyph size bug, opaque solid fill"
+          git push origin ios27-measured
