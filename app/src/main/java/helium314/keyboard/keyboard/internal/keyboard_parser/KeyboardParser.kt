@@ -409,7 +409,12 @@ class KeyboardParser(private val params: KeyboardParams, private val context: Co
             )
         } else {
             mutableListOf(
-                row("[", "]", "{", "}", "#", "%", "^", "*", "+", "="),
+                // * long-press also offers × (multiplication), which the iOS
+                // symbol pages otherwise have no key for
+                row("[", "]", "{", "}", "#", "%", "^").apply {
+                    add("*".toTextKey(listOf("×")))
+                    addAll(row("+", "="))
+                },
                 row("_", "\\", "|", "~", "<", ">", "$$$", "€", "£", "•"),
                 row3,
             )
