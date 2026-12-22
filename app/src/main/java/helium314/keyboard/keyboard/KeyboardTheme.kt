@@ -83,12 +83,15 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
         const val THEME_IOS_GLASS_DARK = "ios_glass_dark"
         const val THEME_LIQUID_GLASS_LIGHT = "liquid_glass_light"
         const val THEME_LIQUID_GLASS_DARK = "liquid_glass_dark"
+        const val THEME_ICE_GLASS = "ice_glass"
+        const val THEME_WATER_GLASS = "water_glass"
         fun getAvailableDefaultColors(prefs: SharedPreferences, isNight: Boolean) = listOfNotNull(
             if (!isNight) THEME_XMAS_SNOW_LIGHT else null, THEME_XMAS_CRIMSON_DARK,
             if (!isNight) THEME_XMAS_GLASS_LIGHT else null, THEME_XMAS_GLASS_DARK,
             if (!isNight) THEME_LIQUID_CLEAR_LIGHT else null, THEME_LIQUID_CLEAR_DARK,
             if (!isNight) THEME_LIQUID_TINT_LIGHT else null, THEME_LIQUID_TINT_DARK,
             if (!isNight) THEME_LIQUID_GLASS_LIGHT else null, THEME_LIQUID_GLASS_DARK,
+            THEME_ICE_GLASS, THEME_WATER_GLASS,
             if (!isNight) THEME_IOS_CERAMIC_LIGHT else null, THEME_IOS_TITANIUM_DARK,
             if (!isNight) THEME_IOS27_LIGHT else null, THEME_IOS27_DARK, if (!isNight) THEME_IOS_LIGHT else null, THEME_IOS_DARK, if (!isNight) THEME_IOS_GLASS_LIGHT else null, THEME_IOS_GLASS_DARK, if (!isNight) THEME_LIGHT else null, THEME_DARK,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) THEME_DYNAMIC else null,
@@ -193,7 +196,8 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
                 THEME_LIQUID_CLEAR_LIGHT, THEME_LIQUID_CLEAR_DARK,
                 THEME_LIQUID_TINT_LIGHT, THEME_LIQUID_TINT_DARK,
                 THEME_IOS_CERAMIC_LIGHT, THEME_IOS_TITANIUM_DARK,
-                THEME_LIQUID_GLASS_LIGHT, THEME_LIQUID_GLASS_DARK ->
+                THEME_LIQUID_GLASS_LIGHT, THEME_LIQUID_GLASS_DARK,
+                THEME_ICE_GLASS, THEME_WATER_GLASS ->
                     SMBoardGlassHelper.buildThemeColors(themeName, themeStyle, hasBorders, context, prefs, backgroundImage)
                 // iOS-family: gray return key, theme-linked radius, glass pill strip.
                 // Hint text alpha lowered so Myanmar hints stay subtle.

@@ -1412,6 +1412,8 @@ New dictionary:
     <string name="theme_name_xmas_crimson_dark">Festive Crimson</string>
     <string name="theme_name_xmas_glass_light">Christmas Glass Light</string>
     <string name="theme_name_xmas_glass_dark">Christmas Glass Dark</string>
+    <string name="theme_name_ice_glass" translatable="false">Ice Glass</string>
+    <string name="theme_name_water_glass" translatable="false">Water Glass</string>
     <string name="smboard_xmas_snowfall">Christmas Snowfall</string>
     <string name="smboard_xmas_snowfall_summary">Gentle falling snow animation on Christmas themes</string>
     <string name="smboard_ios_taptic">iOS Per-Key Taptic</string>
