@@ -11,6 +11,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.RectF
+import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
@@ -521,9 +522,10 @@ object SMBoardGlassHelper {
             if (clean.isNotEmpty() && clean != view.text.toString()) view.text = clean
             view.setTextSize(
                 TypedValue.COMPLEX_UNIT_PX,
-                min(view.textSize * 1.55f, headHeightPx * 0.56f)
+                min(view.textSize * 1.75f, headHeightPx * 0.62f)
             )
         }
+        view.typeface = Typeface.create(view.typeface, Typeface.BOLD)
         view.ellipsize = null
         view.maxLines = 1
         view.includeFontPadding = false
@@ -543,7 +545,7 @@ object SMBoardGlassHelper {
         val dark = isDarkThemeName(cachedTheme)
         // slightly lifted from the key colour so the popup reads above it;
         // light themes keep their near-white key colour
-        return if (dark) ColorUtils.blendARGB(keyBg, Color.WHITE, 0.10f)
+        return if (dark) ColorUtils.blendARGB(keyBg, Color.WHITE, 0.04f)
         else ColorUtils.blendARGB(keyBg, Color.WHITE, 0.35f)
     }
 
@@ -564,7 +566,7 @@ object SMBoardGlassHelper {
             fillColor = popupFillColor(),
             strokeColor = if (dark) 0x33FFFFFF else 0x1A000000,
             strokeWidthPx = (0.8f * d).coerceAtLeast(1f),
-            cornerRadiusPx = 16f * d,
+            cornerRadiusPx = 13f * d,
             neckHeightPx = neckHeightPx,
             tailCenterFraction = tailCenterFraction.coerceIn(0.18f, 0.82f)
         )
