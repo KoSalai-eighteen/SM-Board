@@ -36,12 +36,11 @@ object SMBoardVoiceModelDownloader {
     private const val MODEL_URL =
         "https://github.com/KoSalai-eighteen/SM-Board/releases/download/v2.3.0/freococo.onnx"
 
-    // TODO(Ethan): after uploading freococo.onnx to the v2.3.0 GitHub Release,
-    // paste its SHA-256 hex digest here (lowercase). While this is empty the
-    // checksum check is skipped and only the >1 MB size check runs; once set,
-    // a mismatch deletes the download and shows an error instead of
-    // installing a corrupt/wrong file.
-    private const val EXPECTED_SHA256 = ""
+    // SHA-256 of freococo.onnx in the v2.3.0 GitHub Release (matches the
+    // digest GitHub reports for the asset). A mismatch deletes the download
+    // and shows an error instead of installing a corrupt/wrong file.
+    private const val EXPECTED_SHA256 =
+        "07f445eb6fd7b558e3d59accd8bdbd579f4af13ef15cd2efb8d271eca0209a3c"
 
     /** Same threshold [MyanmarVoiceEngine.ensureLoaded] treats as present. */
     private const val MIN_VALID_BYTES = 1_000_000L
