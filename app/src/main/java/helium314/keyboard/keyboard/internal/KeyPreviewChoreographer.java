@@ -142,9 +142,9 @@ public final class KeyPreviewChoreographer {
         int previewY = key.getY() - previewHeight + key.getHeight() - mParams.mPreviewOffset
                 + CoordinateUtils.y(originCoords);
         if (balloon) {
-            // Real iOS: popup sits above the key/finger, bottom edge near
-            // the key's top edge instead of covering the key itself
-            previewY -= (int) (key.getHeight() * 0.72f);
+            // Balloon neck runs down over the pressed key itself, head
+            // sitting just above the key's top edge
+            previewY -= (int) (key.getHeight() * 0.08f);
         }
 
         ViewLayoutUtils.placeViewAt(keyPreviewView, previewX, previewY, previewWidth, previewHeight);

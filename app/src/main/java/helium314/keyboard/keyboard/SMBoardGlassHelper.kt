@@ -510,18 +510,18 @@ object SMBoardGlassHelper {
         // narrowing down to the key width, glyph large in the head.
         // Head ~1.55x key width; total height = head + neck, the neck
         // overlapping the top of the pressed key.
-        val widthPx = (keyDrawWidthPx * 1.55f).roundToInt()
-            .coerceIn((56f * d).roundToInt(), (84f * d).roundToInt())
-        val headHeightPx = (keyHeightPx * 1.28f).roundToInt()
-            .coerceIn((54f * d).roundToInt(), (74f * d).roundToInt())
-        val neckHeightPx = (keyHeightPx * 0.62f).roundToInt()
+        val widthPx = (keyDrawWidthPx * 1.72f).roundToInt()
+            .coerceIn((60f * d).roundToInt(), (92f * d).roundToInt())
+        val headHeightPx = (keyHeightPx * 1.38f).roundToInt()
+            .coerceIn((58f * d).roundToInt(), (80f * d).roundToInt())
+        val neckHeightPx = (keyHeightPx * 1.02f).roundToInt()
         val heightPx = headHeightPx + neckHeightPx
         if (!view.text.isNullOrEmpty()) {
             val clean = view.text.toString().trimEnd('…', '.', '·', ' ')
             if (clean.isNotEmpty() && clean != view.text.toString()) view.text = clean
             view.setTextSize(
                 TypedValue.COMPLEX_UNIT_PX,
-                min(view.textSize * 1.45f, headHeightPx * 0.52f)
+                min(view.textSize * 1.65f, headHeightPx * 0.58f)
             )
         }
         view.ellipsize = null
@@ -602,7 +602,7 @@ object SMBoardGlassHelper {
             val h = b.height().toFloat()
             val headBottom = h - neckHeightPx
             val r = cornerRadiusPx.coerceAtMost(headBottom / 2f)
-            val neckHalf = w * 0.30f
+            val neckHalf = w * 0.29f
             val tailCx = (w * tailCenterFraction).coerceIn(neckHalf, w - neckHalf)
             val neckLeft = tailCx - neckHalf
             val neckRight = tailCx + neckHalf
@@ -611,14 +611,18 @@ object SMBoardGlassHelper {
                 lineTo(w - r, 0f)
                 quadTo(w, 0f, w, r)
                 lineTo(w, headBottom - r)
-                // concave sweep from the head's right side into the neck
-                quadTo(w, headBottom, neckRight, headBottom + neckHeightPx * 0.28f)
+                // long concave sweep from the head's right side into the neck
+                cubicTo(w, headBottom + neckHeightPx * 0.30f,
+                    neckRight + (w - neckRight) * 0.35f, headBottom + neckHeightPx * 0.08f,
+                    neckRight, headBottom + neckHeightPx * 0.42f)
                 lineTo(neckRight, h - r * 0.55f)
                 quadTo(neckRight, h, neckRight - r * 0.55f, h)
                 lineTo(neckLeft + r * 0.55f, h)
                 quadTo(neckLeft, h, neckLeft, h - r * 0.55f)
-                lineTo(neckLeft, headBottom + neckHeightPx * 0.28f)
-                quadTo(0f, headBottom, 0f, headBottom - r)
+                lineTo(neckLeft, headBottom + neckHeightPx * 0.42f)
+                cubicTo(neckLeft - neckLeft * 0.35f, headBottom + neckHeightPx * 0.08f,
+                    0f, headBottom + neckHeightPx * 0.30f,
+                    0f, headBottom - r)
                 lineTo(0f, r)
                 quadTo(0f, 0f, r, 0f)
                 close()
