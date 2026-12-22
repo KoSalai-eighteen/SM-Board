@@ -510,10 +510,10 @@ object SMBoardGlassHelper {
         // narrowing down to the key width, glyph large in the head.
         // Head ~1.55x key width; total height = head + neck, the neck
         // overlapping the top of the pressed key.
-        val widthPx = (keyDrawWidthPx * 1.72f).roundToInt()
-            .coerceIn((60f * d).roundToInt(), (92f * d).roundToInt())
-        val headHeightPx = (keyHeightPx * 1.38f).roundToInt()
-            .coerceIn((58f * d).roundToInt(), (80f * d).roundToInt())
+        val widthPx = (keyDrawWidthPx * 1.58f).roundToInt()
+            .coerceIn((56f * d).roundToInt(), (84f * d).roundToInt())
+        val headHeightPx = (keyHeightPx * 1.24f).roundToInt()
+            .coerceIn((52f * d).roundToInt(), (72f * d).roundToInt())
         val neckHeightPx = (keyHeightPx * 1.02f).roundToInt()
         val heightPx = headHeightPx + neckHeightPx
         if (!view.text.isNullOrEmpty()) {
@@ -521,7 +521,7 @@ object SMBoardGlassHelper {
             if (clean.isNotEmpty() && clean != view.text.toString()) view.text = clean
             view.setTextSize(
                 TypedValue.COMPLEX_UNIT_PX,
-                min(view.textSize * 1.65f, headHeightPx * 0.58f)
+                min(view.textSize * 1.55f, headHeightPx * 0.56f)
             )
         }
         view.ellipsize = null
