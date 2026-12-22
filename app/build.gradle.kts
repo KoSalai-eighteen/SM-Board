@@ -20,6 +20,24 @@ android {
             abiFilters.addAll(listOf("arm64-v8a"))
         }
         proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        // SM-Board ships English + Myanmar UI only; other translations are
+        // HeliBoard leftovers and only add APK size
+        resourceConfigurations.addAll(listOf("en", "my"))
+    }
+
+    androidResources {
+        // Only the en-US dictionary is bundled; the other HeliBoard
+        // dictionaries (~30 MB) are for languages SM-Board does not target.
+        // Those subtypes still type, they just have no bundled dictionary.
+        ignoreAssetsPatterns.addAll(
+            listOf(
+                "main_bg.dict", "main_bn.dict", "main_de.dict", "main_el.dict",
+                "main_en-GB.dict", "main_es.dict", "main_fr.dict", "main_hu.dict",
+                "main_it.dict", "main_nl.dict", "main_pl.dict", "main_pt-BR.dict",
+                "main_pt-PT.dict", "main_ro.dict", "main_ru.dict", "main_sv.dict",
+                "main_tr.dict",
+            )
+        )
     }
 
     buildTypes {
@@ -57,8 +75,6 @@ android {
 
         androidComponents.onVariants { variant: ApplicationVariant ->
             if (variant.buildType == "debug") {
-                // got a little too big for GitHub after some dependency upgrades, so we remove the largest dictionary
-                variant.androidResources.ignoreAssetsPatterns = listOf("main_ro.dict")
                 variant.proguardFiles = emptyList()
                 //noinspection ProguardAndroidTxtUsage we intentionally use the "normal" file here
                 variant.proguardFiles.add(project.layout.buildDirectory.file(project.buildFile.parent + "/dontoptimize.pro"))
