@@ -474,6 +474,7 @@ fun AppearanceScreen(
                                                 data = card,
                                                 selected = selectedCardId == card.id,
                                                 accentBlue = accentBlue,
+                                                labelColor = titleColor,
                                                 modifier = Modifier.weight(1f),
                                                 onClick = { previewCard = card }
                                             )
@@ -1035,138 +1036,125 @@ private fun MiniKeyboardThemeCard(
     data: VisualThemeCardData,
     selected: Boolean,
     accentBlue: Color,
+    labelColor: Color,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(14.dp)
     val borderStroke = if (selected) BorderStroke(2.2.dp, accentBlue) else BorderStroke(0.8.dp, Color.Gray.copy(alpha = 0.28f))
-    Box(
-        modifier = modifier
-            .height(118.dp)
-            .clip(shape)
-            .border(borderStroke, shape)
-            .clickable(onClick = onClick)
+    Column(
+        modifier = modifier.clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        if (data.isSplitAuto) {
-            Row(modifier = Modifier.fillMaxSize()) {
-                Box(modifier = Modifier.weight(1f).fillMaxHeight().background(data.leftBg))
-                Box(modifier = Modifier.weight(1f).fillMaxHeight().background(data.rightBg))
-            }
-        } else {
-            Box(modifier = Modifier.fillMaxSize().background(data.leftBg))
-        }
-
-        // Miniature Keyboard Layout Preview
-        Column(
+        Box(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 5.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(3.5.dp)
+                .fillMaxWidth()
+                .height(84.dp)
+                .clip(shape)
+                .border(borderStroke, shape)
         ) {
-            // Mini suggestion strip
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text("hello", color = data.leftText.copy(alpha = 0.72f), fontSize = 6.5.sp, maxLines = 1)
-                Text("hello", color = (if (data.isSplitAuto) data.rightText else data.leftText).copy(alpha = 0.85f), fontSize = 6.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-                Text("Hello", color = (if (data.isSplitAuto) data.rightText else data.leftText).copy(alpha = 0.72f), fontSize = 6.5.sp, maxLines = 1)
+            if (data.isSplitAuto) {
+                Row(modifier = Modifier.fillMaxSize()) {
+                    Box(modifier = Modifier.weight(1f).fillMaxHeight().background(data.leftBg))
+                    Box(modifier = Modifier.weight(1f).fillMaxHeight().background(data.rightBg))
+                }
+            } else {
+                Box(modifier = Modifier.fillMaxSize().background(data.leftBg))
             }
-            val rows = listOf(
-                listOf("q", "w", "e", "r", "t", "y", "u"),
-                listOf("a", "s", "d", "f", "g", "h", "j"),
-                listOf("z", "x", "c", "v", "b", "n", "m"),
-            )
-            rows.forEach { rowChars ->
+
+            // Miniature keyboard preview: flat keys, iOS proportions
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 5.dp, vertical = 7.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                val rows = listOf(
+                    listOf("q", "w", "e", "r", "t", "y", "u"),
+                    listOf("a", "s", "d", "f", "g", "h", "j"),
+                    listOf("z", "x", "c", "v", "b", "n", "m"),
+                )
+                rows.forEach { rowChars ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(2.5.dp)
+                    ) {
+                        rowChars.forEachIndexed { idx, ch ->
+                            val useRight = data.isSplitAuto && idx >= 4
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(15.dp)
+                                    .clip(RoundedCornerShape(2.5.dp))
+                                    .background(if (useRight) data.rightKey else data.leftKey),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    ch,
+                                    color = if (useRight) data.rightText else data.leftText,
+                                    fontSize = 7.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(2.5.dp)
                 ) {
-                    rowChars.forEachIndexed { idx, ch ->
-                        val useRight = data.isSplitAuto && idx >= 4
-                        val kBg = if (useRight) data.rightKey else data.leftKey
-                        val kTxt = if (useRight) data.rightText else data.leftText
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(14.dp)
-                                .clip(RoundedCornerShape(3.5.dp))
-                                .background(kBg),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(ch, color = kTxt, fontSize = 7.sp, fontWeight = FontWeight.Medium)
-                        }
+                    Box(
+                        modifier = Modifier.weight(1.3f).height(15.dp).clip(RoundedCornerShape(2.5.dp)).background(data.leftFn),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("123", color = data.leftText, fontSize = 6.sp, maxLines = 1)
                     }
+                    Box(
+                        modifier = Modifier.weight(3.2f).height(15.dp).clip(RoundedCornerShape(2.5.dp))
+                            .background(if (data.isSplitAuto) data.rightKey else data.leftKey)
+                    )
+                    Box(
+                        modifier = Modifier.weight(1.6f).height(15.dp).clip(RoundedCornerShape(2.5.dp))
+                            .background(if (data.isSplitAuto) data.rightFn else data.leftFn)
+                    )
                 }
             }
-            // Mini iPhone bottom row [123] [space] [blue return]
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(2.5.dp)
-            ) {
+
+            if (selected) {
                 Box(
-                    modifier = Modifier.weight(1.3f).height(13.dp).clip(RoundedCornerShape(3.5.dp)).background(data.leftFn),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(5.dp)
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .background(accentBlue),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("123", color = data.leftText, fontSize = 5.5.sp)
-                }
-                Box(
-                    modifier = Modifier.weight(3.2f).height(13.dp).clip(RoundedCornerShape(3.5.dp))
-                        .background(if (data.isSplitAuto) data.rightKey else data.leftKey)
-                )
-                Box(
-                    modifier = Modifier.weight(1.6f).height(13.dp).clip(RoundedCornerShape(3.5.dp)).background(if (data.isSplitAuto) data.rightFn else data.leftFn)
-                )
-            }
-        }
-
-        // Bottom label scrim
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.68f))
-                    )
-                )
-                .padding(horizontal = 8.dp, vertical = 6.dp)
-        ) {
-            Text(
-                text = data.title,
-                color = Color.White,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-
-        // Blue Checkmark Badge when selected
-        if (selected) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(6.dp)
-                    .size(20.dp)
-                    .clip(CircleShape)
-                    .background(accentBlue),
-                contentAlignment = Alignment.Center
-            ) {
-                Canvas(modifier = Modifier.size(11.dp)) {
-                    val path = Path().apply {
-                        moveTo(size.width * 0.14f, size.height * 0.52f)
-                        lineTo(size.width * 0.42f, size.height * 0.80f)
-                        lineTo(size.width * 0.88f, size.height * 0.22f)
+                    Canvas(modifier = Modifier.size(10.dp)) {
+                        val path = Path().apply {
+                            moveTo(size.width * 0.14f, size.height * 0.52f)
+                            lineTo(size.width * 0.42f, size.height * 0.80f)
+                            lineTo(size.width * 0.88f, size.height * 0.22f)
+                        }
+                        drawPath(
+                            path = path,
+                            color = Color.White,
+                            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                        )
                     }
-                    drawPath(
-                        path = path,
-                        color = Color.White,
-                        style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-                    )
                 }
             }
         }
+        Text(
+            text = data.title,
+            color = if (selected) accentBlue else labelColor,
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 6.dp)
+        )
     }
 }
 
