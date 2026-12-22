@@ -138,6 +138,10 @@ object SMBoardGlassHelper {
         else -> false
     }
 
+    @JvmStatic
+    fun isTextureTheme(name: String): Boolean =
+        name == KeyboardTheme.THEME_ICE_GLASS || name == KeyboardTheme.THEME_WATER_GLASS
+
     fun isSpecularTheme(name: String): Boolean =
         isBlurTheme(name) || isIos27RadiusTheme(name)
 
@@ -375,9 +379,9 @@ object SMBoardGlassHelper {
                 themeStyle, hasBorders,
                 0xFF1A1AE0.toInt(),
                 withAlpha(0x9FD4F5, 0.55f),
-                withAlpha(0xFFFFFF, 0.38f),
-                withAlpha(0xDCEFFF, 0.42f),
-                withAlpha(0xFFFFFF, 0.38f),
+                withAlpha(0xFFFFFF, 0.16f),
+                withAlpha(0xDCEFFF, 0.20f),
+                withAlpha(0xFFFFFF, 0.16f),
                 0xFF1414D8.toInt(),
                 0xCC2A4AD8.toInt(),
                 suggestionText = 0xFF1414D8.toInt(),
@@ -393,9 +397,9 @@ object SMBoardGlassHelper {
                 themeStyle, hasBorders,
                 0xFF35C4FF.toInt(),
                 withAlpha(0x0A6D8C, 0.55f),
-                withAlpha(0xBFEFFF, 0.20f),
-                withAlpha(0x9FE2F5, 0.24f),
-                withAlpha(0xBFEFFF, 0.20f),
+                withAlpha(0x1E9BD8, 0.34f),
+                withAlpha(0x1288C8, 0.38f),
+                withAlpha(0x1E9BD8, 0.34f),
                 0xFFFFFFFF.toInt(),
                 0xCCD8F4FF.toInt(),
                 suggestionText = 0xFFFFFFFF.toInt(),
@@ -482,7 +486,7 @@ object SMBoardGlassHelper {
         if (view !is MainKeyboardView || key.isSpacer || bgWidth <= 4 || bgHeight <= 4) return
         if (!Settings.getValues().mColors.hasKeyBorders) return
         val theme = cachedTheme
-        val doSpec = cachedSpecular && isSpecularTheme(theme)
+        val doSpec = isTextureTheme(theme) || (cachedSpecular && isSpecularTheme(theme))
         val doGlow = cachedTouchGlow
         if (!doSpec && !doGlow) return
 
@@ -503,7 +507,7 @@ object SMBoardGlassHelper {
         val strongGlass = isBlurTheme(theme)
 
         if (doSpec) {
-            val mult = if (strongGlass) 1.0f else 0.46f
+            val mult = if (isTextureTheme(theme)) 2.6f else if (strongGlass) 1.0f else 0.46f
             // 1. Subtle upper glass sheen
             val sheenAlpha = ((if (dark) 20f else 42f) * mult).roundToInt().coerceIn(0, 255)
             if (sheenAlpha > 2) {
@@ -514,7 +518,7 @@ object SMBoardGlassHelper {
             }
             // 2. Crisp glass outline rim
             val rimAlpha = ((if (dark) 36f else 60f) * mult).roundToInt().coerceIn(0, 255)
-            strokePaint.strokeWidth = 0.85f * d
+            strokePaint.strokeWidth = (if (isTextureTheme(theme)) 1.25f else 0.85f) * d
             strokePaint.color = Color.argb(rimAlpha, 255, 255, 255)
             canvas.drawRoundRect(keyRect, r, r, strokePaint)
 

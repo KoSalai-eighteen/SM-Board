@@ -582,7 +582,13 @@ public class KeyboardView extends View {
                 else
                     paint.setColor(key.selectTextColor(params));
                 // Set a drop shadow for the text if the shadow radius is positive value.
-                if (mKeyTextShadowRadius > 0.0f) {
+                if (SMBoardGlassHelper.isTextureTheme(SMBoardGlassHelper.getCachedTheme())) {
+                    // Glass-letter shadow so glyphs sit in the texture like
+                    // the reference: pale halo on ice, deep blue on water.
+                    final boolean water = "water_glass".equals(SMBoardGlassHelper.getCachedTheme());
+                    paint.setShadowLayer(2.2f * getResources().getDisplayMetrics().density, 0.0f, 0.6f,
+                            water ? 0x99033A5C : 0xB3FFFFFF);
+                } else if (mKeyTextShadowRadius > 0.0f) {
                     paint.setShadowLayer(mKeyTextShadowRadius, 0.0f, 0.0f, params.mTextShadowColor);
                 } else {
                     paint.clearShadowLayer();
