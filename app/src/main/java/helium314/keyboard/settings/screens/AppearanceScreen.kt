@@ -108,6 +108,7 @@ import helium314.keyboard.settings.preferences.TextInputPreference
 private data class VisualThemeCardData(
     val id: String,
     val title: String,
+    val category: String,
     val isSplitAuto: Boolean,
     val leftBg: Color,
     val leftKey: Color,
@@ -122,76 +123,9 @@ private data class VisualThemeCardData(
 
 private val VISUAL_THEME_CARDS = listOf(
     VisualThemeCardData(
-        id = "xmas_auto",
-        title = "Xmas Auto",
-        isSplitAuto = true,
-        leftBg = Color(0xFFE4EFE7),
-        leftKey = Color(0xFFFFFEF9),
-        leftFn = Color(0xFFCFE0D4),
-        leftText = Color(0xFF14231C),
-        rightBg = Color(0xFF4A0E1A),
-        rightKey = Color(0xFF9A2A3C),
-        rightFn = Color(0xFF701B29),
-        rightText = Color(0xFFFFFFFF),
-        accent = Color(0xFFC1272D),
-    ),
-    VisualThemeCardData(
-        id = KeyboardTheme.THEME_XMAS_SNOW_LIGHT,
-        title = "Frosted Snow",
-        isSplitAuto = false,
-        leftBg = Color(0xFFE4EFE7),
-        leftKey = Color(0xFFFFFEF9),
-        leftFn = Color(0xFFCFE0D4),
-        leftText = Color(0xFF14231C),
-        accent = Color(0xFFC1272D),
-    ),
-    VisualThemeCardData(
-        id = KeyboardTheme.THEME_XMAS_CRIMSON_DARK,
-        title = "Festive Crimson",
-        isSplitAuto = false,
-        leftBg = Color(0xFF4A0E1A),
-        leftKey = Color(0xFF9A2A3C),
-        leftFn = Color(0xFF701B29),
-        leftText = Color(0xFFFFFFFF),
-        accent = Color(0xFF1E9E57),
-    ),
-    VisualThemeCardData(
-        id = "xmas_glass_auto",
-        title = "Christmas Glass",
-        isSplitAuto = true,
-        leftBg = Color(0xFFDCEEE2),
-        leftKey = Color(0xFFFFFDF5),
-        leftFn = Color(0xFFC4DCCB),
-        leftText = Color(0xFF10231A),
-        rightBg = Color(0xFF0B2E22),
-        rightKey = Color(0xFF1B5440),
-        rightFn = Color(0xFF113C2D),
-        rightText = Color(0xFFF7F3E8),
-        accent = Color(0xFFD9A441),
-    ),
-    VisualThemeCardData(
-        id = KeyboardTheme.THEME_XMAS_GLASS_LIGHT,
-        title = "Christmas Glass Light",
-        isSplitAuto = false,
-        leftBg = Color(0xFFDCEEE2),
-        leftKey = Color(0xFFFFFDF5),
-        leftFn = Color(0xFFC4DCCB),
-        leftText = Color(0xFF10231A),
-        accent = Color(0xFFB91C2E),
-    ),
-    VisualThemeCardData(
-        id = KeyboardTheme.THEME_XMAS_GLASS_DARK,
-        title = "Christmas Glass Dark",
-        isSplitAuto = false,
-        leftBg = Color(0xFF0B2E22),
-        leftKey = Color(0xFF1B5440),
-        leftFn = Color(0xFF113C2D),
-        leftText = Color(0xFFF7F3E8),
-        accent = Color(0xFFD9A441),
-    ),
-    VisualThemeCardData(
         id = "ios27_auto",
         title = "iOS 27 Auto",
+        category = "iOS",
         isSplitAuto = true,
         leftBg = Color(0xFFE5E7EC),
         leftKey = Color(0xFFFFFFFF),
@@ -206,6 +140,7 @@ private val VISUAL_THEME_CARDS = listOf(
     VisualThemeCardData(
         id = "liquid_glass_auto",
         title = "Liquid Glass",
+        category = "Liquid Glass",
         isSplitAuto = true,
         leftBg = Color(0xFFD1D3D9),
         leftKey = Color(0xFFFFFFFF),
@@ -218,28 +153,9 @@ private val VISUAL_THEME_CARDS = listOf(
         accent = Color(0xFF0A84FF),
     ),
     VisualThemeCardData(
-        id = KeyboardTheme.THEME_LIQUID_GLASS_LIGHT,
-        title = "Liquid Glass Light",
-        isSplitAuto = false,
-        leftBg = Color(0xFFD1D3D9),
-        leftKey = Color(0xFFFFFFFF),
-        leftFn = Color(0xFFABB0BA),
-        leftText = Color(0xFF0D0E12),
-        accent = Color(0xFF007AFF),
-    ),
-    VisualThemeCardData(
-        id = KeyboardTheme.THEME_LIQUID_GLASS_DARK,
-        title = "Liquid Glass Dark",
-        isSplitAuto = false,
-        leftBg = Color(0xFF1C1C1E),
-        leftKey = Color(0xFF3A3A3C),
-        leftFn = Color(0xFF2C2C2E),
-        leftText = Color(0xFFFFFFFF),
-        accent = Color(0xFF0A84FF),
-    ),
-    VisualThemeCardData(
         id = "ultra_auto",
         title = "Ultra Auto",
+        category = "Liquid Glass",
         isSplitAuto = true,
         leftBg = Color(0xFFD8E6FA),
         leftKey = Color(0xE8FFFFFF),
@@ -252,45 +168,35 @@ private val VISUAL_THEME_CARDS = listOf(
         accent = Color(0xFF0A84FF),
     ),
     VisualThemeCardData(
-        id = KeyboardTheme.THEME_IOS27_LIGHT,
-        title = "Light Glass",
-        isSplitAuto = false,
-        leftBg = Color(0xFFE5E7EC),
-        leftKey = Color(0xFFFFFFFF),
-        leftFn = Color(0xFFC8CCD4),
-        leftText = Color(0xFF0D0E12),
-        accent = Color(0xFF007AFF),
+        id = "xmas_auto",
+        title = "Xmas Auto",
+        category = "Christmas",
+        isSplitAuto = true,
+        leftBg = Color(0xFFE4EFE7),
+        leftKey = Color(0xFFFFFEF9),
+        leftFn = Color(0xFFCFE0D4),
+        leftText = Color(0xFF14231C),
+        rightBg = Color(0xFF4A0E1A),
+        rightKey = Color(0xFF9A2A3C),
+        rightFn = Color(0xFF701B29),
+        rightText = Color(0xFFFFFFFF),
+        accent = Color(0xFFC1272D),
     ),
     VisualThemeCardData(
-        id = KeyboardTheme.THEME_IOS27_DARK,
-        title = "Dark Glass",
-        isSplitAuto = false,
-        leftBg = Color(0xFF1E1F23),
-        leftKey = Color(0xFF43454B),
-        leftFn = Color(0xFF2E3036),
-        leftText = Color(0xFFFFFFFF),
-        accent = Color(0xFF0A84FF),
-    ),
-    VisualThemeCardData(
-        id = KeyboardTheme.THEME_LIQUID_CLEAR_LIGHT,
-        title = "Ultra-Clear",
-        isSplitAuto = false,
-        leftBg = Color(0xFFD8E6FA),
-        leftKey = Color(0xECFFFFFF),
-        leftFn = Color(0xFFC9D8EE),
-        leftText = Color(0xFF0D111A),
-        accent = Color(0xFF007AFF),
-    ),
-    VisualThemeCardData(
-        id = KeyboardTheme.THEME_LIQUID_CLEAR_DARK,
-        title = "Obsidian",
-        isSplitAuto = false,
-        leftBg = Color(0xFF1E1F23),
-        leftKey = Color(0xFF3A3A3C),
-        leftFn = Color(0xFF2C2C2E),
-        leftText = Color(0xFFFFFFFF),
-        accent = Color(0xFF0A84FF),
-    ),
+        id = "xmas_glass_auto",
+        title = "Christmas Glass",
+        category = "Christmas",
+        isSplitAuto = true,
+        leftBg = Color(0xFFDCEEE2),
+        leftKey = Color(0xFFFFFDF5),
+        leftFn = Color(0xFFC4DCCB),
+        leftText = Color(0xFF10231A),
+        rightBg = Color(0xFF0B2E22),
+        rightKey = Color(0xFF1B5440),
+        rightFn = Color(0xFF113C2D),
+        rightText = Color(0xFFF7F3E8),
+        accent = Color(0xFFD9A441),
+    )
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -307,6 +213,8 @@ fun AppearanceScreen(
     var showDayPicker by remember { mutableStateOf(false) }
     var showNightPicker by remember { mutableStateOf(false) }
     var activeSheet by remember { mutableStateOf<String?>(null) }
+    var themeCategory by rememberSaveable { mutableStateOf("All") }
+    var previewCard by remember { mutableStateOf<VisualThemeCardData?>(null) }
 
     DisposableEffect(prefs) {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> prefTick++ }
@@ -520,22 +428,62 @@ fun AppearanceScreen(
                     border = BorderStroke(0.6.dp, cardBorder)
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        // Visual Theme Preview Cards Strip
+                        // Theme gallery: Light/Dark auto families only.
+                        // Fixed Light-only / Dark-only themes stay in "All Themes & Background".
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 14.dp, vertical = 14.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            VISUAL_THEME_CARDS.forEach { card ->
-                                MiniKeyboardThemeCard(
-                                    data = card,
-                                    selected = selectedCardId == card.id,
-                                    accentBlue = accentBlue,
-                                    onClick = { applyVisualCard(card.id) }
-                                )
+                            listOf("All", "iOS", "Liquid Glass", "Christmas").forEach { cat ->
+                                val isOn = themeCategory == cat
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(if (isOn) accentBlue else if (dark) Color(0xFF2C2C2E) else Color(0xFFE9E9EE))
+                                        .clickable { themeCategory = cat }
+                                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                                ) {
+                                    Text(
+                                        text = cat,
+                                        color = if (isOn) Color.White else subColor,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
                             }
+                        }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            VISUAL_THEME_CARDS
+                                .filter { themeCategory == "All" || it.category == themeCategory }
+                                .chunked(3)
+                                .forEach { rowCards ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        rowCards.forEach { card ->
+                                            MiniKeyboardThemeCard(
+                                                data = card,
+                                                selected = selectedCardId == card.id,
+                                                accentBlue = accentBlue,
+                                                labelColor = titleColor,
+                                                modifier = Modifier.weight(1f),
+                                                onClick = { previewCard = card }
+                                            )
+                                        }
+                                        repeat(3 - rowCards.size) {
+                                            Spacer(modifier = Modifier.weight(1f))
+                                        }
+                                    }
+                                }
                         }
 
                         HorizontalDivider(color = divColor, thickness = 0.6.dp)
@@ -835,6 +783,75 @@ fun AppearanceScreen(
         )
     }
 
+    previewCard?.let { card ->
+        ModalBottomSheet(
+            onDismissRequest = { previewCard = null },
+            containerColor = if (dark) Color(0xFF1C1C1E) else Color(0xFFF2F2F7),
+            contentColor = titleColor
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 28.dp)
+            ) {
+                ThemePreviewKeyboard(data = card)
+                Text(
+                    text = card.title,
+                    color = titleColor,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 16.dp)
+                )
+                Text(
+                    text = "Light / Dark auto — follows your system setting",
+                    color = subColor,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 16.dp)
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1.6f)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(accentBlue)
+                            .clickable {
+                                applyVisualCard(card.id)
+                                previewCard = null
+                            }
+                            .padding(vertical = 14.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (selectedCardId == card.id) "Applied" else "Apply",
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (dark) Color(0xFF2C2C2E) else Color(0xFFE9E9EE))
+                            .clickable { previewCard = null }
+                            .padding(vertical = 14.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Close",
+                            color = titleColor,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     if (activeSheet != null) {
         ModalBottomSheet(
             onDismissRequest = { activeSheet = null },
@@ -925,143 +942,220 @@ fun AppearanceScreen(
     }
 }
 
+
+@Composable
+private fun ThemePreviewKeyboard(data: VisualThemeCardData) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+    ) {
+        if (data.isSplitAuto) {
+            Row(modifier = Modifier.matchParentSize()) {
+                Box(modifier = Modifier.weight(1f).fillMaxHeight().background(data.leftBg))
+                Box(modifier = Modifier.weight(1f).fillMaxHeight().background(data.rightBg))
+            }
+        } else {
+            Box(modifier = Modifier.matchParentSize().background(data.leftBg))
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            val rows = listOf(
+                "1234567890",
+                "qwertyuiop",
+                "asdfghjkl",
+                "zxcvbnm"
+            )
+            rows.forEach { rowChars ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    rowChars.forEachIndexed { idx, ch ->
+                        val useRight = data.isSplitAuto && idx >= (rowChars.length + 1) / 2
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(38.dp)
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(if (useRight) data.rightKey else data.leftKey),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = ch.toString(),
+                                color = if (useRight) data.rightText else data.leftText,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1.4f)
+                        .height(38.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(data.leftFn),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("123", color = data.leftText, fontSize = 13.sp)
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(3.4f)
+                        .height(38.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(if (data.isSplitAuto) data.rightKey else data.leftKey)
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1.6f)
+                        .height(38.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(data.accent),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("return", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun MiniKeyboardThemeCard(
     data: VisualThemeCardData,
     selected: Boolean,
     accentBlue: Color,
+    labelColor: Color,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(14.dp)
     val borderStroke = if (selected) BorderStroke(2.2.dp, accentBlue) else BorderStroke(0.8.dp, Color.Gray.copy(alpha = 0.28f))
-    Box(
-        modifier = Modifier
-            .width(124.dp)
-            .height(118.dp)
-            .clip(shape)
-            .border(borderStroke, shape)
-            .clickable(onClick = onClick)
+    Column(
+        modifier = modifier.clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        if (data.isSplitAuto) {
-            Row(modifier = Modifier.fillMaxSize()) {
-                Box(modifier = Modifier.weight(1f).fillMaxHeight().background(data.leftBg))
-                Box(modifier = Modifier.weight(1f).fillMaxHeight().background(data.rightBg))
-            }
-        } else {
-            Box(modifier = Modifier.fillMaxSize().background(data.leftBg))
-        }
-
-        // Miniature Keyboard Layout Preview
-        Column(
+        Box(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 5.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(3.5.dp)
+                .fillMaxWidth()
+                .height(84.dp)
+                .clip(shape)
+                .border(borderStroke, shape)
         ) {
-            // Mini suggestion strip
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text("hello", color = data.leftText.copy(alpha = 0.72f), fontSize = 6.5.sp, maxLines = 1)
-                Text("hello", color = (if (data.isSplitAuto) data.rightText else data.leftText).copy(alpha = 0.85f), fontSize = 6.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-                Text("Hello", color = (if (data.isSplitAuto) data.rightText else data.leftText).copy(alpha = 0.72f), fontSize = 6.5.sp, maxLines = 1)
+            if (data.isSplitAuto) {
+                Row(modifier = Modifier.fillMaxSize()) {
+                    Box(modifier = Modifier.weight(1f).fillMaxHeight().background(data.leftBg))
+                    Box(modifier = Modifier.weight(1f).fillMaxHeight().background(data.rightBg))
+                }
+            } else {
+                Box(modifier = Modifier.fillMaxSize().background(data.leftBg))
             }
-            val rows = listOf(
-                listOf("q", "w", "e", "r", "t", "y", "u"),
-                listOf("a", "s", "d", "f", "g", "h", "j"),
-                listOf("z", "x", "c", "v", "b", "n", "m"),
-            )
-            rows.forEach { rowChars ->
+
+            // Miniature keyboard preview: flat keys, iOS proportions
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 5.dp, vertical = 7.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                val rows = listOf(
+                    listOf("q", "w", "e", "r", "t", "y", "u"),
+                    listOf("a", "s", "d", "f", "g", "h", "j"),
+                    listOf("z", "x", "c", "v", "b", "n", "m"),
+                )
+                rows.forEach { rowChars ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(2.5.dp)
+                    ) {
+                        rowChars.forEachIndexed { idx, ch ->
+                            val useRight = data.isSplitAuto && idx >= 4
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(15.dp)
+                                    .clip(RoundedCornerShape(2.5.dp))
+                                    .background(if (useRight) data.rightKey else data.leftKey),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    ch,
+                                    color = if (useRight) data.rightText else data.leftText,
+                                    fontSize = 7.5.sp,
+                                    lineHeight = 9.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(2.5.dp)
                 ) {
-                    rowChars.forEachIndexed { idx, ch ->
-                        val useRight = data.isSplitAuto && idx >= 4
-                        val kBg = if (useRight) data.rightKey else data.leftKey
-                        val kTxt = if (useRight) data.rightText else data.leftText
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(14.dp)
-                                .clip(RoundedCornerShape(3.5.dp))
-                                .background(kBg),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(ch, color = kTxt, fontSize = 7.sp, fontWeight = FontWeight.Medium)
-                        }
+                    Box(
+                        modifier = Modifier.weight(1.3f).height(15.dp).clip(RoundedCornerShape(2.5.dp)).background(data.leftFn),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("123", color = data.leftText, fontSize = 6.sp, maxLines = 1)
                     }
+                    Box(
+                        modifier = Modifier.weight(3.2f).height(15.dp).clip(RoundedCornerShape(2.5.dp))
+                            .background(if (data.isSplitAuto) data.rightKey else data.leftKey)
+                    )
+                    Box(
+                        modifier = Modifier.weight(1.6f).height(15.dp).clip(RoundedCornerShape(2.5.dp))
+                            .background(if (data.isSplitAuto) data.rightFn else data.leftFn)
+                    )
                 }
             }
-            // Mini iPhone bottom row [123] [space] [blue return]
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(2.5.dp)
-            ) {
+
+            if (selected) {
                 Box(
-                    modifier = Modifier.weight(1.3f).height(13.dp).clip(RoundedCornerShape(3.5.dp)).background(data.leftFn),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(5.dp)
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .background(accentBlue),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("123", color = data.leftText, fontSize = 5.5.sp)
-                }
-                Box(
-                    modifier = Modifier.weight(3.2f).height(13.dp).clip(RoundedCornerShape(3.5.dp))
-                        .background(if (data.isSplitAuto) data.rightKey else data.leftKey)
-                )
-                Box(
-                    modifier = Modifier.weight(1.6f).height(13.dp).clip(RoundedCornerShape(3.5.dp)).background(if (data.isSplitAuto) data.rightFn else data.leftFn)
-                )
-            }
-        }
-
-        // Bottom label scrim
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.68f))
-                    )
-                )
-                .padding(horizontal = 8.dp, vertical = 6.dp)
-        ) {
-            Text(
-                text = data.title,
-                color = Color.White,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-
-        // Blue Checkmark Badge when selected
-        if (selected) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(6.dp)
-                    .size(20.dp)
-                    .clip(CircleShape)
-                    .background(accentBlue),
-                contentAlignment = Alignment.Center
-            ) {
-                Canvas(modifier = Modifier.size(11.dp)) {
-                    val path = Path().apply {
-                        moveTo(size.width * 0.14f, size.height * 0.52f)
-                        lineTo(size.width * 0.42f, size.height * 0.80f)
-                        lineTo(size.width * 0.88f, size.height * 0.22f)
+                    Canvas(modifier = Modifier.size(10.dp)) {
+                        val path = Path().apply {
+                            moveTo(size.width * 0.14f, size.height * 0.52f)
+                            lineTo(size.width * 0.42f, size.height * 0.80f)
+                            lineTo(size.width * 0.88f, size.height * 0.22f)
+                        }
+                        drawPath(
+                            path = path,
+                            color = Color.White,
+                            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                        )
                     }
-                    drawPath(
-                        path = path,
-                        color = Color.White,
-                        style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-                    )
                 }
             }
         }
+        Text(
+            text = data.title,
+            color = if (selected) accentBlue else labelColor,
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 6.dp)
+        )
     }
 }
 
