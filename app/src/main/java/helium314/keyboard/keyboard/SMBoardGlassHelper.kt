@@ -7,7 +7,9 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.BitmapFactory
 import android.graphics.Paint
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.RectF
@@ -81,6 +83,7 @@ object SMBoardGlassHelper {
     fun isBlurTheme(name: String): Boolean =
         isAnyLiquidGlass(name) || isChristmasTheme(name) || name == KeyboardTheme.THEME_IOS_GLASS_LIGHT || name == KeyboardTheme.THEME_IOS_GLASS_DARK
             || name == KeyboardTheme.THEME_LIQUID_GLASS_LIGHT || name == KeyboardTheme.THEME_LIQUID_GLASS_DARK
+            || name == KeyboardTheme.THEME_ICE_GLASS || name == KeyboardTheme.THEME_WATER_GLASS
 
     /** Themes that get the iOS 27 treatment: glass pill strip, gray return key, 9dp keys. */
     fun isIosFamilyTheme(name: String): Boolean = when (name) {
@@ -92,7 +95,8 @@ object SMBoardGlassHelper {
         KeyboardTheme.THEME_LIQUID_GLASS_LIGHT, KeyboardTheme.THEME_LIQUID_GLASS_DARK,
         KeyboardTheme.THEME_IOS_CERAMIC_LIGHT, KeyboardTheme.THEME_IOS_TITANIUM_DARK,
         KeyboardTheme.THEME_XMAS_SNOW_LIGHT, KeyboardTheme.THEME_XMAS_CRIMSON_DARK,
-        KeyboardTheme.THEME_XMAS_GLASS_LIGHT, KeyboardTheme.THEME_XMAS_GLASS_DARK -> true
+        KeyboardTheme.THEME_XMAS_GLASS_LIGHT, KeyboardTheme.THEME_XMAS_GLASS_DARK,
+        KeyboardTheme.THEME_ICE_GLASS, KeyboardTheme.THEME_WATER_GLASS -> true
         else -> false
     }
 
@@ -108,7 +112,8 @@ object SMBoardGlassHelper {
         KeyboardTheme.THEME_IOS27_DARK,
         KeyboardTheme.THEME_IOS_DARK,
         KeyboardTheme.THEME_IOS_GLASS_DARK,
-        KeyboardTheme.THEME_LIQUID_GLASS_DARK -> true
+        KeyboardTheme.THEME_LIQUID_GLASS_DARK,
+        KeyboardTheme.THEME_WATER_GLASS -> true
         else -> false
     }
 
@@ -128,7 +133,8 @@ object SMBoardGlassHelper {
         KeyboardTheme.THEME_IOS_GLASS_LIGHT,
         KeyboardTheme.THEME_IOS_GLASS_DARK,
         KeyboardTheme.THEME_LIQUID_GLASS_LIGHT,
-        KeyboardTheme.THEME_LIQUID_GLASS_DARK -> true
+        KeyboardTheme.THEME_LIQUID_GLASS_DARK,
+        KeyboardTheme.THEME_ICE_GLASS, KeyboardTheme.THEME_WATER_GLASS -> true
         else -> false
     }
 
@@ -186,6 +192,20 @@ object SMBoardGlassHelper {
     private fun withAlpha(rgb: Int, fraction: Float): Int {
         val a = (fraction.coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255)
         return ColorUtils.setAlphaComponent(rgb, a)
+    }
+
+    private val textureCache = HashMap<String, Drawable?>()
+
+    /** Bundled photo texture for Ice/Water Glass themes (original artwork). */
+    private fun themeTexture(ctx: Context, assetPath: String): Drawable? {
+        if (textureCache.containsKey(assetPath)) return textureCache[assetPath]
+        val drawable = runCatching {
+            ctx.assets.open(assetPath).use { input ->
+                BitmapFactory.decodeStream(input)?.let { BitmapDrawable(ctx.resources, it) }
+            }
+        }.getOrNull()
+        textureCache[assetPath] = drawable
+        return drawable
     }
 
     fun buildThemeColors(
@@ -348,6 +368,42 @@ object SMBoardGlassHelper {
                 0xFFFFFFFF.toInt(),
                 0x99AEAEB2.toInt(),
                 keyboardBackground = backgroundImage, grayActionKey = true, keyRadiusDp = 9f, stripPill = true,
+            )
+            // Ice Glass: photo ice texture background, translucent frosted
+            // keys, deep blue letters, vivid blue return.
+            KeyboardTheme.THEME_ICE_GLASS -> DefaultColors(
+                themeStyle, hasBorders,
+                0xFF1A1AE0.toInt(),
+                withAlpha(0x9FD4F5, 0.55f),
+                withAlpha(0xFFFFFF, 0.38f),
+                withAlpha(0xDCEFFF, 0.42f),
+                withAlpha(0xFFFFFF, 0.38f),
+                0xFF1414D8.toInt(),
+                0xCC2A4AD8.toInt(),
+                suggestionText = 0xFF1414D8.toInt(),
+                spaceBarText = 0xCC2A4AD8.toInt(),
+                gesture = 0xFF1A1AE0.toInt(),
+                keyboardBackground = themeTexture(ctx, "smboard/ice_glass_bg.jpg") ?: backgroundImage,
+                grayActionKey = false, keyRadiusDp = 11f, stripPill = true,
+                actionKey = 0xD92E6BFF.toInt(),
+            )
+            // Water Glass: pool-water caustics texture, translucent cyan
+            // glass keys, white letters, vivid blue return.
+            KeyboardTheme.THEME_WATER_GLASS -> DefaultColors(
+                themeStyle, hasBorders,
+                0xFF35C4FF.toInt(),
+                withAlpha(0x0A6D8C, 0.55f),
+                withAlpha(0xBFEFFF, 0.20f),
+                withAlpha(0x9FE2F5, 0.24f),
+                withAlpha(0xBFEFFF, 0.20f),
+                0xFFFFFFFF.toInt(),
+                0xCCD8F4FF.toInt(),
+                suggestionText = 0xFFFFFFFF.toInt(),
+                spaceBarText = 0xCCD8F4FF.toInt(),
+                gesture = 0xFF35C4FF.toInt(),
+                keyboardBackground = themeTexture(ctx, "smboard/water_glass_bg.jpg") ?: backgroundImage,
+                grayActionKey = false, keyRadiusDp = 11f, stripPill = true,
+                actionKey = 0xD91E6BFF.toInt(),
             )
             KeyboardTheme.THEME_IOS_CERAMIC_LIGHT -> DefaultColors(
                 themeStyle, hasBorders,

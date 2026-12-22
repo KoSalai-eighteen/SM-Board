@@ -196,6 +196,28 @@ private val VISUAL_THEME_CARDS = listOf(
         rightFn = Color(0xFF113C2D),
         rightText = Color(0xFFF7F3E8),
         accent = Color(0xFFD9A441),
+    ),
+    VisualThemeCardData(
+        id = "ice_glass",
+        title = "Ice Glass",
+        category = "Liquid Glass",
+        isSplitAuto = false,
+        leftBg = Color(0xFF7CC3F2),
+        leftKey = Color(0x66FFFFFF),
+        leftFn = Color(0x59DCEFFF),
+        leftText = Color(0xFF1414D8),
+        accent = Color(0xFF2E6BFF),
+    ),
+    VisualThemeCardData(
+        id = "water_glass",
+        title = "Water Glass",
+        category = "Liquid Glass",
+        isSplitAuto = false,
+        leftBg = Color(0xFF0A6D8C),
+        leftKey = Color(0x33BFEFFF),
+        leftFn = Color(0x3D9FE2F5),
+        leftText = Color(0xFFFFFFFF),
+        accent = Color(0xFF1E6BFF),
     )
 )
 
@@ -803,7 +825,7 @@ fun AppearanceScreen(
                     modifier = Modifier.padding(top = 16.dp)
                 )
                 Text(
-                    text = "Light / Dark auto — follows your system setting",
+                    text = if (card.isSplitAuto) "Light / Dark auto — follows your system setting" else "Glass texture theme",
                     color = subColor,
                     fontSize = 13.sp,
                     modifier = Modifier.padding(top = 4.dp, bottom = 16.dp)
