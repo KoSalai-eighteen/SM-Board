@@ -1093,6 +1093,7 @@ private fun MiniKeyboardThemeCard(
                                     ch,
                                     color = if (useRight) data.rightText else data.leftText,
                                     fontSize = 7.5.sp,
+                                    lineHeight = 9.sp,
                                     fontWeight = FontWeight.Medium,
                                     maxLines = 1
                                 )
@@ -1149,7 +1150,7 @@ private fun MiniKeyboardThemeCard(
         Text(
             text = data.title,
             color = if (selected) accentBlue else labelColor,
-            fontSize = 12.sp,
+            fontSize = 11.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
