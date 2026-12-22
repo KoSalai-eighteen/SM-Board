@@ -8,7 +8,10 @@ import android.content.SharedPreferences
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PixelFormat
 import android.graphics.RectF
+import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
@@ -20,6 +23,7 @@ import android.view.WindowManager
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import helium314.keyboard.latin.LatinIME
+import helium314.keyboard.latin.common.ColorType
 import helium314.keyboard.latin.common.Colors
 import helium314.keyboard.latin.common.DefaultColors
 import helium314.keyboard.latin.settings.Defaults
@@ -503,31 +507,30 @@ object SMBoardGlassHelper {
     fun prepareBalloonPreview(view: KeyPreviewView, keyDrawWidthPx: Int, keyHeightPx: Int): Boolean {
         if (!isBalloonPreviewEnabled(view.context)) return false
         val d = view.resources.displayMetrics.density
-        // Real iOS (Salai's iDroid video): solid rounded square clearly
-        // larger than the key (~1.3x wide, ~1.2x tall), large centred
-        // glyph, no dots/indicator, no tall balloon/neck. Exact size
-        // via min=max + EXACTLY measure in the choreographer.
-        val widthPx = (keyDrawWidthPx * 1.32f).roundToInt()
-            .coerceIn((50f * d).roundToInt(), (72f * d).roundToInt())
-        val heightPx = (keyHeightPx * 1.22f).roundToInt()
-            .coerceIn((50f * d).roundToInt(), (68f * d).roundToInt())
+        // Balloon popup: a wide rounded head above the key with a neck
+        // narrowing down to the key width, glyph large in the head.
+        // Head ~1.55x key width; total height = head + neck, the neck
+        // overlapping the top of the pressed key.
+        val widthPx = (keyDrawWidthPx * 1.66f).roundToInt()
+            .coerceIn((56f * d).roundToInt(), (84f * d).roundToInt())
+        val headHeightPx = (keyHeightPx * 1.08f).roundToInt()
+            .coerceIn((48f * d).roundToInt(), (66f * d).roundToInt())
+        val neckHeightPx = (keyHeightPx * 1.02f).roundToInt()
+        val heightPx = headHeightPx + neckHeightPx
         if (!view.text.isNullOrEmpty()) {
-            // iOS shows only the glyph — strip any trailing ellipsis/dots
             val clean = view.text.toString().trimEnd('…', '.', '·', ' ')
             if (clean.isNotEmpty() && clean != view.text.toString()) view.text = clean
-            // view.textSize is in px; setTextSize(Float) would treat it as
-            // sp and inflate the glyph ~density x, clipping it to an arc.
-            // Cap at half the popup height so tall Myanmar glyphs fit whole.
             view.setTextSize(
                 TypedValue.COMPLEX_UNIT_PX,
-                min(view.textSize * 1.2f, heightPx * 0.5f)
+                min(view.textSize * 1.75f, headHeightPx * 0.62f)
             )
         }
+        view.typeface = Typeface.create(view.typeface, Typeface.BOLD)
         view.ellipsize = null
         view.maxLines = 1
         view.includeFontPadding = false
-        val pad = (2f * d).roundToInt()
-        view.setPadding(pad, pad, pad, pad)
+        // bottom padding = neck, so the glyph centres in the head
+        view.setPadding((2f * d).roundToInt(), (2f * d).roundToInt(), (2f * d).roundToInt(), neckHeightPx)
         view.minWidth = widthPx
         view.maxWidth = widthPx
         view.minHeight = heightPx
@@ -535,41 +538,117 @@ object SMBoardGlassHelper {
         return true
     }
 
+    /** Popup fill/text taken from the active theme's key colours, so every
+     *  theme (including future ones) gets a matching popup automatically. */
+    private fun popupFillColor(): Int {
+        val keyBg = Settings.getValues().mColors.get(ColorType.KEY_BACKGROUND)
+        val dark = isDarkThemeName(cachedTheme)
+        // slightly lifted from the key colour so the popup reads above it;
+        // light themes keep their near-white key colour
+        return if (dark) ColorUtils.blendARGB(keyBg, Color.WHITE, 0.04f)
+        else ColorUtils.blendARGB(keyBg, Color.WHITE, 0.35f)
+    }
+
+    private fun popupTextColor(): Int =
+        Settings.getValues().mColors.get(ColorType.KEY_TEXT)
+
     /**
      * Apply the balloon background. [tailCenterFraction] is where the parent key's
      * center sits across the (possibly edge-clamped) preview, 0..1.
      */
     @JvmStatic
-    fun applyBalloonPreview(view: KeyPreviewView, @Suppress("UNUSED_PARAMETER") tailCenterFraction: Float): Boolean {
+    fun applyBalloonPreview(view: KeyPreviewView, tailCenterFraction: Float): Boolean {
         if (!isBalloonPreviewEnabled(view.context)) return false
         val d = view.resources.displayMetrics.density
-        val theme = cachedTheme
-        val dark = isDarkThemeName(theme)
-        // Opaque iOS popup, lighter than the keys so it stands out above
-        // the finger (dark keys #3D3D3D -> popup #56565A, light white)
-        val fillColor = when (theme) {
-            KeyboardTheme.THEME_XMAS_CRIMSON_DARK -> 0xFFA83A4E.toInt()
-            KeyboardTheme.THEME_XMAS_SNOW_LIGHT -> 0xFFFFFFFF.toInt()
-            KeyboardTheme.THEME_XMAS_GLASS_DARK -> 0xFF276B52.toInt()
-            KeyboardTheme.THEME_XMAS_GLASS_LIGHT -> 0xFFFFFFFF.toInt()
-            else -> if (dark) 0xFF56565A.toInt() else 0xFFFFFFFF.toInt()
-        }
-        view.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 12f * d
-            setColor(fillColor)
-            setStroke(
-                (0.8f * d).roundToInt().coerceAtLeast(1),
-                if (dark) 0x40FFFFFF.toInt() else 0x1F000000.toInt()
-            )
-        }
-        view.setTextColor(if (dark) 0xFFFFFFFF.toInt() else 0xFF0D0E12.toInt())
+        val dark = isDarkThemeName(cachedTheme)
+        val neckHeightPx = view.paddingBottom.toFloat()
+        view.background = BalloonDrawable(
+            fillColor = popupFillColor(),
+            strokeColor = if (dark) 0x33FFFFFF else 0x1A000000,
+            strokeWidthPx = (0.8f * d).coerceAtLeast(1f),
+            cornerRadiusPx = 13f * d,
+            neckHeightPx = neckHeightPx,
+            tailCenterFraction = tailCenterFraction.coerceIn(0.18f, 0.82f)
+        )
+        view.setTextColor(popupTextColor())
         view.setTextScaleX(1.0f)
-        view.alpha = 1f // fully opaque solid fill, like real iOS
-        view.elevation = 10f * d // subtle iOS-like shadow
+        view.alpha = 1f
+        view.elevation = 10f * d
         return true
     }
 
+    /** Head + neck balloon shape, drawn as one path. The neck is centred on
+     *  [tailCenterFraction] so it still points at the key when the popup is
+     *  clamped at a screen edge. */
+    private class BalloonDrawable(
+        private val fillColor: Int,
+        private val strokeColor: Int,
+        private val strokeWidthPx: Float,
+        private val cornerRadiusPx: Float,
+        private val neckHeightPx: Float,
+        private val tailCenterFraction: Float
+    ) : Drawable() {
+        private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = fillColor
+        }
+        private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = strokeColor
+            strokeWidth = strokeWidthPx
+        }
+
+        override fun draw(canvas: Canvas) {
+            val b = bounds
+            val w = b.width().toFloat()
+            val h = b.height().toFloat()
+            val headBottom = h - neckHeightPx
+            val r = cornerRadiusPx.coerceAtMost(headBottom / 2f)
+            val neckHalf = w * 0.29f
+            val tailCx = (w * tailCenterFraction).coerceIn(neckHalf, w - neckHalf)
+            val neckLeft = tailCx - neckHalf
+            val neckRight = tailCx + neckHalf
+            val path = Path().apply {
+                moveTo(r, 0f)
+                lineTo(w - r, 0f)
+                quadTo(w, 0f, w, r)
+                lineTo(w, headBottom - r)
+                // long concave sweep from the head's right side into the neck
+                cubicTo(w, headBottom + neckHeightPx * 0.30f,
+                    neckRight + (w - neckRight) * 0.35f, headBottom + neckHeightPx * 0.08f,
+                    neckRight, headBottom + neckHeightPx * 0.42f)
+                lineTo(neckRight, h - r * 0.55f)
+                quadTo(neckRight, h, neckRight - r * 0.55f, h)
+                lineTo(neckLeft + r * 0.55f, h)
+                quadTo(neckLeft, h, neckLeft, h - r * 0.55f)
+                lineTo(neckLeft, headBottom + neckHeightPx * 0.42f)
+                cubicTo(neckLeft - neckLeft * 0.35f, headBottom + neckHeightPx * 0.08f,
+                    0f, headBottom + neckHeightPx * 0.30f,
+                    0f, headBottom - r)
+                lineTo(0f, r)
+                quadTo(0f, 0f, r, 0f)
+                close()
+            }
+            canvas.save()
+            canvas.translate(b.left.toFloat(), b.top.toFloat())
+            canvas.drawPath(path, fillPaint)
+            canvas.drawPath(path, strokePaint)
+            canvas.restore()
+        }
+
+        override fun setAlpha(alpha: Int) {
+            fillPaint.alpha = alpha
+            strokePaint.alpha = alpha
+        }
+
+        override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {
+            fillPaint.colorFilter = colorFilter
+            strokePaint.colorFilter = colorFilter
+        }
+
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+    }
 
     /** Non-iOS themes keep the previous glass rounded-rect preview. */
     @JvmStatic
@@ -606,14 +685,7 @@ object SMBoardGlassHelper {
         return cachedGlassPopup
     }
 
-    private fun popupPillFillColor(): Int = when (cachedTheme) {
-        KeyboardTheme.THEME_XMAS_CRIMSON_DARK -> 0xFF952A3C.toInt()
-        KeyboardTheme.THEME_XMAS_SNOW_LIGHT -> 0xFFF7FBF6.toInt()
-        KeyboardTheme.THEME_XMAS_GLASS_DARK -> 0xFF1B5440.toInt()
-        KeyboardTheme.THEME_XMAS_GLASS_LIGHT -> 0xFFF4FBF2.toInt()
-        // opaque iOS pill gray (measured ~#383838 dark, white light)
-        else -> if (isDarkThemeName(cachedTheme)) 0xFF383838.toInt() else 0xFFFFFFFF.toInt()
-    }
+    private fun popupPillFillColor(): Int = popupFillColor()
 
     /** Glass pill background for the long-press popup panel. */
     @JvmStatic
@@ -623,7 +695,7 @@ object SMBoardGlassHelper {
         val dark = isDarkThemeName(cachedTheme)
         view.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = 999f * d // fully rounded ends, iOS pill
+            cornerRadius = 18f * d
             setColor(popupPillFillColor())
             setStroke(
                 (0.8f * d).roundToInt().coerceAtLeast(1),
@@ -638,20 +710,27 @@ object SMBoardGlassHelper {
     fun drawPopupPillSelected(canvas: Canvas, keyWidth: Int, keyHeight: Int, density: Float) {
         // cachedTheme is synced in onDrawKeyboard before keys are drawn
         val dark = isDarkThemeName(cachedTheme)
-        val insetX = 3f * density
-        val insetY = 4f * density
+        val insetX = 2.5f * density
+        val insetY = 3f * density
         val rect = RectF(insetX, insetY, keyWidth - insetX, keyHeight - insetY)
         if (rect.width() <= 2f || rect.height() <= 2f) return
-        val r = 9f * density // iOS selected = lighter rounded rect
+        val r = 11f * density
         fillPaint.color = when {
             cachedTheme == KeyboardTheme.THEME_XMAS_CRIMSON_DARK -> 0xFFB03A4B.toInt()
             cachedTheme == KeyboardTheme.THEME_XMAS_GLASS_DARK -> 0xFF2E7D5B.toInt()
             cachedTheme == KeyboardTheme.THEME_XMAS_GLASS_LIGHT -> 0xFFCFE6D6.toInt()
             cachedTheme == KeyboardTheme.THEME_XMAS_SNOW_LIGHT -> 0xFFDCEADF.toInt()
-            dark -> 0xFF585858.toInt()
-            else -> 0xFFE3E3E8.toInt()
+            else -> 0xFF0A84FF.toInt() // iOS blue selection
         }
         canvas.drawRoundRect(rect, r, r, fillPaint)
+    }
+
+    /** Glyph colour on the selected long-press key (white on blue/red/green,
+     *  dark on the pale Christmas-light selection). */
+    @JvmStatic
+    fun popupSelectedTextColor(): Int = when (cachedTheme) {
+        KeyboardTheme.THEME_XMAS_GLASS_LIGHT, KeyboardTheme.THEME_XMAS_SNOW_LIGHT -> 0xFF14342A.toInt()
+        else -> Color.WHITE
     }
 
     /** Reset balloon padding/min-size when falling back to the legacy preview. */

@@ -92,6 +92,11 @@ public class PopupKeysKeyboardView extends KeyboardView implements PopupKeysPane
         }
     }
 
+    /** True for the currently selected key in pill mode (blue highlight). */
+    public boolean isPillSelected(final Key key) {
+        return mIosPill && key == mCurrentKey && !key.isSpacer();
+    }
+
     @Override
     protected void onDrawKeyBackground(@NonNull final Key key, @NonNull final Canvas canvas,
             @NonNull final Drawable background) {
