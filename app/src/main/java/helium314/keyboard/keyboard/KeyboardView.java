@@ -574,6 +574,9 @@ public class KeyboardView extends View {
                     paint.setColor(mColors.get(ColorType.ACTION_KEY_ICON));
                 else if (this instanceof EmojiPageKeyboardView)
                     paint.setColor(mColors.get(ColorType.EMOJI_KEY_TEXT));
+                else if (this instanceof PopupKeysKeyboardView
+                        && ((PopupKeysKeyboardView) this).isPillSelected(key))
+                    paint.setColor(SMBoardGlassHelper.popupSelectedTextColor());
                 else if (this instanceof PopupKeysKeyboardView)
                     paint.setColor(mColors.get(ColorType.POPUP_KEY_TEXT));
                 else
