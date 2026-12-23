@@ -47,15 +47,11 @@ class MyanmarInputEngine @JvmOverloads constructor(
         if (config.enableDoubleTapAlternate && nowMs > 0L && before.isNotEmpty()) {
             val dt = nowMs - lastTimeMs
             if (lastChar == input && before.last() == input && dt in 0..config.doubleTapWindowMs) {
-                DOUBLE_TAP_MAP[input]?.let { alt -> reset(); return EditResult(1, alt) }
-            }
-            // Double-tap after a reordered vowel-e: text ends with e+final+asat,
-            // so the e is not the last char; replace it in place.
-            if (input == VOWEL_E && lastChar == input && dt in 0..config.doubleTapWindowMs &&
-                before.length >= 3 && before[before.length - 1] == ASAT &&
-                isConsonant(before[before.length - 2]) && before[before.length - 3] == VOWEL_E) {
-                val tail = before.subSequence(before.length - 2, before.length).toString()
-                reset(); return EditResult(3, DOUBLE_TAP_MAP[VOWEL_E] + tail)
+                DOUBLE_TAP_MAP[input]?.let { alt ->
+                    reset()
+                    val del = if (before.length >= 2 && before[before.length - 2] == '\u200C') 2 else 1
+                    return EditResult(del, alt)
+                }
             }
         }
         if (before.isEmpty()) {
@@ -74,19 +70,14 @@ class MyanmarInputEngine @JvmOverloads constructor(
         if (pendingRa && last != MEDIAL_RA && !(prev == MEDIAL_RA && last == VOWEL_E)) pendingRa = false
 
         if (input == VOWEL_E) {
-            // Typed after a final consonant (e.g. စင် + ေ): the vowel belongs
-            // to that syllable, so insert it before the final (စေင်), not after.
-            if (config.reorderVowelE && len >= 3 && last == ASAT && isConsonant(prev!!)) {
-                var j = len - 3
-                var hasVowel = false
-                while (j >= 0 && (isMedial(before[j]) || before[j] in '\u102B'..'\u1038')) {
-                    if (before[j] in '\u102B'..'\u1038') hasVowel = true
-                    j--
-                }
-                if (!hasVowel && j >= 0 && isConsonant(before[j])) {
-                    recordTap(input, nowMs)
-                    return EditResult(2, "$VOWEL_E$prev$ASAT")
-                }
+            // Typed after a final consonant (e.g. တစ် + ေ for တစ်ယောက်):
+            // keep the vowel standing alone instead of letting it attach to
+            // the previous syllable. ZWNJ breaks shaping; it is removed
+            // again when the next consonant reorders the vowel.
+            if (config.reorderVowelE && last == ASAT) {
+                pendingE = true
+                recordTap(input, nowMs)
+                return EditResult(0, "\u200C$VOWEL_E")
             }
             pendingE = config.visualFirstVowelE
             pendingRa = pendingE && pendingRa && last == MEDIAL_RA
@@ -104,14 +95,18 @@ class MyanmarInputEngine @JvmOverloads constructor(
 
         if (config.reorderVowelE && config.reorderMedialRa && isConsonant(input)) {
             val pair = (prev == VOWEL_E && last == MEDIAL_RA) || (prev == MEDIAL_RA && last == VOWEL_E)
-            val solo = prev2 == null || (!isConsonant(prev2) && !isMedial(prev2))
+            val solo = prev2 == null || prev2 == '\u200C' || (!isConsonant(prev2) && !isMedial(prev2))
             if (pair && ((pendingE && pendingRa) || solo)) {
-                reset(); return EditResult(2, "$input$MEDIAL_RA$VOWEL_E")
+                reset()
+                val del = if (prev2 == '\u200C') 3 else 2
+                return EditResult(del, "$input$MEDIAL_RA$VOWEL_E")
             }
         }
         if (config.reorderVowelE && last == VOWEL_E && isConsonant(input)) {
             if (pendingE || prev == null || (!isConsonant(prev) && !isMedial(prev))) {
-                reset(); return EditResult(1, "$input$VOWEL_E")
+                reset()
+                val del = if (prev == '\u200C') 2 else 1
+                return EditResult(del, "$input$VOWEL_E")
             }
         }
         if (config.reorderMedialRa && last == MEDIAL_RA && isConsonant(input)) {
