@@ -205,18 +205,8 @@ object MBoardSuggestionEngine {
         return (code in 0x1000..0x109F) || (code in 0xAA60..0xAA7F) || (code in 0xA9E0..0xA9FF)
     }
 
-    private fun collectSyllableStarts(s: String): List<Int> {
-        val out = ArrayList<Int>(s.length)
-        for (i in s.indices) {
-            val code = s[i].code
-            val isStarter = (code in 0x1000..0x102A) || code == 0x103F || code == 0x104E
-            if (!isStarter) continue
-            if (i > 0 && s[i - 1].code == 0x1039) continue // stacked consonant after virama
-            if (i + 1 < s.length && s[i + 1].code == 0x103A) continue // killed final consonant
-            out.add(i)
-        }
-        return out
-    }
+    private fun collectSyllableStarts(s: String): List<Int> =
+        MyanmarSegmenter.boundaries(s)
 
     private fun ensureBurmeseDictLoaded(appCtx: Context) {
         if (dictLoaded) return

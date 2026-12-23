@@ -17,7 +17,7 @@ class MyanmarInputEngine @JvmOverloads constructor(
         val normalizeVowels: Boolean = true,
         val autoSelectAa: Boolean = true,
         val enableDoubleTapAlternate: Boolean = true,
-        val doubleTapWindowMs: Long = 320L
+        val doubleTapWindowMs: Long = 500L
     )
 
     data class EditResult(val deleteBeforeCursor: Int, val replacement: String)
@@ -49,6 +49,14 @@ class MyanmarInputEngine @JvmOverloads constructor(
             if (lastChar == input && before.last() == input && dt in 0..config.doubleTapWindowMs) {
                 DOUBLE_TAP_MAP[input]?.let { alt -> reset(); return EditResult(1, alt) }
             }
+            // Double-tap after a reordered vowel-e: text ends with e+final+asat,
+            // so the e is not the last char; replace it in place.
+            if (input == VOWEL_E && lastChar == input && dt in 0..config.doubleTapWindowMs &&
+                before.length >= 3 && before[before.length - 1] == ASAT &&
+                isConsonant(before[before.length - 2]) && before[before.length - 3] == VOWEL_E) {
+                val tail = before.subSequence(before.length - 2, before.length).toString()
+                reset(); return EditResult(3, DOUBLE_TAP_MAP[VOWEL_E] + tail)
+            }
         }
         if (before.isEmpty()) {
             pendingE = input == VOWEL_E && config.visualFirstVowelE
@@ -66,6 +74,20 @@ class MyanmarInputEngine @JvmOverloads constructor(
         if (pendingRa && last != MEDIAL_RA && !(prev == MEDIAL_RA && last == VOWEL_E)) pendingRa = false
 
         if (input == VOWEL_E) {
+            // Typed after a final consonant (e.g. စင် + ေ): the vowel belongs
+            // to that syllable, so insert it before the final (စေင်), not after.
+            if (config.reorderVowelE && len >= 3 && last == ASAT && isConsonant(prev!!)) {
+                var j = len - 3
+                var hasVowel = false
+                while (j >= 0 && (isMedial(before[j]) || before[j] in '\u102B'..'\u1038')) {
+                    if (before[j] in '\u102B'..'\u1038') hasVowel = true
+                    j--
+                }
+                if (!hasVowel && j >= 0 && isConsonant(before[j])) {
+                    recordTap(input, nowMs)
+                    return EditResult(2, "$VOWEL_E$prev$ASAT")
+                }
+            }
             pendingE = config.visualFirstVowelE
             pendingRa = pendingE && pendingRa && last == MEDIAL_RA
             recordTap(input, nowMs)

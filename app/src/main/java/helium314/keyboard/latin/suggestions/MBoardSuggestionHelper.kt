@@ -145,6 +145,25 @@ object MBoardSuggestionHelper {
       info.wordToReplace = if (isComposing && typedWord == m.matchedPrefix) null else m.matchedPrefix
       wordItems.add(info)
   }
+  // Next-word prediction without needing a space: when the typed tail ends
+  // with a known word (matched at a syllable boundary), offer what usually
+  // follows it. wordToReplace="" appends instead of replacing typed text.
+  val nextMm = SMBoardMyanglishEngine.suggestBurmeseNextWords(context, textBeforeCursor, maxResults = 5)
+  for (w in nextMm) {
+      if (wordItems.size >= 8) break
+      if (wordItems.any { it.word == w }) continue
+      val info = SuggestedWordInfo(
+          w,
+          "",
+          SuggestedWordInfo.MAX_SCORE - 20 - wordItems.size,
+          SuggestedWordInfo.KIND_PREDICTION,
+          Dictionary.DICTIONARY_HARDCODED,
+          SuggestedWordInfo.NOT_AN_INDEX,
+          SuggestedWordInfo.NOT_A_CONFIDENCE
+      )
+      info.wordToReplace = ""
+      wordItems.add(info)
+  }
         } else if (locale.language == "my" && (endsWithSpace || hasPhantomSpace)) {
   val lastToken = extractLastTokenBeforeSpaces(textBeforeCursor)
   if (lastToken != null) {
