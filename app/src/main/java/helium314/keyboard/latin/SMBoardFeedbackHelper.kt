@@ -392,7 +392,10 @@ object SMBoardFeedbackHelper {
     fun shouldVibrate(ctx: Context?, category: Int): Boolean {
         if (ctx == null) return true
         syncPrefs(ctx)
-        return isBitOn(cachedVibMask, category)
+        // Repeat delete follows the delete toggle: holding delete vibrates
+        // like single deletes (the repeat bit was off in saved masks).
+        val cat = if (category == CAT_REPEAT_DELETE) CAT_DELETE else category
+        return isBitOn(cachedVibMask, cat)
     }
 
     private fun playPoolSound(ctx: Context, type: String, slot: Int, vol: Float, playWhenLoaded: Boolean) {

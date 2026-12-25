@@ -78,11 +78,11 @@ object SMBoardTapticHelper {
                 }
                 if (vibrator.areAllPrimitivesSupported(prim)) {
                     val baseScale = when (category) {
-                        SMBoardFeedbackHelper.CAT_LETTERS -> 0.80f
-                        SMBoardFeedbackHelper.CAT_TOOLBAR -> 0.65f
+                        SMBoardFeedbackHelper.CAT_LETTERS -> 1.0f
+                        SMBoardFeedbackHelper.CAT_TOOLBAR -> 0.80f
                         SMBoardFeedbackHelper.CAT_DELETE,
                         SMBoardFeedbackHelper.CAT_REPEAT_DELETE,
-                        SMBoardFeedbackHelper.CAT_SWIPE_DELETE -> 0.95f
+                        SMBoardFeedbackHelper.CAT_SWIPE_DELETE -> 1.0f
                         SMBoardFeedbackHelper.CAT_SPACE,
                         SMBoardFeedbackHelper.CAT_ENTER,
                         SMBoardFeedbackHelper.CAT_FUNCTION -> 1.0f
@@ -96,11 +96,11 @@ object SMBoardTapticHelper {
             }
 
             val (ms, baseAmp) = when (category) {
-                SMBoardFeedbackHelper.CAT_LETTERS -> 10L to 200
+                SMBoardFeedbackHelper.CAT_LETTERS -> 12L to 255
                 SMBoardFeedbackHelper.CAT_TOOLBAR -> 9L to 150
                 SMBoardFeedbackHelper.CAT_DELETE,
                 SMBoardFeedbackHelper.CAT_REPEAT_DELETE,
-                SMBoardFeedbackHelper.CAT_SWIPE_DELETE -> 12L to 240
+                SMBoardFeedbackHelper.CAT_SWIPE_DELETE -> 13L to 255
                 SMBoardFeedbackHelper.CAT_SPACE,
                 SMBoardFeedbackHelper.CAT_ENTER,
                 SMBoardFeedbackHelper.CAT_FUNCTION -> 13L to 255
