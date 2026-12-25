@@ -83,6 +83,8 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
         const val THEME_IOS_GLASS_DARK = "ios_glass_dark"
         const val THEME_LIQUID_GLASS_LIGHT = "liquid_glass_light"
         const val THEME_LIQUID_GLASS_DARK = "liquid_glass_dark"
+        const val THEME_HYPEROS4_LIGHT = "hyperos4_light"
+        const val THEME_HYPEROS4_DARK = "hyperos4_dark"
         fun getAvailableDefaultColors(prefs: SharedPreferences, isNight: Boolean) = listOfNotNull(
             if (!isNight) THEME_XMAS_SNOW_LIGHT else null, THEME_XMAS_CRIMSON_DARK,
             if (!isNight) THEME_XMAS_GLASS_LIGHT else null, THEME_XMAS_GLASS_DARK,
@@ -90,6 +92,7 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
             if (!isNight) THEME_LIQUID_TINT_LIGHT else null, THEME_LIQUID_TINT_DARK,
             if (!isNight) THEME_LIQUID_GLASS_LIGHT else null, THEME_LIQUID_GLASS_DARK,
             if (!isNight) THEME_IOS_CERAMIC_LIGHT else null, THEME_IOS_TITANIUM_DARK,
+            if (!isNight) THEME_HYPEROS4_LIGHT else null, THEME_HYPEROS4_DARK,
             if (!isNight) THEME_IOS27_LIGHT else null, THEME_IOS27_DARK, if (!isNight) THEME_IOS_LIGHT else null, THEME_IOS_DARK, if (!isNight) THEME_IOS_GLASS_LIGHT else null, THEME_IOS_GLASS_DARK, if (!isNight) THEME_LIGHT else null, THEME_DARK,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) THEME_DYNAMIC else null,
             if (prefs.getString(Settings.PREF_THEME_STYLE, Defaults.PREF_THEME_STYLE) == STYLE_HOLO) THEME_HOLO_WHITE else null,
@@ -200,6 +203,9 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
                 // measured from real iOS keyboard (2026-12-21): all keys one color, return gray, flat strip
                 THEME_IOS27_LIGHT -> DefaultColors(themeStyle, hasBorders, 0xFF007AFF.toInt(), 0xFFCFD0D5.toInt(), 0xFFEBEBEB.toInt(), 0xFFEBEBEB.toInt(), 0xFFEBEBEB.toInt(), 0xFF000000.toInt(), 0x996C707A.toInt(), keyboardBackground = backgroundImage, grayActionKey = true, keyRadiusDp = 7f, stripPill = false, actionKey = 0xFFB0B1B5.toInt())
                 THEME_IOS27_DARK -> DefaultColors(themeStyle, hasBorders, 0xFF0A84FF.toInt(), 0xFF1C1C1C.toInt(), 0xFF3D3D3D.toInt(), 0xFF3D3D3D.toInt(), 0xFF3D3D3D.toInt(), 0xFFFFFFFF.toInt(), 0x99A0A4AE.toInt(), keyboardBackground = backgroundImage, grayActionKey = true, keyRadiusDp = 7f, stripPill = false, actionKey = 0xFF6F6F6F.toInt())
+                // HyperOS 4: frosted neutral surfaces, Xiaomi orange accent/return, squircle keys.
+                THEME_HYPEROS4_LIGHT -> DefaultColors(themeStyle, hasBorders, 0xFFFF6900.toInt(), 0xFFF0F1F4.toInt(), 0xFFFFFFFF.toInt(), 0xFFE3E5EA.toInt(), 0xFFFFFFFF.toInt(), 0xFF1B1B1F.toInt(), 0x998A8F98.toInt(), keyboardBackground = backgroundImage, grayActionKey = false, keyRadiusDp = 10f, stripPill = true, actionKey = 0xFFFF6900.toInt())
+                THEME_HYPEROS4_DARK -> DefaultColors(themeStyle, hasBorders, 0xFFFF7A1A.toInt(), 0xFF121214.toInt(), 0xFF2E2E33.toInt(), 0xFF232328.toInt(), 0xFF2E2E33.toInt(), 0xFFF5F5F7.toInt(), 0x999A9AA2.toInt(), keyboardBackground = backgroundImage, grayActionKey = false, keyRadiusDp = 10f, stripPill = true, actionKey = 0xFFFF6900.toInt())
                 THEME_IOS_LIGHT -> DefaultColors(themeStyle, hasBorders, 0xFF007AFF.toInt(), 0xFFD1D3D9.toInt(), 0xFFFFFFFF.toInt(), 0xFFADB3BC.toInt(), 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), 0x996C6C70.toInt(), keyboardBackground = backgroundImage, grayActionKey = true, keyRadiusDp = 6f, stripPill = true)
                 THEME_IOS_DARK -> DefaultColors(themeStyle, hasBorders, 0xFF0A84FF.toInt(), 0xFF1C1C1E.toInt(), 0xFF3F3F42.toInt(), 0xFF2C2C2E.toInt(), 0xFF3F3F42.toInt(), 0xFFFFFFFF.toInt(), 0x99AEAEB2.toInt(), keyboardBackground = backgroundImage, grayActionKey = true, keyRadiusDp = 6f, stripPill = true)
                 THEME_IOS_GLASS_LIGHT -> DefaultColors(themeStyle, hasBorders, 0xFF007AFF.toInt(), 0xCCE5E9F0.toInt(), 0xD9FFFFFF.toInt(), 0xB8C7D0DC.toInt(), 0xD9FFFFFF.toInt(), 0xFF111827.toInt(), 0x99526071.toInt(), keyboardBackground = backgroundImage, grayActionKey = true, keyRadiusDp = 9f, stripPill = true)
