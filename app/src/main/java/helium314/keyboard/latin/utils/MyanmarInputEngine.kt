@@ -70,11 +70,13 @@ class MyanmarInputEngine @JvmOverloads constructor(
         if (pendingRa && last != MEDIAL_RA && !(prev == MEDIAL_RA && last == VOWEL_E)) pendingRa = false
 
         if (input == VOWEL_E) {
-            // Typed after a final consonant (e.g. တစ် + ေ for တစ်ယောက်):
+            // Typed after a final consonant (တစ် + ေ) or after a syllable
+            // that already has a vowel (ဖေ + ေ for ဖေဖေ):
             // keep the vowel standing alone instead of letting it attach to
             // the previous syllable. ZWNJ breaks shaping; it is removed
             // again when the next consonant reorders the vowel.
-            if (config.reorderVowelE && last == ASAT) {
+            if (config.reorderVowelE && (last == ASAT || last == VOWEL_E ||
+                    last in '\u102B'..'\u1038')) {
                 pendingE = true
                 recordTap(input, nowMs)
                 return EditResult(0, "\u200C$VOWEL_E")
