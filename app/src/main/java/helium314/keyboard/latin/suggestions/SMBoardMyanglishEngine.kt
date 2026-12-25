@@ -467,10 +467,12 @@ object SMBoardMyanglishEngine {
         if (tail.isEmpty()) return emptyList()
 
         val out = LinkedHashSet<String>(maxResults * 2)
-        // Match longest suffix first (e.g. "ဘာလုပ်နေ" -> "ဘာလုပ်နေ", "လုပ်နေ", "နေ")
-        val len = tail.length
-        for (subLen in minOf(len, 12) downTo 1) {
-            val sub = tail.substring(len - subLen)
+        // Match longest suffix first, but only at syllable boundaries
+        // (pyidaungsu-style segmentation), so a key never matches mid-syllable.
+        val starts = helium314.keyboard.latin.utils.MyanmarSegmenter.boundaries(tail)
+            .filter { tail.length - it <= 12 }
+        for (start in starts) {
+            val sub = tail.substring(start)
             // User learned Burmese next words first
             userBurmeseNextPrefs[sub]?.entries
                 ?.sortedByDescending { it.value }

@@ -17,7 +17,7 @@ class MyanmarInputEngine @JvmOverloads constructor(
         val normalizeVowels: Boolean = true,
         val autoSelectAa: Boolean = true,
         val enableDoubleTapAlternate: Boolean = true,
-        val doubleTapWindowMs: Long = 320L
+        val doubleTapWindowMs: Long = 500L
     )
 
     data class EditResult(val deleteBeforeCursor: Int, val replacement: String)
@@ -47,7 +47,11 @@ class MyanmarInputEngine @JvmOverloads constructor(
         if (config.enableDoubleTapAlternate && nowMs > 0L && before.isNotEmpty()) {
             val dt = nowMs - lastTimeMs
             if (lastChar == input && before.last() == input && dt in 0..config.doubleTapWindowMs) {
-                DOUBLE_TAP_MAP[input]?.let { alt -> reset(); return EditResult(1, alt) }
+                DOUBLE_TAP_MAP[input]?.let { alt ->
+                    reset()
+                    val del = if (before.length >= 2 && before[before.length - 2] == '\u200C') 2 else 1
+                    return EditResult(del, alt)
+                }
             }
         }
         if (before.isEmpty()) {
@@ -66,6 +70,17 @@ class MyanmarInputEngine @JvmOverloads constructor(
         if (pendingRa && last != MEDIAL_RA && !(prev == MEDIAL_RA && last == VOWEL_E)) pendingRa = false
 
         if (input == VOWEL_E) {
+            // Typed after a final consonant (တစ် + ေ) or after a syllable
+            // that already has a vowel (ဖေ + ေ for ဖေဖေ):
+            // keep the vowel standing alone instead of letting it attach to
+            // the previous syllable. ZWNJ breaks shaping; it is removed
+            // again when the next consonant reorders the vowel.
+            if (config.reorderVowelE && (last == ASAT || last == VOWEL_E ||
+                    last in '\u102B'..'\u1038')) {
+                pendingE = true
+                recordTap(input, nowMs)
+                return EditResult(0, "\u200C$VOWEL_E")
+            }
             pendingE = config.visualFirstVowelE
             pendingRa = pendingE && pendingRa && last == MEDIAL_RA
             recordTap(input, nowMs)
@@ -82,14 +97,18 @@ class MyanmarInputEngine @JvmOverloads constructor(
 
         if (config.reorderVowelE && config.reorderMedialRa && isConsonant(input)) {
             val pair = (prev == VOWEL_E && last == MEDIAL_RA) || (prev == MEDIAL_RA && last == VOWEL_E)
-            val solo = prev2 == null || (!isConsonant(prev2) && !isMedial(prev2))
+            val solo = prev2 == null || prev2 == '\u200C' || (!isConsonant(prev2) && !isMedial(prev2))
             if (pair && ((pendingE && pendingRa) || solo)) {
-                reset(); return EditResult(2, "$input$MEDIAL_RA$VOWEL_E")
+                reset()
+                val del = if (prev2 == '\u200C') 3 else 2
+                return EditResult(del, "$input$MEDIAL_RA$VOWEL_E")
             }
         }
         if (config.reorderVowelE && last == VOWEL_E && isConsonant(input)) {
             if (pendingE || prev == null || (!isConsonant(prev) && !isMedial(prev))) {
-                reset(); return EditResult(1, "$input$VOWEL_E")
+                reset()
+                val del = if (prev == '\u200C') 2 else 1
+                return EditResult(del, "$input$VOWEL_E")
             }
         }
         if (config.reorderMedialRa && last == MEDIAL_RA && isConsonant(input)) {
