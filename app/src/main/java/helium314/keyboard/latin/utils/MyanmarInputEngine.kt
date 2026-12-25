@@ -66,8 +66,8 @@ class MyanmarInputEngine @JvmOverloads constructor(
         val prev = before.getOrNull(len - 2)
         val prev2 = before.getOrNull(len - 3)
 
-        if (pendingE && last != VOWEL_E && !(prev == VOWEL_E && last == MEDIAL_RA)) pendingE = false
-        if (pendingRa && last != MEDIAL_RA && !(prev == MEDIAL_RA && last == VOWEL_E)) pendingRa = false
+        if (pendingE && last != VOWEL_E && !(prev == VOWEL_E && isMedial(last))) pendingE = false
+        if (pendingRa && !isMedial(last) && !(isMedial(prev ?: ' ') && last == VOWEL_E)) pendingRa = false
 
         if (input == VOWEL_E) {
             // Typed after a final consonant (တစ် + ေ) or after a syllable
@@ -75,8 +75,12 @@ class MyanmarInputEngine @JvmOverloads constructor(
             // keep the vowel standing alone instead of letting it attach to
             // the previous syllable. ZWNJ breaks shaping; it is removed
             // again when the next consonant reorders the vowel.
+            // Visual-first typing: vowel-e is typed before its consonant,
+            // so after any Myanmar letter it belongs to the next syllable
+            // (အဆင်မ + ေ + ြပ) and must stand alone, not attach (မေ).
             if (config.reorderVowelE && (last == ASAT || last == VOWEL_E ||
-                    last in '\u102B'..'\u1038')) {
+                    last in '\u102B'..'\u1038' || isConsonant(last) ||
+                    isMedial(last) || last == VIRAMA || last in '\u1022'..'\u102A')) {
                 pendingE = true
                 recordTap(input, nowMs)
                 return EditResult(0, "\u200C$VOWEL_E")
@@ -86,22 +90,23 @@ class MyanmarInputEngine @JvmOverloads constructor(
             recordTap(input, nowMs)
             return null
         }
-        if (input == MEDIAL_RA) {
+        if (isMedial(input)) {
             if (pendingE && last == VOWEL_E && config.reorderMedialRa) {
                 pendingRa = true; recordTap(input, nowMs); return null
             }
-            if (config.visualFirstMedialRa) {
+            if (input == MEDIAL_RA && config.visualFirstMedialRa) {
                 pendingRa = true; pendingE = false; recordTap(input, nowMs); return null
             }
         }
 
         if (config.reorderVowelE && config.reorderMedialRa && isConsonant(input)) {
-            val pair = (prev == VOWEL_E && last == MEDIAL_RA) || (prev == MEDIAL_RA && last == VOWEL_E)
+            val pair = (prev == VOWEL_E && isMedial(last)) || (isMedial(prev ?: ' ') && last == VOWEL_E)
             val solo = prev2 == null || prev2 == '\u200C' || (!isConsonant(prev2) && !isMedial(prev2))
             if (pair && ((pendingE && pendingRa) || solo)) {
                 reset()
                 val del = if (prev2 == '\u200C') 3 else 2
-                return EditResult(del, "$input$MEDIAL_RA$VOWEL_E")
+                val medial = if (prev == VOWEL_E) last else prev
+                return EditResult(del, "$input$medial$VOWEL_E")
             }
         }
         if (config.reorderVowelE && last == VOWEL_E && isConsonant(input)) {
