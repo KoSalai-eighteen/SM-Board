@@ -92,7 +92,8 @@ object SMBoardGlassHelper {
         KeyboardTheme.THEME_LIQUID_GLASS_LIGHT, KeyboardTheme.THEME_LIQUID_GLASS_DARK,
         KeyboardTheme.THEME_IOS_CERAMIC_LIGHT, KeyboardTheme.THEME_IOS_TITANIUM_DARK,
         KeyboardTheme.THEME_XMAS_SNOW_LIGHT, KeyboardTheme.THEME_XMAS_CRIMSON_DARK,
-        KeyboardTheme.THEME_XMAS_GLASS_LIGHT, KeyboardTheme.THEME_XMAS_GLASS_DARK -> true
+        KeyboardTheme.THEME_XMAS_GLASS_LIGHT, KeyboardTheme.THEME_XMAS_GLASS_DARK,
+        KeyboardTheme.THEME_HYPEROS4_LIGHT, KeyboardTheme.THEME_HYPEROS4_DARK -> true
         else -> false
     }
 
@@ -108,7 +109,8 @@ object SMBoardGlassHelper {
         KeyboardTheme.THEME_IOS27_DARK,
         KeyboardTheme.THEME_IOS_DARK,
         KeyboardTheme.THEME_IOS_GLASS_DARK,
-        KeyboardTheme.THEME_LIQUID_GLASS_DARK -> true
+        KeyboardTheme.THEME_LIQUID_GLASS_DARK,
+        KeyboardTheme.THEME_HYPEROS4_DARK -> true
         else -> false
     }
 

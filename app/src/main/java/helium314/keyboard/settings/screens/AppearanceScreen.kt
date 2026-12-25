@@ -123,6 +123,21 @@ private data class VisualThemeCardData(
 
 private val VISUAL_THEME_CARDS = listOf(
     VisualThemeCardData(
+        id = "hyperos4_auto",
+        title = "HyperOS 4",
+        category = "HyperOS",
+        isSplitAuto = true,
+        leftBg = Color(0xFFF0F1F4),
+        leftKey = Color(0xFFFFFFFF),
+        leftFn = Color(0xFFE3E5EA),
+        leftText = Color(0xFF1B1B1F),
+        rightBg = Color(0xFF121214),
+        rightKey = Color(0xFF2E2E33),
+        rightFn = Color(0xFF232328),
+        rightText = Color(0xFFF5F5F7),
+        accent = Color(0xFFFF6900),
+    ),
+    VisualThemeCardData(
         id = "ios27_auto",
         title = "iOS 27 Auto",
         category = "iOS",
@@ -293,6 +308,7 @@ fun AppearanceScreen(
     val selectedAppIcon = remember(prefTick) { SMBoardAppIconHelper.currentIcon(ctx) }
 
     val selectedCardId = when {
+        dayNightMode && dayTheme == KeyboardTheme.THEME_HYPEROS4_LIGHT && nightTheme == KeyboardTheme.THEME_HYPEROS4_DARK -> "hyperos4_auto"
         dayNightMode && dayTheme == KeyboardTheme.THEME_IOS27_LIGHT && nightTheme == KeyboardTheme.THEME_IOS27_DARK -> "ios27_auto"
         dayNightMode && dayTheme == KeyboardTheme.THEME_LIQUID_GLASS_LIGHT && nightTheme == KeyboardTheme.THEME_LIQUID_GLASS_DARK -> "liquid_glass_auto"
         dayNightMode && dayTheme == KeyboardTheme.THEME_LIQUID_CLEAR_LIGHT && nightTheme == KeyboardTheme.THEME_LIQUID_CLEAR_DARK -> "ultra_auto"
@@ -313,6 +329,11 @@ fun AppearanceScreen(
             putString(Settings.PREF_THEME_STYLE, KeyboardTheme.STYLE_ROUNDED)
             putBoolean(Settings.PREF_THEME_KEY_BORDERS, true)
             when (cardId) {
+                "hyperos4_auto" -> {
+                    putBoolean(Settings.PREF_THEME_DAY_NIGHT, true)
+                    putString(Settings.PREF_THEME_COLORS, KeyboardTheme.THEME_HYPEROS4_LIGHT)
+                    putString(Settings.PREF_THEME_COLORS_NIGHT, KeyboardTheme.THEME_HYPEROS4_DARK)
+                }
                 "ios27_auto" -> {
                     putBoolean(Settings.PREF_THEME_DAY_NIGHT, true)
                     putString(Settings.PREF_THEME_COLORS, KeyboardTheme.THEME_IOS27_LIGHT)
@@ -437,7 +458,7 @@ fun AppearanceScreen(
                                 .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 10.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            listOf("All", "iOS", "Liquid Glass", "Christmas").forEach { cat ->
+                            listOf("All", "HyperOS", "iOS", "Liquid Glass", "Christmas").forEach { cat ->
                                 val isOn = themeCategory == cat
                                 Box(
                                     modifier = Modifier

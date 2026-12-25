@@ -787,6 +787,8 @@ New dictionary:
     <string name="theme_name_ios_dark" translatable="false">iOS Dark</string>
     <string name="theme_name_ios_glass_light" translatable="false">iOS Glass Light</string>
     <string name="theme_name_ios_glass_dark" translatable="false">iOS Glass Dark</string>
+    <string name="theme_name_hyperos4_light" translatable="false">HyperOS 4 Light</string>
+    <string name="theme_name_hyperos4_dark" translatable="false">HyperOS 4 Dark</string>
     <string name="theme_name_ios27_light" translatable="false">Light Glass</string>
     <string name="theme_name_ios27_dark" translatable="false">Dark Glass</string>
     <string name="theme_name_liquid_clear_light" translatable="false">Ultra-Clear</string>
