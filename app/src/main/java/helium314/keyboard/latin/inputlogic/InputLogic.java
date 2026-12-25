@@ -2137,6 +2137,19 @@ public final class InputLogic {
         // we take very complicated steps to preserve the whole link, we can't do things right so
         // we just do not resume because it's safer.
         if (word.getHasUrlSpans()) return;
+        // Myanmar text is composed in pieces (vowel reordering commits and
+        // restarts composing), so recorrection's composing region does not
+        // reliably cover the existing word; resuming it can insert the word
+        // a second time when backspacing. Just refresh suggestions instead.
+        final CharSequence wordText = word.getWord();
+        for (int i = 0; i < wordText.length(); i++) {
+            if (MyanmarInputEngine.isMyanmarChar(wordText.charAt(i))) {
+                mWordComposer.reset();
+                mConnection.finishComposingText();
+                mLatinIME.mHandler.postUpdateSuggestionStrip(InputStyle.TYPING);
+                return;
+            }
+        }
         restartSuggestions(word);
     }
 
